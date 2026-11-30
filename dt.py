@@ -51,13 +51,14 @@ def main_():                                                  # CLI と同じ大
         def listchk(src, iv, strict):
             """答えがリストの時: 最後の行を `(行) ' k` にして、要素ごとに比べる(長さは、1つ先が `!_` かで見る)"""
             iv2 = re.sub(r"\$(<fn/\d+>|[A-Za-z_][\w$]*)", "'F'", iv)      # 関数の番地(`$inc`)は、出す側では印の数(利用者の決め 2026-11-29): 正の数なら通す
+            iv2 = re.sub(r"(?<![\w`])!_(?![\w`])", "None", iv2)                 # 要素の `!_`(写像の点なしが器に残す答え): 出す側では niche の要素で、`(行) ' k` が `!_`
             try: vals = eval(iv2)
             except Exception: return None
-            if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' for v in vals): return None
+            if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' or v is None for v in vals): return None
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             for k in range(len(vals) + 1):
                 s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'
-                a = asm(s2, strict); want = str(vals[k]) if k < len(vals) else "!_"
+                a = asm(s2, strict); want = ("!_" if vals[k] is None else str(vals[k])) if k < len(vals) else "!_"
                 if k < len(vals) and vals[k] == 'F' and a.isdigit() and int(a) > 0: continue
                 if a != want: return "LIST[%d]=%s want %s" % (k, a, want)
             return iv
@@ -76,10 +77,12 @@ def main_():                                                  # CLI と同じ大
         def fnok(iv, sa): return re.fullmatch(r"\$(<fn/\d+>|[A-Za-z_][\w$]*)", iv) is not None and sa.isdigit() and int(sa) > 0
         def charok(iv, sa): return len(iv) == 2 and iv[0] == '\\' and sa == str(ord(iv[1]))
         def unitok(src, iv, sa, strict):
-            """答えが `!_` で、出す側が 0(器の `__` は長さ 0 の器、x0 = 0): `(行) ' 0` も `!_` なら同じ答え(Int の 0 なら 0 になる)"""
-            if iv != "!_" or sa != "0": return False
+            """答えが `!_` で、出す側が 0(器の `__` は長さ 0 の器、x0 = 0): `(行) ' 0` も `!_` なら同じ答え(Int の 0 なら 0 になる)。
+            出す側が 0 でない数なら、空の器(要素が全部消えた器。x0 は置き場の番地)かを `(行) ' 0` が `!_` で `||(行)||` が 0 かで見る(Int なら長さは絶対値)"""
+            if iv != "!_" or not sa.lstrip("-").isdigit(): return False
             ls = src.rstrip('\n').split('\n')
-            return asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) == "!_"
+            if asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) != "!_": return False
+            return sa == "0" or asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "0"
         def addrok(iv, sa): return iv.startswith("0x") and sa.lstrip("-").isdigit() and int(iv, 16) == int(sa)
         def uintok(iv, sa): return iv.isdigit() and sa.lstrip("-").isdigit() and (1 << 63) <= int(iv) < (1 << 64) and int(iv) - (1 << 64) == int(sa)    # UInt の 2^63 以上は、x0 の 64 ビットを符号つきで読むと負
         if mode == "default":
