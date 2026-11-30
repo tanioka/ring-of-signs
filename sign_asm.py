@@ -9073,7 +9073,9 @@ def pre_lower(nodes, layer=None):
             k = 1
             while "lit%d_q" % k in taken: k += 1
             nm = "lit%d_q" % k; taken.add(nm); hoisted.append(("def", nm, u))
-            return ("id", nm)
+            def rewrap(y):                                    # 括りの重ね(`(~[…])` の丸ごと渡す印)は残し、中身だけ名前にする
+                return (y[0], rewrap(y[1])) + tuple(y[2:]) if isinstance(y, tuple) and y and y[0] == "block" else ("id", nm)
+            return rewrap(x)
         if x[0] == "def": return (x[0], x[1], hoist(x[2], True)) + tuple(x[3:])
         return tuple(hoist(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [hoist(nd) for nd in out]
@@ -9115,6 +9117,7 @@ def pre_lower(nodes, layer=None):
                 elif isinstance(q[1], list): acc.update(y for y in q[1] if isinstance(y, str))
                 if q[0] == "destr" and len(q) > 2 and isinstance(q[2], str): acc.add(q[2])
         return acc
+    FPS_ = {nd[1]: nd[2][1] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam"}
     def simp(x):
         if isinstance(x, list): return [simp(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -9123,6 +9126,16 @@ def pre_lower(nodes, layer=None):
             try: return (x[0], x[1], simp(x[2])) + tuple(x[3:])
             finally: SH2[0] = sv
         if x[0] == "id" and len(x) == 2 and x[1] in units and x[1] not in SH2[0]: return U_NODE
+        if x[0] == "seq" and x[1] and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in FNAMES and unb(x[1][0])[1] not in SH2[0]:
+            f_ = unb(x[1][0])[1]; its_ = list(x[1])
+            for k_ in range(1, len(its_)):
+                a_ = unb(its_[k_])
+                ps_ = FPS_.get(f_, [])
+                sp_ = ps_[k_ - 1] if k_ - 1 < len(ps_) else None
+                bare_ = isinstance(sp_, tuple) and (sp_[0] == "name" or (sp_[0] == "destr" and k_ - 1 < len(ps_) - 1))
+                if a_[0] == "lift" and bare_ and not cunit(a_[1]):
+                    its_[k_] = ("block", ("block", ("block", a_[1])))     # `f (~[5 6 7])`: 前から要素を取る口へ1段上げた字面の器は、中身がそのまま入る(三重の括りは「丸ごと渡す」の印)
+            x = (x[0], its_) + tuple(x[2:])
         x = tuple(simp(y) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;"):
             fn_ = lambda y: unb(y)[0] == "id" and unb(y)[1] in FNAMES and unb(y)[1] not in SH2[0]
@@ -9287,7 +9300,9 @@ def pre_lower(nodes, layer=None):
             if len(its_) != len(x[1]): x = ("seq", its_) + tuple(x[2:])
         if x[0] == "seq" and len(x[1]) >= 2:
             h = unb(x[1][0])
-            if h[0] == "id" and h[1] in fdefs2 and (fdefs2[h[1]][1] or []) and all(isinstance(q, tuple) and q[0] == "name" and (len(q) < 3 or q[2] is None) for q in fdefs2[h[1]][1]):
+            whole3_ = lambda a: isinstance(a, tuple) and a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"     # `(~xs)`: 丸ごと渡す印(開かない)
+            if h[0] == "id" and h[1] in fdefs2 and (fdefs2[h[1]][1] or []) and all(isinstance(q, tuple) and q[0] == "name" and (len(q) < 3 or q[2] is None) for q in fdefs2[h[1]][1]) \
+                    and not any(whole3_(a) for a in x[1][1:]):
                 args = x[1][1:]
                 def strlit_(a):
                     u = unb(a)
