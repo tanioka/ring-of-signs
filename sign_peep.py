@@ -106,8 +106,8 @@ def _dead_after(items, pos, r):
                 if k in _CTX["labidx"]: k += 1; continue
                 return False
             mn, ops = it.mn, it.ops
-            if mn == "ret": return r >= 9
-            if mn == "bl" and len(ops) == 1 and not ops[0].startswith(("_sign_", "_.", ".")) : return r >= 9      # Sign の関数の呼び: 引数は x0〜x7・x8・x15・x17 だけ。x9〜x12 の値は呼びをまたいで生きない(AAPCS の破壊される側)
+            if mn == "ret": return r >= 9 and r != 17           # x17 は UInt の返値の印(値の語と印の対。sign_asm.py の uflagfns)
+            if mn == "bl" and len(ops) == 1 and not ops[0].startswith(("_sign_", "_.", ".")) : return r >= 9 and r != 17      # Sign の関数の呼び: 引数は x0〜x7・x8・x15・x17 だけ。x9〜x12 の値は呼びをまたいで生きない(AAPCS の破壊される側)
             if mn == "b" and len(ops) == 1 and ops[0] in labels: k = labels[ops[0]]; continue
             kind, rd, wr, wf = _info(it, strict=False)
             if mn.startswith("b.") and len(ops) == 1 and ops[0] in labels:

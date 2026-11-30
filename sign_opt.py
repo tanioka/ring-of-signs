@@ -25,7 +25,7 @@ F_BIT = 1 << 31
 ALLREG = (1 << 31) - 1                      # x0〜x30
 CALLER = (1 << 19) - 1 | (1 << 30)          # x0〜x18・x30
 ARGS = sum(1 << i for i in (0, 1, 2, 3, 4, 5, 6, 7, 8, 15, 17))
-RETUSE = (1 << 9) - 1 | (1 << 30)            # ret が読む: x0〜x8・x30
+RETUSE = (1 << 9) - 1 | (1 << 17) | (1 << 30)    # ret が読む: x0〜x8・x17(UInt の返値の印)・x30
 HELPER_EXTRA = sum(1 << i for i in range(19, 26))
 
 ALU = set(sign_peep.ALU_W) | {"adc", "sbc", "adcs", "sbcs", "bics", "cneg", "csetm", "movk", "umulh", "smulh", "mneg", "umaddl"}
