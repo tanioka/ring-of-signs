@@ -1,25 +1,34 @@
 # 試験の自動実行。試験は 1 本ずつ別の job で走らせる(負荷で遅くなる試験の時間切れが、他の試験に響かないように)。
 # 実機(Raspberry Pi)・clang の AArch64 アセンブラを要る確認は、無ければ飛ばす作りの試験だけで、ここでは実機を使わない。
-name: tests
+name: countersign-tests
 
 # 本(books/)と設計者への質問書だけの変更では走らせない(処理系・コンパイラ・試験に触れないので)。
 # 手動(workflow_dispatch)ではいつでも走らせられる。
+# ring-of-signs では countersign/ の中の変更だけで走らせる。
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'books/**'
-      - 'designer_questions_*.md'
-      - 'QUESTIONS_FOR_DESIGNER_*.md'
+    paths:
+      - 'countersign/**'
+      - '!countersign/books/**'
+      - '!countersign/designer_questions_*.md'
+      - '!countersign/QUESTIONS_FOR_DESIGNER_*.md'
+      - '.github/workflows/countersign-tests.yml'
   pull_request:
-    paths-ignore:
-      - 'books/**'
-      - 'designer_questions_*.md'
-      - 'QUESTIONS_FOR_DESIGNER_*.md'
+    paths:
+      - 'countersign/**'
+      - '!countersign/books/**'
+      - '!countersign/designer_questions_*.md'
+      - '!countersign/QUESTIONS_FOR_DESIGNER_*.md'
+      - '.github/workflows/countersign-tests.yml'
   workflow_dispatch:
 
+defaults:
+  run:
+    working-directory: countersign
+
 concurrency:
-  group: tests-${{ github.ref }}
+  group: countersign-tests-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
