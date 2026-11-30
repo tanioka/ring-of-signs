@@ -6918,6 +6918,36 @@ class Program:
         for n in self.nodes:                     # 節の本体と bodies は同じ物でなければならない(lift_args などが同一性で見る)
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam": self.bodies[n[1]] = n[2][2]
 
+    def drop_leftover_fns(self):
+        """R47(逆適用の廃止): 値のあとに並んだ関数の名前(仮引数を持つ関数で、実引数を受けない)は `!_` になって消える。
+        `5 inc` は 5、`5 inc dbl` も 5(インタープリタの --strict と同じ。LEFTOVER_MSG)。並びの末尾に続く関数の名前を落とす。
+        前に関数の名前が来る形(合成・部分適用 `inc dbl 3`・`add 1`)には触れない。"""
+        def fn(x): return x[0] == "id" and x[1] in self.fns and len(self.fns[x[1]]) >= 1
+        def cut(items):
+            k = len(items)
+            while k > 1 and fn(items[k - 1]): k -= 1
+            if k == len(items) or fn(items[k - 1]) or any(fn(y) for y in items[:k]): return None      # 値の前・間に関数があれば、それは当てる形
+            return items[:k]
+        def walk(x):
+            if isinstance(x, tuple) and x:
+                r = tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
+                if r[0] == "seq" and isinstance(r[1], list) and len(r[1]) >= 2:
+                    c = cut(r[1])
+                    if c is not None: return c[0] if len(c) == 1 else ("seq", c)
+                return r
+            if isinstance(x, list): return [walk(y) if isinstance(y, (tuple, list)) else y for y in x]
+            return x
+        def hit(x):
+            if isinstance(x, tuple) and x:
+                if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and cut(x[1]) is not None: return True
+                return any(hit(y) for y in x if isinstance(y, (tuple, list)))
+            if isinstance(x, list): return any(hit(y) for y in x if isinstance(y, (tuple, list)))
+            return False
+        if not (any(hit(n) for n in self.nodes) or any(hit(b) for b in self.bodies.values())): return          # 直す所が無ければ節の同一性を壊さない
+        self.nodes = [walk(n) for n in self.nodes]
+        for n in self.nodes:                     # 節の本体と bodies は同じ物でなければならない(lift_args などが同一性で見る)
+            if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam": self.bodies[n[1]] = n[2][2]
+
     def fold_nest_pick(self):
         """`((x 2) 3) ' 0` のように、中身が全部 `__` にならない入れ子の並びの字面から、定数の添字で入れ子の並びを選ぶ形は、選んだ内側の並び `(x 2)` に
         置き換える(位置は実行時にずれないので静的に決まる)。結果は普通の並びの字面になり、返値の位置・引数の位置など、並びの字面が使える所で使える。
@@ -7080,7 +7110,8 @@ class Program:
         self.target = target
         self.collect()
         self.uint_prep()
-        self.rev_apply()
+        if STRICT[0]: self.drop_leftover_fns()              # 逆適用は R47 で廃止: --strict の値の読みでは、値の後ろに余った関数は `!_` になって消える(`5 inc` は 5)
+        else: self.rev_apply()                             # 前からの読み(operator_table 10.3): `x g` は `g x`
         self.drop_void_items()
         self.expand_defaults()
         self.find_live()
