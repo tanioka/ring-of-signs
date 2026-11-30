@@ -5,7 +5,7 @@ h04: strict=!_           default=!_           sasm=!_
 h05: strict=7            default=7            sasm=7             
 h06: strict=[2, 1]       default=[2, 1]       sasm=[2, 1]        
 h07: strict=[14, 4, 6]   default=[14, 4, 6]   sasm=[14, 4, 6]    
-h08: strict=[4]          default=[4]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+h08: strict=[4]          default=[4]          sasm=[4]           
 h09: strict=[10, 12, 14] default=[10, 12, 14] sasm=[10, 12, 14]  
 h10: strict=[5, 4, 3]    default=[5, 4, 3]    sasm=[5, 4, 3]     
 h11: strict=[5, 7]       default=[5, 7]       sasm=[5, 7]        
