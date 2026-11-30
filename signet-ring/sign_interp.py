@@ -6054,7 +6054,7 @@ def unit_like(x, env, pnames):                 # 既定値の綴りが `_` と�
         v = quiet_ev(x, env)
         return v is not None and v is not ID and is_unit(v) and not isinstance(v, Closure)
     return False
-def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数が、残りを受ける名前を2項以上の括りの要素に入れ直す形(`f : [x ~xs] ? f [xs xs]`)は、実体の形が段ごとに深くなり続けるので G7(実体の守り)
+def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数が、残りを受ける名前を積 `,` の要素に入れ直す形(`f : [x ~xs] ? f [xs , xs]`。空白の並びは同じ階に平らに繋がるので深くならない、list_model §2.2)は、実体の形が段ごとに深くなり続けるので G7(実体の守り)
     tails = {sp[2] for sp in lam[1] if sp[0] == "destr" and sp[2]}
     if not tails: return
     def walk(x):
@@ -6065,8 +6065,8 @@ def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数�
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0] == ("id", name):
             for a in x[1][1:]:
                 inner = a[1] if isinstance(a, tuple) and a and a[0] == "block" else None
-                if isinstance(inner, tuple) and inner and inner[0] == "seq" and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
-                    raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{' '.join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
+                if isinstance(inner, tuple) and inner and inner[0] == "prod" and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
+                    raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{' , '.join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
         for c in x[1:]:
             if isinstance(c, (list, tuple)): walk(c)
     walk(lam[2])
