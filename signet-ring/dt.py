@@ -2,6 +2,7 @@ import sys, subprocess, re, os, io, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))          # 処理系はこのファイルと同じ場所(リポジトリの根)
 import sign_interp as S
 S.DEF_END_BLANK[0] = True          # CLI と同じく、定義の終わりの空行を見る(試験の源も空行を置く)
+VIA_SIR = os.environ.get("DT_VIA_SIR") == "1"           # コンパイラを --via-sir(SIR を通す別の道)で走らせる
 CHECKINT = os.environ.get("DT_CHECKINT") == "1"          # 既定のモードのインタープリタを --check-int で走らせる(コンパイラと比べる時の約束)
 _ARITH, _FAST = S.arith, S.FAST[0]
 def interp(src, strict):
@@ -28,9 +29,14 @@ def interp(src, strict):
     except BaseException as e: return "ERR " + str(e)[:50].replace("\n", " ")
 def asm(src, strict):
     open('t.sn', 'w').write(src)
-    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else [])
+    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else [])
 
     r = subprocess.run(cmd + ['t.sn'], capture_output=True, text=True, timeout=300)
+    if VIA_SIR:                                                # どちらの道で出したかの 1 行は比べから外す(DT_SIR_LOG があればそこへ書く)
+        route_ = [l for l in r.stderr.split('\n') if '--via-sir:' in l]
+        if os.environ.get("DT_SIR_LOG"):
+            with open(os.environ["DT_SIR_LOG"], "a", encoding="utf-8") as f_: f_.write((route_[0] if route_ else "(道の行が無い)") + "\n")
+        r = subprocess.CompletedProcess(r.args, r.returncode, r.stdout, '\n'.join(l for l in r.stderr.split('\n') if '--via-sir:' not in l))
     if r.returncode != 0 or not r.stdout.strip(): return "ASMERR " + (r.stderr or r.stdout)[:60].replace("\n", " ")
     open('t.s', 'w').write(r.stdout)
     e = subprocess.run(['python3', 'a64emu.py', 't.s', '/dev/null', '30000000'], capture_output=True, text=True, timeout=600)

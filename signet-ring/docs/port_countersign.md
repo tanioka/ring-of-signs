@@ -10,7 +10,7 @@ countersign(tanioka/countersign)と signet-ring は、countersign の最初の�
 ## 移さなかった物・後回しの物
 
 - `--asm --strict` の作り: countersign は構文木を書き換えてから既定の読みで出す(`strict_rewrite`・`StrictRefusal`・`--via-sir`)。signet-ring は生成器が `--strict` の値の読みで直接出す。作りが違うので、countersign の strict_rewrite の系統は移していない。
-- SIR の道(`sign_sir.py`・SirZ・`formal/` の Lean の証明): signet-ring に無い部品なので、別に決める。
+- SIR の道(`sign_sir.py`・SirZ・`formal/` の Lean の証明): 2026-12-01 に、選んだ時だけ通る別の道(`--asm --via-sir`)として入れた。signet-ring の読みと分かれる形は下げない。Lean は評価器の2つ(SirZ・SirZCall)だけ。くわしくは `docs/sir/README.md`。
 - A3(Int の溢れは `!_`): 両方が別の作りで入れている。signet-ring の作り(溢れの道を冷たい所へ置く・V11 の知らせ・UInt)を残し、countersign の作り(`mu_hard`・受けられない位置で止める)に乗るコミットは、誤答の直しだけを抜き出した。
 
 ## 1本ごとの扱い
