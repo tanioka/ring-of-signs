@@ -235,6 +235,50 @@ def expand_aliases(nodes):
         for x in args[1:]: e = ("bin", op, e, x)
         return e
     nsec = [0]
+    xsrc = {}                                         # 撒く実引数・器1つを受ける区間・点なしの補助: 名前 → Sign の綴り(と、写像の要素を包む演算子)
+    def src_of(v):
+        """相手 v(字面・名前)の綴り。綴れなければ None"""
+        while v[0] == "block" and len(v) == 2: v = v[1]
+        if v[0] == "lit" and isinstance(v[1], int) and not isinstance(v[1], bool) and len(v) == 2: return str(v[1]) if v[1] >= 0 else "(0 - %d)" % -v[1]
+        if v[0] == "neg" and v[1][0] == "lit" and isinstance(v[1][1], int) and len(v[1]) == 2: return "(0 - %d)" % v[1][1]
+        if v[0] == "id" and isinstance(v[1], str) and v[1] in top_defs and bound.get(v[1], 0) == 1: return v[1]
+        return None
+    def lst_of(args):
+        if len(args) == 1: return args[0][2] if args[0][0] == "post" and args[0][1] == "~" else args[0]
+        return ("block", ("seq", list(args)))
+    def spread_fold(op, args):
+        """撒く実引数を持つ畳む比べ・`[|]`(§3.7.4): 撒いた要素を書いた実引数として並べた器を畳む。`!_` は器を組む時に消える(比べ・`[|]` では単位)"""
+        if op == "|": return ("bin", "'", lst_of(args), ("lit", 0))           # 一番左の `!_` でない実引数 = 並べた器の先頭(空なら `!_`)
+        if op in ("<", "<=", ">", ">="):
+            nm = OPNAME[op]; h = "_foldCS_" + nm
+            if h not in xsrc:
+                xsrc[h] = ("_foldC_%s : xs i acc ?\n\ti >= ||xs|| : acc\n\t_foldC_%s xs (i + 1) ((acc %s (xs ' (i))) | (xs ' (i)))\n\n" % (nm, nm, op)
+                           + "%s : xs ?\n\t||xs|| = 0 : __\n\t_foldC_%s xs 1 (xs ' 0)\n" % (h, nm), None)
+            return ("seq", [("id", h), lst_of(args)])
+        if op in ("=", "=="):
+            h = "_foldES_eq"
+            if h not in xsrc:
+                xsrc[h] = ("_foldE_eq : xs i f ?\n\ti >= ||xs|| : f\n\t(xs ' (i)) = f : _foldE_eq xs (i + 1) f\n\t__\n\n"
+                           + "%s : xs ?\n\t||xs|| = 0 : __\n\t_foldE_eq xs 1 (xs ' 0)\n" % h, None)
+            return ("seq", [("id", h), lst_of(args)])
+        return None
+    def spread_map(kind, op, v, args):
+        """撒く実引数か器1つを受ける写像の点なし: 並べた器の要素ごとに当てる補助 `_secm_N : [h ~t] ? E (_secm_N t)~`(R137・R95、§3.7.4)。
+        `!_` の実引数は器を組む時に消える。`[| d,]` は `!_` を捕まえるので、ここでは出さない"""
+        vs = src_of(v)
+        if vs is None: return None
+        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
+            e = "(h %s %s)" % (op, vs) if kind == "right" else "(%s %s h)" % (vs, op)
+        elif op in ("<", "<=", ">", ">=", "=", "!="):
+            e = "((h %s %s) & h)" % (op, vs) if kind == "right" else "((%s %s h) & h)" % (vs, op)
+        elif op == "&" and kind == "right": e = "(h & %s)" % vs
+        else: return None
+        key = (kind, op, vs)
+        nm = next((k for k, x in xsrc.items() if x[1] == key), None)
+        if nm is None:
+            nm = "_secm_%d" % (len(xsrc) + 1)
+            xsrc[nm] = ("%s : [h ~t] ? %s (%s t)~\n" % (nm, e, nm), key)
+        return ("seq", [("id", nm), lst_of(args)])
     def is_simple_arg(a):
         while a[0] == "block" and len(a) == 2: a = a[1]
         return a[0] == "lit" or (a[0] == "neg" and a[1][0] == "lit") or (a[0] == "id" and isinstance(a[1], str))
@@ -244,8 +288,12 @@ def expand_aliases(nodes):
         実引数は書いた順に1回ずつ評価する(2回読む所は共通部分式のスロットに預ける)。相手 v は字面か名前だけ(当てるたびに読む)"""
         if not is_simple_arg(v) or not args: return None
         if op not in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "<", "<=", ">", ">=", "=", "!=", "&", "|"): return None
-        if len(args) < 2: return None                 # 実引数1つの写像(器1つを写す形と、要素1つの器を作る形)は、まだ
-        if any(a[0] in ("post", "sec") for a in args): return None
+        if len(args) == 1 and (args[0][0] == "lit" or (args[0][0] == "neg" and args[0][1][0] == "lit")): return None     # 要素1つの器を作る形(`[- 1,] 5`)は、まだ
+        if len(args) < 2 or any(a[0] == "post" for a in args): return spread_map(kind, op, v, args)       # 実引数1つ(器1つを写す形)・撒く実引数
+        if any(a[0] == "sec" for a in args): return None
+        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and not all(is_simple_arg(x) for x in args):
+            r_ = spread_map(kind, op, v, args)                # 算術の写像で実引数が字面・名前でない(実行時に `!_` になりうる): `!_` の実引数は器を組む時に消える
+            if r_ is not None: return r_
         def two(x):                                   # x を2回読むなら、1回目で預けて2回目は読む
             if is_simple_arg(x): return x, x
             nsec[0] += 1; key = ("secmap", nsec[0])
@@ -271,8 +319,12 @@ def expand_aliases(nodes):
         if kind in ("right", "left") and opd is not None and len(sec) > 4 and sec[4]: return map_apply(kind, op, opd, args)
         # 畳む点なしの比べ・`!=`・`[&]`・`[|]`(R31): 書いた実引数を書いた順に1回ずつ評価してから畳む(短絡しない)。比べは min・max・全部等しい(fold_cmp)で、
         # 中置の連鎖比較とは違う。コード生成(gen_secfold)が実引数を預けてから畳む。中の木は解析(`!_` になりうるか・域・種類)のための形
+        if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and op in ("<", "<=", ">", ">=", "=", "==", "|") \
+                and any(x[0] == "post" and x[1] == "~" for x in args):
+            r_ = spread_fold(op, args)
+            if r_ is not None: return r_
         if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and len(args) >= 2 and op in ("<", "<=", ">", ">=", "=", "==", "!=", "&", "|") \
-                and not any(x[0] == "post" for x in args):                  # 撒く実引数を持つ比べ・論理の畳みは、まだ
+                and not any(x[0] == "post" for x in args):                  # 撒く実引数を持つ `[&]`・`[!=]` は、まだ
             inner = ("cmp", list(args), [op] * (len(args) - 1)) if op not in ("&", "|") else chain(op, args)
             return ("block", inner, "secfold", op)
         if op not in secops or (len(sec) > 4 and sec[4]): return None
@@ -331,9 +383,19 @@ def expand_aliases(nodes):
     for n in nodes:
         if n[0] == "def" and n[1] in final: continue
         out.append(rw(n))
-    if used or used_r:
+    if used or used_r or xsrc:
         import sign_interp
         helpers = []
+        for nm in sorted(xsrc):
+            if bound.get(nm): raise AsmError("補助の名前 `%s` が使われています" % nm)
+            hs = sign_interp.parse_source(xsrc[nm][0])
+            if xsrc[nm][1] is not None and xsrc[nm][1][1] not in ("<", "<=", ">", ">=", "=", "!=", "&"):
+                d = hs[0]; b = d[2][2]                     # 算術の写像: 写した答えの `!_` も器に残す(map_args。gen_build の keep)
+                if b[0] == "seq":
+                    e0 = b[1][0]
+                    while e0[0] == "block" and len(e0) == 2: e0 = e0[1]
+                    hs[0] = d[:2] + ((d[2][0], d[2][1], ("seq", [("block", e0, "secelem", xsrc[nm][1][1])] + b[1][1:])) + d[2][3:],) + d[3:]
+            helpers += hs
         for op in sorted(used_r):
             nm = OPNAME[op]
             if bound.get("_rfoldU_" + nm) or bound.get("_rfoldD_" + nm): raise AsmError("補助の名前 `_rfoldU_%s` が使われています" % nm)
