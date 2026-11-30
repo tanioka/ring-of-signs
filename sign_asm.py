@@ -665,7 +665,7 @@ class FnGen:
             if len(n) > 3 and n[2] == "secelem":
                 self.secelem_check(n)
                 return self.gen(n[1], tail)
-            if len(n) == 2 and self.faware(): self._freq = True        # 括りは印をそのまま中へ頼む
+            if (len(n) == 2 or n[2] in ("spid", "inrange")) and self.faware(): self._freq = True        # 括り(器の渡し方の印つきも)は印をそのまま中へ頼む
             return self.gen(n[1], tail)
         if k == "cases":
             if self.prog.kind(n, self.kinds) != "I": raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
@@ -1923,6 +1923,7 @@ class FnGen:
         # 字面の整数の実引数は、フレームへ書いて読み戻さず、呼びの直前にレジスタへ直に入れる(late[スロット] = 値)。
         # 字面は後の引数の評価に壊されない。器の返す所・旗・並列・累積の伸びがある呼びは、今までの道のまま。
         late = {}
+        ufl_ = {}               # 位置 → `!_` になりうる UInt の実引数の印のスロット
         late_ok = not self.prog.bound.get(f) and not accs and not fl_mask and not fl_relay and not pidx
         for ai, (a, kd) in enumerate(zip(args, pk)):
             if ai in pvals or (pidx and ai == pidx[0]):
@@ -1992,10 +1993,14 @@ class FnGen:
                 if lv is not None:
                     t = self.tmp(); tmps.append(([t], kd)); late[t] = lv
                 else:
+                    rq_ = self.ureq(a)                       # `!_` になりうる UInt の実引数: 値の語と印の対で受け、印 1 の 2^63 は値として渡す
                     self.gen(a)
                     t = self.tmp(); tmps.append(([t], kd))
                     self.emit("str x0, [x29, #%d]" % self.off(t), "実引数")
-        nslots = sum(len(ts) for ts, _ in tmps) + sum(sum(1 for e in gw[0] if (e[0] == "chr" if gw[1] == "S" else True)) for gw in gws)
+                    if rq_:
+                        tf_ = self.tmp(); ufl_[ai] = tf_
+                        self.emit("str x17, [x29, #%d]" % self.off(tf_), "その印(値の語と印の対の2語目)")
+        nslots = sum(len(ts) for ts, _ in tmps) + sum(sum(1 for e in gw[0] if (e[0] == "chr" if gw[1] == "S" else True)) for gw in gws) + len(ufl_)
         # 実引数に `__` があれば、本体は走らず呼び全体が `__`(処理系と同じ。引数の評価は全部済んでいる)
         unit_l = None; ovf_l = None
         marg = [i for i, a in enumerate(args) if pk[i] == "I" and self.mu(a)]
@@ -2012,7 +2017,12 @@ class FnGen:
                 t0 = tmps[i][0][0]
                 if t0 in late: emit_imm(self.lines, "x9", late[t0], "実引数")
                 else: self.emit("ldr x9, [x29, #%d]" % self.off(t0))
-                self.emit("cmp x9, x13"); self.emit("b.eq %s" % unit_l, "引数が __ なら呼び全体が __")
+                self.emit("cmp x9, x13")
+                if i in ufl_:
+                    ok_ = self.prog.label(); self.emit("b.ne %s" % ok_)
+                    self.emit("ldr x16, [x29, #%d]" % self.off(ufl_[i]), "印"); self.emit("cbz x16, %s" % unit_l, "印 0 なら `!_` で、呼び全体が `!_`")
+                    self.lines.append("%s:" % ok_)
+                else: self.emit("b.eq %s" % unit_l, "引数が __ なら呼び全体が __")
             for i in warg:
                 self.emit("ldr x9, [x29, #%d]" % self.off(tmps[i][0][1]), "器の len")
                 self.emit("cbz x9, %s" % unit_l, "引数が __(len = 0)なら呼び全体が __")
@@ -2866,6 +2876,17 @@ class FnGen:
         """行の並び: 条件が成り立てばその値、成り立たなければ次の行。全部外れて既定の行も無ければ `__`。"""
         rows = n[1]
         nofall_ = len(n) > 2 and n[2] == "nofall"            # 出す側が作った呼び分け(defunc の disp): 選んだ関数の答えが `!_` でも次の枝へ進まない
+        aw_ = vk == "I" and PAR[0] is None and self.faware()  # 受ける項が印を読む: 枝の値の印を x17 に置く(値の語と印の対)
+        self.__dict__.setdefault("_caw", []).append(aw_)
+        try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_)
+        finally: self._caw.pop()
+    def rowval(self, val, tail, vk):
+        """枝の値を読む。受ける項が印を読む(_caw)なら、値の印も x17 に置く"""
+        aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
+        rq = aw and vk == "I" and self.ureq(val)
+        self.gen_any(val, tail, vk)
+        if aw and vk == "I" and not rq: self.fset_from(val, False)
+    def _gen_cases(self, n, tail, vk, rows, nofall_, aw_):
         end = self.prog.label()
         has_default = False
         skip = 0
@@ -2917,7 +2938,7 @@ class FnGen:
                 if STRICT[0]: self.prog.rng = self.prog.row_ranges(rows, i)          # --strict: 前の行の条件が全部外れた所の範囲
                 try:
                     if self.uguard_row(n, val, vk): self.gen_any(val, False, vk); self.uint_guard()
-                    else: self.gen_any(val, tail, vk)
+                    else: self.rowval(val, tail, vk)
                 finally: self.prog.rng = _old_rng
                 has_default = True
                 break
@@ -2930,7 +2951,9 @@ class FnGen:
             finally:
                 self.prog.rng = _old_rng
             continue
-        if not has_default: self.unit_result(vk)
+        if not has_default:
+            self.unit_result(vk)
+            if aw_: self.emit("mov x17, #0", "印: `!_`")
         self.lines.append("%s:" % end)
 
     def uguard_row(self, cases, val, vk):
@@ -2945,10 +2968,16 @@ class FnGen:
         if strict_row:                                  # --strict(V8・R128): 値が `!_` の枝は次の枝へ進む。だからこの値は末尾でない(V10)
             if vk == "R": raise AsmError("--strict: 規則を返す枝の値が `!_` になりうる形(値が `!_` なら次の枝へ進む、R128)はまだ出せません")
             self.gen_cond(cond, nxt)
+            aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
+            rq = vk == "I" and self.ureq(val)            # `!_` になりうる UInt の枝の値: 印 1 の 2^63 は値で、次の枝へ進まない
             self.gen_any(val, False, vk)
-            if vk == "I": self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "枝の値が `!_` なら次の枝へ(R128)")
+            if vk == "I" and rq:
+                ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+                self.emit("cbz x17, %s" % nxt, "枝の値が `!_`(印 0)なら次の枝へ(R128)"); self.lines.append("%s:" % ok_)
+            elif vk == "I": self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "枝の値が `!_` なら次の枝へ(R128)")
             elif vk == "C": self.emit("cbz x0, %s" % nxt, "枝の値が `!_`(U+0000)なら次の枝へ(R128)")
             else: self.emit("cbz x1, %s" % nxt, "枝の値が `!_`(長さ 0 の器)なら次の枝へ(R128)")
+            if aw and vk == "I" and not rq: self.fset_from(val, False)
             self.emit("b %s" % end)
             self.lines.append("%s:" % nxt)
             return
@@ -2965,7 +2994,7 @@ class FnGen:
             for _ in range(nfree): self.free()
             return
         self.gen_cond(cond, nxt)
-        self.gen_any(val, tail, vk)
+        self.rowval(val, tail, vk)
         self.emit("b %s" % end)
         self.lines.append("%s:" % nxt)
 
