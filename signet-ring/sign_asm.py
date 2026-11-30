@@ -1005,7 +1005,8 @@ class FnGen:
             if kb_ == "I":
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
-        if tail and op in ("|", "&") and self.entry and PAR[0] is None and self.prog.kind(l, self.kinds) == "I" and self.prog.kind(r, self.kinds) == "I":
+        if tail and op in ("|", "&") and self.entry and PAR[0] is None and self.prog.kind(l, self.kinds) == "I" and self.prog.kind(r, self.kinds) == "I" \
+                and self.prog.dom(l, self.name) == "I" and self.prog.dom(r, self.name) == "I":      # UInt の `!_` は値の語と印の対で運ぶので(signet-ring の uint-pair)、この道は Int の域だけ
             return self.gen_bin_tail(op, l, r)
         if op in ("+", "-", "/", "%", "^", "*"):
             try: kl_, kr_ = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
@@ -2036,7 +2037,7 @@ class FnGen:
             self.emit("@@EPILOGUE", "フレームを戻す")
             self.emit("b %s" % symbol_of(f), "兄弟への末尾呼び出し")
             if unit_l:
-                self.lines.append("%s:" % unit_l); self.call_unit(rk, args, gws)
+                self.lines.append("%s:" % unit_l); self.unit_result(rk)
             return
         for gw in gws: self.commit_grow(gw)
         r = 0; extra = []
