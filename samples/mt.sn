@@ -14,7 +14,7 @@ MSG : `SOS HELLO SIGN`
 tm_every : 0x9200010
 
 `点灯(1)・消灯(0)を 1 単位ずつ並べる場所(arr)と、その個数・いま送っている位置`
-SLOTS : 0x500000
+SLOTS : 4x00500000
 NSLOT : 0x5F0000
 POS : 0x5F0008
 
@@ -48,11 +48,11 @@ letter : c ?
 
 `文の i 番目の文字から最後まで。送り終えたら語の間をあけて、頭へ戻る`
 build : i ?
-	i < ||MSG|| : seq2 (letter (MSG ' i)) (build (i + 1))
+	i < ||MSG|| : seq2 (letter (MSG ' (i))) (build (i + 1))
 	puts 0 4
 
 show : i ?
 	i < (@NSLOT) : seq2 (print_int (arr_get SLOTS i)) (show (i + 1))
-	println ``
+	newline 0
 
 seq3 (NSLOT # 0) (build 0) (show 0)

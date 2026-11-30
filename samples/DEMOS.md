@@ -35,3 +35,19 @@ GPIO17(11 番ピン)── 330Ω ── LED の長い足、LED の短い足 ─�
 ## sign_console.py の直し
 
 `sign_console.py` は取り込みの行(`` `std.sn`@~ ``)を「定義でない行」として読み飛ばしていたので、`std.sn` の関数が使えませんでした。取り込みを先に読み、自分の定義が勝つように直しました。`std.sn` を取り込むほかの見本(`aht25.sn`・`i2c_scan.sn` など)を `sign_console.py` で動かすときにも効きます。
+
+## コンパイルするときの付け方と、実機向けの今(2026-11-30)
+
+**日本語の文字を含む見本は `--charset=utf32` を付けます**(option_ms_schema.md §4.2。既定の ascii では U+0080 以上の文字をコンパイルエラーにする)。
+`echo_server.sn`・`http_get.sn`・`primes.sn`・`robust_csv.sn`・`robust_csv_stdin.sn`・`std_demo.sn`・`wordfreq.sn` は、付ければ通常のコンパイルも `--target=linux --real-dev` も通ります。
+例: `python3 sign_interp.py --asm --charset=utf32 wordfreq.sn > wordfreq.s`
+
+**仕様に合わせて直した見本**
+- `ball.sn`・`star_catch.sn`・`star_rain.sn`: 絵の器を `ldart`・`ldrow` へ渡す所を `(~ART1_1)`・`(~rows)`・`(~s)` にしました。器を裸の口へ渡すと前から要素を取る(list_cheat_sheet 2026-11-21)ので、前の形はインタープリタでも絵が読めていませんでした。
+- `morse_led.sn`・`mt.sn`: 文の i 番目の文字を `MSG ' (i)` にしました。`'` の右に書いた名前は欄の名前(鍵)で、仮引数の値で引くなら括ります。前の `MSG ' i` は `!_` になり、どの文字も語の間として送っていました。
+- `mt.sn`: 並びの置き場を `4x00500000`(上の節)にし、空の文字列 `` `` `` を手で書かない形(`newline 0`)にしました。インタープリタの出力と、コンパイルしてエミュレータで走らせた出力が一致します。
+
+**実機向け(`--target=linux --real-dev`)でまだ通らない見本**(どれも名指しで断り、誤った値は出しません)
+- `iot_demo.sn`・`mqtt_demo.sn`: 番地と数の両方が来うる仮引数に `+` を当てる形。設計者への問い N12 の答えを待ちます。
+- `sprite_demo.sn`: 1つの仮引数に種類の違う物が来る形(型ごとの実体はまだ)。
+- `suika.sn`・`suika_live.sn`: 枝ごとに Int と器が混ざる形。
