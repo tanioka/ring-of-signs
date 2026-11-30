@@ -62,13 +62,15 @@ def norm(t):                                    # 演算子の項として読む
     if isinstance(t, tuple) and t[:1] in (("Reader",), ("Implicit",)): return t[1]
     return t
 
-def unify(ts):                                 # 観測した型を1つにまとめる(制約解決ではなく、揃うかどうかだけを見る)
+CONFLICT = "Conflict"                          # 観測が食い違った(Pass 1b の観測の順で最上位: 未観測 ANY < 具体的な型 < CONFLICT)。使うときは Atom(ANY)へ倒す
+
+def unify(ts, conflict=ANY):                   # 観測した型を1つにまとめる(制約解決ではなく、揃うかどうかだけを見る)
     ts = [t for t in ts if t not in (UNIT_T, ANY)]
     if not ts: return ANY
     if all(t in (CHAR, STRING) for t in ts) and STRING in ts: return STRING     # Char | String は広い方 String に揃える
     if all(t == ts[0] for t in ts): return ts[0]
     if all(t in NUMERIC for t in ts): return FLOAT if FLOAT in ts else SCALAR
-    return ANY
+    return conflict
 
 def seq_type(elems):                           # 要素の型が揃えば List(T)、揃わなければ Struct(§2)
     elems = [e for e in elems if e != UNIT_T]
@@ -164,15 +166,34 @@ class Checker:
         if not sub.exports:                            # 公開の無いファイルは、自分が取り込んだ名前も見せる
             for n, t in sub.imported.items(): self.imported.setdefault(n, t)
 
+    def initial_guess(self, name):
+        """Pass 1a の最初の仮置き(Typing.lean J.2 の「全部 A」にあたる最上位): 関数は Lambda(アリティは構文で決まり、返値だけ未確定)、値は Atom。"""
+        rhs = self.defs[name]
+        if rhs[0] == "lam":
+            obs = self.obs(name)
+            return Fn(name, tuple(obs[i] if i < len(obs) else ANY for i in range(len(rhs[1]))), (), ANY)
+        return ANY
+
+    def compute_def(self, name):
+        """名前 name の型を、ほかの名前は今の見積もり(self.est)で読んで 1 回だけ決める(再帰して読まない)。"""
+        saved, saved_res = self.where, self.resolving
+        self.where = name; self.resolving = {name}; self.cur = name
+        try:
+            rhs = self.defs[name]
+            return self.lam_type(name, rhs, Scope()) if rhs[0] == "lam" else self.type_of(rhs, Scope())
+        finally:
+            self.where, self.resolving = saved, saved_res
+
     def def_type(self, name):
         if name in self.types: return self.types[name]
+        if self.jac:                                    # 解いている最中: 見積もりを読む(読む順に依らない不動点の反復。step)
+            if name != self.cur and not getattr(self, "lift_depth", 0) and self.defs[name][0] != "lam" and self.defs[self.cur][0] != "lam":
+                self.refs.setdefault(self.cur, set()).add(name)        # 値から値への辺(値の輪の検出用)
+            elif name == self.cur and not getattr(self, "lift_depth", 0) and self.defs[name][0] != "lam":
+                self.refs.setdefault(self.cur, set()).add(name)
+            return self.est[name]
         if name in self.resolving:
-            rhs = self.defs[name]
-            if rhs[0] == "lam":                         # `?` があれば Lambda(アリティも構文で決まる)。返値だけが未確定
-                obs = self.params.get(name, [])
-                return Fn(name, tuple(obs[i] if i < len(obs) else ANY for i in range(len(rhs[1]))), (), ANY)
-            if not getattr(self, "lift_depth", 0): self.note("name-cycle", f"{name} の定義が自分自身へ戻る輪に値の定義を含む(種類が決まらない)")
-            return ANY                                  # 値としての自己参照・相互参照は Atom へ倒す
+            return self.initial_guess(name)
         self.resolving.add(name)
         saved = self.where; self.where = name
         try:
@@ -185,7 +206,7 @@ class Checker:
 
     def lam_type(self, name, node, scope):
         sc = Scope(scope); ptypes = []
-        obs = self.params.get(name, []) if name else []
+        obs = self.obs(name) if name else []
         if name: self.brackets[name] = {i for i, sp in enumerate(node[1]) if sp[0] == "destr"}
         if name: self.optional[name] = {i for i, sp in enumerate(node[1]) if (sp[0] == "name" and sp[2] is not None) or (sp[0] == "destr" and len(sp) > 3 and sp[3])}
         for i, spec in enumerate(node[1]):
@@ -210,19 +231,60 @@ class Checker:
         return Fn(name, tuple(ptypes), (), ret)
 
     # --- 全体を解く: Pass 1b を不動点で ---
+    def value_cycles(self):
+        """値の定義だけを辿る輪(自己参照・相互参照)を見つけて、Atom に倒したと知らせる(従来は読む途中で戻ったときに知らせていた)。"""
+        for name in self.order:
+            seen, stack = set(), [name]
+            hit = False
+            while stack and not hit:
+                x = stack.pop()
+                for y in self.refs.get(x, ()):
+                    if y == name: hit = True; break
+                    if y not in seen: seen.add(y); stack.append(y)
+            if hit:
+                saved = self.where; self.where = name
+                self.note("name-cycle", f"{name} の定義が自分自身へ戻る輪に値の定義を含む(種類が決まらない)")
+                self.where = saved
+
+    jac = False; cur = None
+
+    def obs(self, name):
+        """名前の仮引数の観測(食い違った CONFLICT は、使うときは Atom へ倒す)。"""
+        return [ANY if t == CONFLICT else t for t in self.params.get(name, [])]
+
+    def step(self):
+        """Pass 1b の 1 回の更新 F: 今の観測 self.params のもとで全部を型付けし、呼び出しサイトの実引数から新しい観測を作って返す(self.params は変えない)。"""
+        self.types = {}
+        self.est = {n: self.initial_guess(n) for n in self.order}
+        self.jac = True; self.cur = None
+        try:
+            for _ in range(len(self.order) + 3):          # 全部を最上位に仮置きして、全部を読み直す(Lean の gIter)。1 巡で変わらなければ不動点
+                self.callsites, self.diags, self.refs = {}, list(self.import_diags), {}
+                changed = False
+                for name in self.order:
+                    t = self.compute_def(name)
+                    if t != self.est[name]: self.est[name] = t; changed = True
+                if not changed: break
+        finally:
+            self.jac = False
+        self.types = dict(self.est)
+        self.value_cycles()
+        self.where = "<top>"
+        self.top_types = []                           # 最上位の式の型(定義でない節。性質検査が実行後の値の種類と突き合わせる)
+        for node in self.nodes:
+            d = node[1] if node[0] == "export" else node
+            if d[0] != "def": self.top_types.append(self.type_of(d, Scope()))
+        new = {}
+        for name, sites in self.callsites.items():
+            n = max(len(a) for a in sites)
+            new[name] = [unify([a[i] for a in sites if len(a) > i], CONFLICT) for i in range(n)]
+        return new
+
     def solve(self, rounds=5):
+        self.converged = False
         for _ in range(rounds):
-            self.callsites, self.types, self.diags = {}, {}, list(self.import_diags)
-            for name in self.order: self.def_type(name)
-            self.where = "<top>"
-            for node in self.nodes:
-                d = node[1] if node[0] == "export" else node
-                if d[0] != "def": self.type_of(d, Scope())
-            new = {}
-            for name, sites in self.callsites.items():
-                n = max(len(a) for a in sites)
-                new[name] = [unify([a[i] for a in sites if len(a) > i]) for i in range(n)]
-            if new == self.params: break
+            new = self.step()
+            if new == self.params: self.converged = True; break
             self.params = new
         return self
 
@@ -637,6 +699,49 @@ class Checker:
         for nm, rhs in self.defs.items():
             if rhs[0] == "lam" and all(sp[0] == "name" for sp in rhs[1]): yield nm, rhs, {sp[1] for sp in rhs[1]}
 
+    def only_plain_calls(self, nm, idx, visiting=frozenset(), max_arity=0):
+        """名前 nm の呼び出しが 1 つ以上あり、どの出方も `nm 実引数…` の頭で、idx 番目の実引数が関数でない字面(数・文字列)だけなら True(呼び出しを見るまで知らせを重くしない)。
+        実引数が名前のときは先を追う: 字面を束ねたトップレベルの名前なら字面、呼び出しを含む定義 h の仮引数なら、h の呼び出しがその位置に字面だけを渡すかを同じに調べる(輪は新しい物が無いので真)。"""
+        key = (nm, idx)
+        if key in visiting: return True
+        visiting = visiting | {key}
+        vals = {d[1]: d[2] for d in self.nodes if isinstance(d, tuple) and d and d[0] == "def"}
+        lamps = {d[1]: [sp[1] for sp in d[2][1]] for d in self.nodes if isinstance(d, tuple) and d and d[0] == "def" and d[2][0] == "lam" and all(sp[0] == "name" for sp in d[2][1])}
+        calls, total = [], [0]
+        def walk(n, enc):
+            if isinstance(n, list):
+                for c in n: walk(c, enc)
+                return
+            if not isinstance(n, tuple) or not n: return
+            if n[0] == "id" and len(n) > 1 and n[1] == nm: total[0] += 1
+            if n[0] == "def" and len(n) > 2:
+                if n[1] == nm: return
+                enc = n[1] if n[1] in lamps else None
+            if n[0] == "seq" and n[1] and n[1][0] == ("id", nm): calls.append((n[1][1:], enc))
+            for c in n[1:]: walk(c, enc)
+        walk(self.nodes, None)
+        if not calls or total[0] != len(calls): return False
+        defs1 = {d[1]: d[2] for d in self.nodes if isinstance(d, tuple) and d and d[0] == "def"}
+        def plain_lit(a):
+            if a[0] == "lit": return isinstance(a[1], (int, float, str)) and not isinstance(a[1], bool)
+            if max_arity and a[0] == "addr" and isinstance(a[1], tuple) and a[1][:1] == ("id",):          # `$f`: 口の数が max_arity 以下の素の関数なら、実行は断らない
+                f = defs1.get(a[1][1])
+                return bool(f) and f[0] == "lam" and 1 <= len(f[1]) <= max_arity and all((sp[0] == "name" and (len(sp) < 3 or sp[2] is None)) or (sp[0] == "destr" and not sp[3] and not sp[4]) for sp in f[1])      # 括りの仮引数・可変長 `[~l]` も 1 口(既定値の無い物)
+            return False
+        for args, enc in calls:
+            if idx >= len(args): return False
+            a = args[idx]
+            if plain_lit(a): continue
+            if a[0] == "id":
+                if enc is not None and a[1] in lamps[enc]:
+                    if not self.only_plain_calls(enc, lamps[enc].index(a[1]), visiting, max_arity): return False
+                    continue
+                if enc is None or a[1] not in lamps.get(enc, []):
+                    v = vals.get(a[1])
+                    if v is not None and plain_lit(v): continue
+            return False
+        return True
+
     def plain_pass(self):
         def is_in(m, P): return m[0] == "input" and m[1][0] == "id" and m[1][1] in P
         for nm, rhs, P in self.plain_lams():
@@ -650,10 +755,17 @@ class Checker:
                     items = n[1]
                     for i, m in enumerate(items):
                         if is_in(m, P) and i == 0 and any(x[0] == "post" and x[1] == "~" for x in items[1:]):
-                            self.where = nm; self.note("unknown-input", f"G19: {nm} の定義の行で、仮引数 {m[1][1]} の前置 @ に流れ(x~)を当てています。印の無い読みでは先の種類が分かりません(R81・Q45)")
+                            if self.only_plain_calls(nm, [sp[1] for sp in rhs[1]].index(m[1][1]), max_arity=2):
+                                self.where = nm; self.note("unknown-input-called", f"G19: {nm} の定義の行で、仮引数 {m[1][1]} の前置 @ に流れ(x~)を当てていますが、{nm} の呼び出しは {m[1][1]} に関数でない字面(数・文字列)か口が 2 つ以下の関数だけを渡すので、--strict の実行は断りません")
+                            else:
+                                self.where = nm; self.note("unknown-input", f"G19: {nm} の定義の行で、仮引数 {m[1][1]} の前置 @ に流れ(x~)を当てています。印の無い読みでは先の種類が分かりません(R81・Q45)")
                         # R126: G6 は廃止(先の分からない `y @p` は種類の未知な項として値の段が畳む)。ここでは知らせない
                         elif m[0] == "sec" and m[1] == "mapf" and m[3] is not None and m[3][0] == "block" and is_in(m[3][1], P) and i + 1 < len(items):
-                            self.where = nm; self.note("unknown-input", f"G7: {nm} の定義の行で、`[@{m[3][1][1][1]},]` の写像の先が分かりません(R81)")
+                            pn = m[3][1][1][1]
+                            if self.only_plain_calls(nm, [sp[1] for sp in rhs[1]].index(pn), max_arity=1):
+                                self.where = nm; self.note("unknown-input-called", f"G7: {nm} の定義の行で、`[@{pn},]` の写像の先は分かりませんが、{nm} の呼び出しは仮引数 {pn} に関数でない字面(数・文字列)か口が 1 つの関数だけを渡すので、--strict の実行は断りません(R50)")
+                            else:
+                                self.where = nm; self.note("unknown-input", f"G7: {nm} の定義の行で、`[@{pn},]` の写像の先が分かりません(R81)")
                 for c in n[1:]: walk(c)
             walk(rhs[2])
         return self
@@ -757,8 +869,6 @@ class Checker:
             elif isinstance(n, tuple) and n:
                 if n[0] == "def" and len(n) == 3 and isinstance(n[1], str): where = n[1]
                 if n[0] == "seq": check(n[1], [], where)
-                elif n[0] == "prod" and n[1] and n[1][0][0] == "seq":
-                    check(n[1][0][1], n[1][1:], where)                  # R66: f 1 , 2 , 3 , 4
                 for c in n[1:]: walk(c, where)
         walk(self.nodes, "")
         return self.empty_pass().addr_pass().width_pass().g2_pass()
