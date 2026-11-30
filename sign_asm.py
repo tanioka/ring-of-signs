@@ -271,11 +271,14 @@ def expand_aliases(nodes):
         if kind in ("right", "left") and opd is not None and len(sec) > 4 and sec[4]: return map_apply(kind, op, opd, args)
         # 畳む点なしの比べ・`!=`・`[&]`・`[|]`(R31): 書いた実引数を書いた順に1回ずつ評価してから畳む(短絡しない)。比べは min・max・全部等しい(fold_cmp)で、
         # 中置の連鎖比較とは違う。コード生成(gen_secfold)が実引数を預けてから畳む。中の木は解析(`!_` になりうるか・域・種類)のための形
-        if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and len(args) >= 2 and op in ("<", "<=", ">", ">=", "=", "==", "!=", "&", "|"):
+        if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and len(args) >= 2 and op in ("<", "<=", ">", ">=", "=", "==", "!=", "&", "|") \
+                and not any(x[0] == "post" for x in args):                  # 撒く実引数を持つ比べ・論理の畳みは、まだ
             inner = ("cmp", list(args), [op] * (len(args) - 1)) if op not in ("&", "|") else chain(op, args)
             return ("block", inner, "secfold", op)
         if op not in secops or (len(sec) > 4 and sec[4]): return None
         if kind == "fold" and opd is None:
+            if len(args) == 1 and args[0][0] == "post" and args[0][1] == "~" and op in ("+", "-", "*", "/", "%"):
+                used.add(op); return ("seq", [("id", "_foldS_" + OPNAME[op]), args[0][2]])      # `[/] xs~`: 撒いた要素を並べて畳む = 器を畳む(§3.7.4)
             if len(args) == 1:
                 if args[0][0] == "lit" and isinstance(args[0][1], int): return args[0]
                 # 範囲の字面 `[a ~ b]`(整数の字面の両端)の畳みは、表に広げず、数を進める輪にする(stack_abi.md の範囲式)。
@@ -289,14 +292,28 @@ def expand_aliases(nodes):
                 # 器 1 個の畳みは中身を畳む(`[+] xs` は合計、空は `__`)。補助の関数 `_foldS_<op>`(添字で回す末尾再帰)を呼ぶ
                 used.add(op); return ("seq", [("id", "_foldS_" + OPNAME[op]), args[0]])
             if op in ("<", "<=", ">", ">=", "=", "!="): return None            # 畳む比べは上(1つだけの器の畳みは、まだ出せない)
+            if any(x[0] == "post" and x[1] == "~" for x in args):
+                # 撒く実引数(`xs~`)を持つ算術の畳み: 撒いた要素を書いた実引数として並べて畳む(kan_extensions.md §3.7.4)。
+                # 並べた器を畳むのと同じ(算術の `!_` は単位で、器を組む時に消える要素と同じ)
+                used.add(op)
+                return ("seq", [("id", "_foldS_" + OPNAME[op]), ("block", ("seq", list(args)))])
             e = args[0]
             for x in args[1:]: e = mk(op, e, x)
             return e
         if kind == "right" and opd is not None: return mk(op, args[0], opd)
         if kind == "left" and opd is not None: return mk(op, opd, args[0])
         return None
+    ID_ = ("not", ("hole",))
+    def ret_id(b):
+        """R125: `?` の本体の返す所(枝の値)に残った恒等射 `_` は裸の関数で、答えは `!_`(ball.sn の `ovl` の既定の行 `_`)"""
+        while b[0] == "block" and len(b) == 2: b = b[1]
+        if b[0] == "cases":
+            return ("cases", [(c, ("id", "__") if v == ID_ else ret_id(v)) for c, v in b[1]]) + tuple(b[2:])
+        return b
     def rw(t):
         if isinstance(t, tuple):
+            if t[:1] == ("lam",) and len(t) > 2 and isinstance(t[2], tuple) and t[2][:1] in (("cases",), ("block",)):
+                t = t[:2] + (ret_id(t[2]),) + t[3:]
             if t[:1] == ("id",) and len(t) == 2 and t[1] in final: return final[t[1]]
             if t and t[0] == "seq" and len(t) > 1 and isinstance(t[1], list) and len(t[1]) >= 2:
                 items = [rw(x) for x in t[1]]
