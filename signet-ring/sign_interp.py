@@ -5119,6 +5119,8 @@ def _ev(n, env):
             env.__dict__.setdefault("defnodes", {})[n[1]] = n[2]
             zs = env.__dict__.setdefault("zeronames", set())
             (zs.add if only_hole(n[2], env) else zs.discard)(n[1])
+            vn_ = env.__dict__.setdefault("voidnames", set())                  # R49・R139: 無い欄を引いた `w : pw ' zz` は `!_` と分かる名前(countersign 13e1cad)
+            (vn_.add if ((n[2][0] == "bin" and n[2][1] == "'") or n[2][0] == "addr") and unit_like(n[2], env, set()) else vn_.discard)(n[1])      # `q : $w`(`!_` と分かる値に当てた `$`、R56・R99)の名前も同じ
             if n[1] in PROVISIONAL:                                # R103: A と仮置きして読んだのに関数になった(仮置きで不動点の無い輪)
                 PROVISIONAL.discard(n[1])
                 if isinstance(v, Closure) and not v.dead and v is not ID:
@@ -6048,7 +6050,7 @@ def unit_like(x, env, pnames):                 # 既定値の綴りが `_` と�
             _UL_GUARD.add(x[1])
             try: return unit_like(dn, env, pnames)
             finally: _UL_GUARD.discard(x[1])
-        return undefined_plain(env, x[1]) if o is None else x[1] in getattr(o, "zeronames", ())
+        return undefined_plain(env, x[1]) if o is None else (x[1] in getattr(o, "zeronames", ()) or x[1] in getattr(o, "voidnames", ()))
     if k == "input": return unit_like(x[1], env, pnames)               # R78: 印 zero の物に当てた `@` だけ(`@w`)。番地を読む `@px` は読んだ値で、`!_` と分からない
     if (k == "addr" or (k == "bin" and x[1] == "'")) and closed_expr(x, env, pnames):      # R139: `5 ' 1`・`$inc ' 1`・`$vs`・`$w`・`@w` も `!_` と分かる値
         v = quiet_ev(x, env)
