@@ -3,7 +3,7 @@
 [Sign](https://github.com/johnny-shaman/Sign) の alpha1 を、Python のインタープリタと AArch64 のコンパイラで実装したもの。
 仕様は johnny-shaman/Sign の `documents/`（最上位）と `alpha1/docs`（R・V の規則）に従う。仕様は設計者のもので、実装が仕様と食い違えば実装を直す。
 
-版: `alpha1 実装 2026-11-30 21:40 JST`（`python3 sign_interp.py --version`）。基準にした仕様は johnny-shaman/Sign 54acc07f（2026-11-29）。
+版: `alpha1 実装 2026-11-30 22:34 JST`（`python3 sign_interp.py --version`）。基準にした仕様は johnny-shaman/Sign 54acc07f（2026-11-29）。
 
 ## 中身
 

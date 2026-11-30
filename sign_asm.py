@@ -6727,6 +6727,37 @@ class Program:
             return d is not None and self.unseen_arg(d, depth + 1)
         return False
 
+    def lit_may_shrink(self, a):
+        """字面の器の要素に `!_` になりうる物があり、実行時に短くなりうるか"""
+        while isinstance(a, tuple) and a and a[0] == "block" and (len(a) == 2 or (len(a) > 3 and a[2] == "spid")): a = a[1]
+        if not (isinstance(a, tuple) and a and a[0] == "seq" and isinstance(a[1], list)): return False
+        h = a[1][0]
+        while isinstance(h, tuple) and h and h[0] == "block" and len(h) == 2: h = h[1]
+        if h[0] == "id" and isinstance(h[1], str) and h[1].startswith(("mkarg", "mkrow")) and h[1] in getattr(self, "bodies", {}):
+            return self.lit_may_shrink(self.bodies[h[1]])
+        if self.lit_maxlen(a) is None: return False
+        def lit_(t):
+            while isinstance(t, tuple) and t and t[0] == "block" and len(t) == 2: t = t[1]
+            return t[0] == "lit" or (t[0] == "neg" and t[1][0] == "lit")
+        return not all(lit_(it) for it in a[1])          # 字面でない要素は `!_` になりうるとみる(ならなければ、長さ L ちょうどの器と同じ答え)
+
+    def lit_maxlen(self, a):
+        """字面の器(要素がどれも Int の項で、撒きの無い並び)の要素の数(`!_` になる要素が消えれば、それより短い)。それ以外は None"""
+        while isinstance(a, tuple) and a and a[0] == "block" and (len(a) == 2 or (len(a) > 3 and a[2] == "spid")): a = a[1]
+        if not (isinstance(a, tuple) and a and a[0] == "seq" and isinstance(a[1], list) and len(a[1]) >= 2): return None
+        its = a[1]
+        h = its[0]
+        while isinstance(h, tuple) and h and h[0] == "block" and len(h) == 2: h = h[1]
+        if h[0] == "id" and isinstance(h[1], str) and h[1].startswith(("mkarg", "mkrow")) and h[1] in getattr(self, "bodies", {}):
+            return self.lit_maxlen(self.bodies[h[1]])            # 器の字面を組む包み(mkarg・mkrow)の呼び: 包みの本体の字面
+        if h[0] == "id" and (h[1] in self.fns or h[1] in getattr(self, "bodies", {})): return None      # 呼び
+        for it in its:
+            if not isinstance(it, tuple) or it[0] in ("post", "sec", "lam") or it == ("id", "__"): return None      # `__` を足して1段上げた形(`~5`)は長さの決まった器
+            try:
+                if self.kind(it, {}) != "I": return None
+            except AsmError: return None
+        return len(its)
+
     def static_len(self, e, env, depth=0):
         """器の式 e の長さが出す時に決まれば、その数(決まらなければ None)。字面の並び・`__` にならない Int を並べた並び・
         本体がそういう式だけの関数(枝の無い本体)の呼び"""
@@ -6786,6 +6817,8 @@ class Program:
                                     if L_ is not None:
                                         _, k0_, t_ = SPREAD_SITES[a[3]]; n0_ = len(self.fns[h[1]]); m_ = n0_ - k0_ - t_
                                         lastd_ = t_ == 0 and (h[1], n0_ - 1) not in SPREAD_POS
+                                        if L_ > m_ and not lastd_ and t_ == 0 and self.lit_may_shrink(a):
+                                            rw.add((a[3], ("upto", L_))); continue   # 要素が `!_` で消えうる字面の器: 長さは実行時に決まる(下の upto)
                                         if L_ > m_ and not lastd_:
                                             rw.add((a[3], L_)); continue        # 余りが出す時に分かる: 答えのあとに余りの要素を積む包みにする
                                         if L_ < m_ and t_ == 0 and L_ >= 1 and id(x) in under_addr and (not lastd_ or L_ < m_ - 1):
@@ -6793,6 +6826,14 @@ class Program:
                                         if (L_ < m_) if lastd_ else (L_ != m_):
                                             raise AsmError("長さ %d の器を %s の %d 番目からの口(%d 個%s)へ渡す形は、%sになり、出す側では値の種類が変わるので出せません(list_cheat_sheet 2026-11-21)"
                                                            % (L_, h[1], k0_ + 1, m_, "。最後は残りを受ける括りの口" if lastd_ else "", "部分適用" if L_ < m_ else "余りを答えのあとに積む形"))
+                                    if L_ is None:
+                                        # 長さが実行時に決まる字面の器(`!_` になりうる要素が消える `[(@a) 1]`): 長さの上限が口の数より多ければ、
+                                        # 答えを器 `[答え 余り…]` で作る(余りの数は実行時の長さで決まる)。余りが無いか足りない長さだけ罠
+                                        _, k0_, t_ = SPREAD_SITES[a[3]]; n0_ = len(self.fns[h[1]]); m_ = n0_ - k0_ - t_
+                                        lastd_ = t_ == 0 and (h[1], n0_ - 1) not in SPREAD_POS
+                                        lmax_ = self.lit_maxlen(a)
+                                        if lmax_ is not None and lmax_ > m_ and not lastd_ and t_ == 0:
+                                            rw.add((a[3], ("upto", lmax_))); continue
                                     rw.add((a[3], None)); continue          # 後ろにも器があると、どの口まで埋まるかが実行時の長さで決まるので直せない(下で断る)
                             if ak in ("L", "S", "N"):
                                 raise AsmError("器(リスト・文字列)を %s の %d 番目の裸の口へ渡す形は、器から前から要素を取る読み(list_cheat_sheet 2026-11-21)で、まだ出せません。"
@@ -7504,7 +7545,7 @@ def spread_rewrite(nodes, ns):
         helpers[nm] = ("def", nm, ("lam", pre + [("name", "__spxs", None)], body))      # 裸の口(印で呼び分ける形は括りの口の関数を扱わない。包みは前から要素を取る口の表に載らない)
         return nm
     def helper(f, k, t, L=None):
-        nm = "__spr_%s_%d_%d" % (f, k, t) + ("_x%d" % L if L else "")
+        nm = "__spr_%s_%d_%d" % (f, k, t) + (("_u%d" % L[1]) if isinstance(L, tuple) else ("_x%d" % L) if L else "")
         if nm in helpers: return nm
         ps = fparams[f]; n_ = len(ps); m = n_ - k - t
         lastd = t == 0 and ps[-1][0] == "destr" and (f, n_ - 1) not in SPREAD_POS
@@ -7517,7 +7558,11 @@ def spread_rewrite(nodes, ns):
             else: args.append(("block", ("bin", "'", xs, ("lit", j)), "inrange"))      # 長さを確かめた器の添字: `__` にならない
         args += [("id", "__spb%d" % i) for i in range(t)]
         call = ("seq", [("id", f)] + args)
-        if L and L > m and not lastd and t > 0:
+        if isinstance(L, tuple) and L[0] == "upto":
+            # 長さが実行時に m+1〜L[1] の器: 答えのあとに余りの要素を並べた器 `[答え (xs ' m) …]`。範囲の外の添字は `!_` で、器を組む時に消える。
+            # 余りが無い(長さ m。答えは器でなく値になり、出す側では種類が変わる)形と、足りない(部分適用)形は罠(原因の印 3)
+            body = ("block", ("seq", [("block", call)] + [("block", ("bin", "'", xs, ("lit", j))) for j in range(m, L[1])]), "lenchk", m + 1, xs, False)
+        elif L and L > m and not lastd and t > 0:
             # 器の要素と後ろの実引数を並べた順に口へ取り、余り(要素の残りと後ろの実引数)を答えのあとに積む(インタープリタと同じ。長さは L ちょうどを確かめる)
             flat = [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(L)] + [("id", "__spb%d" % i) for i in range(t)]
             call = ("seq", [("id", f)] + [("id", "__spa%d" % i) for i in range(k)] + flat[:n_ - k])
@@ -7585,7 +7630,7 @@ def spread_rewrite(nodes, ns):
                     if f not in fparams: continue
                     hit[0] = True
                     untag = lambda y: y[1] if isinstance(y, tuple) and y[0] == "block" and len(y) > 3 and y[2] == "spid" else y   # 同じ呼びのほかの印は外す(後ろの印は包みの中へ移す)
-                    if isinstance(ns[a[3]], tuple) or ns[a[3]] == "r143": continue
+                    if (isinstance(ns[a[3]], tuple) and ns[a[3]][0] != "upto") or ns[a[3]] == "r143": continue
                     return ("seq", [("id", helper(f, k, t, ns[a[3]]))] + [untag(y) for y in x[1][1:j]] + [a[1]] + [untag(y) for y in x[1][j + 1:]]) + tuple(x[2:])
         return x
     out = [low(n) for n in nodes]
