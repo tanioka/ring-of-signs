@@ -2223,7 +2223,6 @@ def ev_tail(n, env):
             raise locate(e, n)
     return ev(n, env)
 
-R66_ON = False                                 # R66・R93(`F … x , R` は `F … (x , R)`)。7c30e40 で仕様からやめた。R121: `F … x , R` は `[F … x] , R`
 NOTAIL = object()
 _TAILPFX = {}
 def pure_node(m):
@@ -3296,6 +3295,7 @@ def _arith_core(op, a, b):
     if is_unit(b): return a if is_num(a) else UNIT
     if isinstance(a, (str, list)) and not isinstance(a, Char) and isinstance(b, int):
         if op in ("*", "^") and b > 0 and len(a) * b > SIZE_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {SIZE_LIMIT:,} 要素)")    # 実装の守り: 並べきれない大きさで異常終了しない
+        if op == "*" and isinstance(a, str) and b <= 0: return UNIT     # type_system.md 910: `s * n` の n = 0 は空の余積で単位元 `!_`、負は射なし(`!_`)。以前は空の文字列を返していて仕様とずれていた
         if op == "*": return a * b                             # 繰り返し
         if op == "^" and isinstance(a, list): return [list(a) for _ in range(b)]
         if op == "/" and isinstance(a, list) and b > 0:
@@ -3303,7 +3303,7 @@ def _arith_core(op, a, b):
             if k == 0: return a                                # 丈が 0 なら空の群は消え、元の器が残る
             return [a[i * k:(i + 1) * k] for i in range(b - 1)] + [a[(b - 1) * k:]]
     if isinstance(a, Char) or isinstance(b, Char):             # 文字の域(type_system.md §3.6): 量ではなく位置
-        def in_domain(r): return Char(chr(r)) if (0 <= r <= 127 if CHARSET[0] == "ascii" else (0 <= r <= 0x10FFFF and not 0xD800 <= r <= 0xDFFF)) else UNIT    # U+0000〜charset の上限(ascii は U+007F、utf32 は U+10FFFF でサロゲートを除く。alpha1: U+0000 はただの文字)
+        def in_domain(r): return Char(chr(r)) if (1 <= r <= 127 if CHARSET[0] == "ascii" else (1 <= r <= 0x10FFFF and not 0xD800 <= r <= 0xDFFF)) else UNIT    # U+0001〜charset の上限(ascii は U+007F、utf32 は U+10FFFF でサロゲートを除く。documents type_system.md: U+0000 は `!_` の綴りなので、ずらした先が U+0000 でも `!_`)
         if isinstance(a, Char) and isinstance(b, Char):
             if op == "-": return ord(a) - ord(b)               # 隔たり(Int。負でよい)
             if op == "+": return in_domain(ord(a) + ord(b))    # 符号位置の和
@@ -3393,8 +3393,23 @@ class OpenRange:                               # stack_abi §1.3: 開端レン�
         o, s = self.op, self.step
         return x + s if o == "~+" else x - s if o == "~-" else x * s if o == "~*" else x // s if o == "~/" and isinstance(x, int) and isinstance(s, int) else x / s if o == "~/" else x ** s
     def at(self, k):
-        x = self.start
-        for _ in range(k): x = self.next(x)
+        x, s, o = self.start, self.step, self.op
+        isint = lambda v: isinstance(v, int) and not isinstance(v, bool)
+        if isint(x) and isint(s) and o == "~+": x = x + k * s            # 閉じた式(k 回の足し込みを待たない)
+        elif isint(x) and isint(s) and o == "~*":                       # 等比: 溢れたら以後も溢れるので、|s| >= 2 は高々 64 回で決まる
+            if x == 0 or k == 0: pass
+            elif s == 0: x = 0
+            elif s == 1: pass
+            elif s == -1: x = -x if k % 2 else x
+            else:
+                for _ in range(k):
+                    x = x * s
+                    if abs(x) > INT_MAX: break
+        else:
+            for _ in range(k): x = self.next(x)
+        if isint(x) and abs(x) > INT_MAX:                               # 設計者の答え 2026-11-25: Int の溢れは `!_`
+            info("int-overflow", f"Int(64 bit)の溢れなので _ です: 規則 {self!r} の {k} 番目は -{INT_MAX} 〜 {INT_MAX} の外です")
+            return UNIT
         return x
     def __repr__(self): return f"[{show(self.start)} {self.op} {show(self.step)}]"
 def iterate_loop(it, fnref):
@@ -3543,53 +3558,6 @@ def write_addr(addr, data):                    # アドレスにデータを入�
     else: MEMORY[addr] = data
     return ret
 
-def r93_apply(m, n, i, env):
-    """R93: `F … x , R` は `F … (x , R)` を、`,` のすぐ左の項の並び x(最後の括りに入る項。前の裸の口を埋めた後ろの2項以上も、書いた `_` も)に広げる。
-    最後の括りに入る形は、書いた形のまま実引数(`fp 1 2 , 3` は `fp (1 2 , 3)` の `[[1 2] 3]`)。"""
-    items = m[1]
-    vals = {}
-    j = None
-    for idx, x in enumerate(items):
-        if x in (MARK, HOLE): 
-            if j is None: return None
-            continue
-        v = ev(x, env); vals[idx] = v
-        if isinstance(v, (Closure, Stream)) and j is None: j = idx
-        elif j is None and (is_unit(v)): return None
-    if j is None: return None
-    f = vals[j]
-    if not (isinstance(f, Closure) and not f.variadic and f.native is None and f.params is not None and not f.dead and not has_defaults(f)): return None
-    rem = len(f.params) - len(f.args)
-    if rem < 1 or f.params[-1][0] != "destr" or any(sp[0] != "name" for sp in f.params[len(f.args):-1]): return None
-    b = rem - 1
-    tail = list(range(j + 1, len(items)))
-    nm = [t for t in tail if items[t] not in (MARK, HOLE)]
-    if len(nm) < b: return None
-    if any(isinstance(vals[t], (Closure, Stream)) or is_unit(vals[t]) for t in nm): return None
-    first_x = nm[b] if len(nm) > b else ((nm[b - 1] if b else j) + 1)
-    # 裸の口を埋める部分に書いた _ は混ぜない
-    if any(items[t] in (MARK, HOLE) for t in tail if t < first_x): return None
-    x_items = items[first_x:]
-    if not x_items: return None
-    xn = x_items[0] if len(x_items) == 1 else ("seq", x_items)
-    xv = ev(("prod", [xn] + list(n[1][i + 1:])), env)
-    res = finalize(run_with(f, [vals[t] for t in nm[:b]] + [xv]))
-    if j:
-        acc = vals[0]
-        for v in [vals[t] for t in range(1, j) if t in vals] + [res]: acc = join(acc, v)
-        res = acc
-    return res
-def r66_ok(vs):
-    j = 0
-    while j < len(vs) and not isinstance(vs[j], (Closure, Stream)): j += 1       # 値の後ろに積まれた F(`5 f 1 , 2` は `5 (f (1 , 2))`)
-    if j >= len(vs) or any(is_unit(v) for v in vs[:j]): return False
-    return r66_head(vs[j:])
-def r66_head(vs):
-    f = vs[0]
-    if not (isinstance(f, Closure) and not f.variadic and f.native is None and f.params is not None and not f.dead): return False
-    rem = len(f.params) - len(f.args)
-    return rem >= 1 and f.params[-1][0] == "destr" and len(vs) - 1 == rem \
-        and not any(isinstance(v, (Closure, Stream)) or is_unit(v) for v in vs[1:])
 def dop_mark(c):
     """R59: `$` を通して `@` で開いた括りの関数(仮引数を持つ物)に印を付ける。呼んだ実体の本体に余りがあれば G20。"""
     if STRICT_GATES and isinstance(c, Closure) and not c.dop and not c.native and c.params is not None and not c.variadic:
@@ -3719,6 +3687,8 @@ _NOFN2 = frozenset([Closure, Stream])
 def expand(v):
     if STRICT_GATES and isinstance(v, list) and not _NOFN.isdisjoint(map(type, v)):                  # 関数を含むか(C の速さで型を見る。Closure に派生は無い)
         strict_gate("G7: 関数を含む器は撒けません(`fs~`)")
+    if STRICT_GATES and type(v) is Closure and v is not ID and not v.dead and v.native is None:
+        strict_gate("G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読みで、R79)")
     if isinstance(v, Struct) and v: return SpreadStruct(v)
     if is_unit(v): return UNIT                        # `!_` は空の器で、下ろしても `!_`
     r = mu(v)                                         # 後置 `~` は段を1つ下ろす(μ)だけ(list_model.md §2.2・§3.2、2026-11-20)
@@ -3982,8 +3952,11 @@ def no_hole(node):                             # 書いた _ はいつも印(値
     return node                                # --strict: 中置の被演算子の `_` 1つは `i : _` の i と同じ恒等射(R29。知らせは R48)
 
 def leftover_tok_msg(t):
-    if t.kind == "OP" and t.text == "#": return "export-mark-position: 使う所に前置 `#` は書けません。`#` は定義の行の頭で、定義する名前に付ける公開の印です(§4 R119)。使う所では `#` を外して名前だけを書きます"
+    if t.kind == "OP" and t.text in ("#", "##", "###"): return "export-mark-position: 使う所に前置 `#`(`##`・`###` も)は書けません。`#` は定義の行の頭で、定義する名前に付ける公開の印です(§4 R119)。使う所では `#` を外して名前だけを書きます"
     return f"解釈できないトークン: {t.text!r}"
+
+EXPORT_MARKS = ("#", "##", "###")                      # 定義の頭の公開の印(type_system.md §6・operator_table.md)
+EXPORT_MARK = {}                                       # 名前 → 書かれた印(`.st` が名前の前にそのまま付ける)
 
 class Parser:
     def __init__(self, toks, block=None): self.t, self.i, self.block = toks, 0, block
@@ -3993,9 +3966,10 @@ class Parser:
     def is_op(self, t, g): return t is not None and t.kind == "OP" and t.text == g
 
     def parse_top(self):
-        if self.peek() is not None and self.peek().kind == "OP" and self.peek().text in ("#", "##", "###") and self.peek().pos == "prefix" and not (STRICT_GATES and self.lambda_ahead()):     # 前置 # : export(`#x ? x` は仮引数の param-not-name)。`##`・`###` も export の段(設計者の答え 10-13・11-25 #302 の 6。段の違いはセルフホストの後で決まるので、今は # と同じに扱う)
-            self.next()
+        if self.peek() is not None and self.peek().kind == "OP" and self.peek().text in EXPORT_MARKS and self.peek().pos == "prefix" and not (STRICT_GATES and self.lambda_ahead()):     # 前置 # ・## ・### : export(`#x ? x` は仮引数の param-not-name)。## は外へ(ARC)・### は外へ(Pin)で、実行の違いは無い(operator_table.md)
+            mark_ = self.next().text
             node = self.parse_top()
+            if node[0] == "def": EXPORT_MARK[node[1]] = mark_
             if node[0] != "def": raise SyntaxError("export-mark-position: # は定義(名前 : 値)の前に置きます。使う所に書いた `#zq` は文法に無い形なので、読む段で止めます(§4 R119)。使う所では `#` を外して `zq` と書きます")
             return ("export", node)
         if (self.peek() and self.peek().kind == "OPEN" and self.at(self.i + 1) and self.at(self.i + 1).kind == "OP"
@@ -5148,6 +5122,7 @@ def _ev(n, env):
     if k == "hole": return UNIT                          # 書いた _ は印(単位)
     if k == "seq": return ev_seq(n[1], env)
     if k == "def":
+        if STRICT_GATES and isinstance(n[2], tuple) and n[2] and n[2][0] == "lam": nest_shape_gate(n[1], n[2])
         _lo = LEFTOVERS[0]
         if STRICT_GATES: KEEP[0] = n[2]
         rhs_, out_ = outer_self(n[2], n[1]) if env.parent is None and isinstance(n[1], str) and n[2][0] != "lam" else (n[2], False)
@@ -5162,6 +5137,8 @@ def _ev(n, env):
             env.__dict__.setdefault("defnodes", {})[n[1]] = n[2]
             zs = env.__dict__.setdefault("zeronames", set())
             (zs.add if only_hole(n[2], env) else zs.discard)(n[1])
+            vn_ = env.__dict__.setdefault("voidnames", set())                  # R49・R139: 無い欄を引いた `w : pw ' zz` は `!_` と分かる名前(countersign 13e1cad)
+            (vn_.add if ((n[2][0] == "bin" and n[2][1] == "'") or n[2][0] == "addr") and unit_like(n[2], env, set()) else vn_.discard)(n[1])      # `q : $w`(`!_` と分かる値に当てた `$`、R56・R99)の名前も同じ
             if n[1] in PROVISIONAL:                                # R103: A と仮置きして読んだのに関数になった(仮置きで不動点の無い輪)
                 PROVISIONAL.discard(n[1])
                 if isinstance(v, Closure) and not v.dead and v is not ID:
@@ -5244,36 +5221,8 @@ def _ev(n, env):
         for i, m in enumerate(n[1]):
             if holes and m == ("hole",): continue
             if pre_ids and m == ("not", ("hole",)): continue
-            if R66_ON and STRICT_GATES and m[0] == "seq" and len(m[1]) >= 2 and i + 1 < len(n[1]):     # R66・R93 は 7c30e40 でやめた(R121: `,` は口の種類に依らず適用の外)
-                r = r93_apply(m, n, i, env)
-                if r is not None:
-                    if not out: return r
-                    out.append(r); break
-            if R66_ON and STRICT_GATES and m[0] == "seq" and len(m[1]) >= 2 and m[1][-1] == MARK and i + 1 < len(n[1]) \
-                    and any(isinstance(ev(x, env), Closure) for x in m[1][:-1] if x not in (MARK, HOLE)):
-                strict_gate("G3: `,` のすぐ左が書いた `_` の形は、積の頭の `_`(R61)と並びの中で消える `_`(R15)で読みが割れます(`fp _ , 1 , 2`。R66)", n)
-            if R66_ON and STRICT_GATES and m[0] == "seq" and len(m[1]) >= 2 and m[1][-1] == HOLE and i + 1 < len(n[1]) \
-                    and not any(x in (MARK, HOLE) for x in m[1][:-1]) and not out:
-                _vs = [ev(x, env) for x in m[1][:-1]]                        # R66: `pb 1 _ , 2` は `pb 1 (_ , 2)`。最後の口に書いた `_` は `(x , R)` の中で積の単位として消える
-                _j = next((t for t, v in enumerate(_vs) if isinstance(v, (Closure, Stream))), None)
-                if _j is not None and r66_ok(_vs + [0]) and not any(q[0] == "seq" and len(q[1]) >= 2 for q in n[1][i + 1:]):
-                    _rest = [ev(q, env) for q in n[1][i + 1:] if q != ("hole",)]
-                    return finalize(run_with(_vs[_j], _vs[_j + 1:] + [product(_rest)]))
             if m[0] == "seq" and len(m[1]) >= 2 and not any(x in (MARK, HOLE) for x in m[1]):
                 vs = [ev(x, env) for x in m[1]]
-                if R66_ON and STRICT_GATES and r66_ok(vs) and i + 1 < len(n[1]):          # R66: 最後の口が参照の口なら `f x , …` は `f (x , …)`
-                    if any(q[0] == "seq" and len(q[1]) >= 2 for q in n[1][i + 1:]):
-                        strict_gate("G3: `,` の右の要素に2項以上の並びがあります。参照の口では構造を保つ読み(`[1 [2 3]]`)と平らな読み(`[1 2 3]`)が割れるので、括ります(`fab 1 , (2 3)`。R66)", n)
-                    rest = [ev(q, env) for q in n[1][i + 1:] if q != ("hole",)]
-                    j = next(t for t, v in enumerate(vs) if isinstance(v, (Closure, Stream)))
-                    res = finalize(run_with(vs[j], vs[j + 1:-1] + [product([vs[-1]] + rest)]))
-                    if j:
-                        acc = vs[0]
-                        for v in vs[1:j] + [res]: acc = join(acc, v)
-                        res = acc
-                    if not out: return res
-                    out.append(res)
-                    break
                 if STRICT_GATES and any(isinstance(v, Closure) for v in vs):
                     _e = comma_edge(fold_couple(vs), keep=True)                # R121: 辺の並びも左から畳む。口が足りた呼び出しは `,` と空白で同じ
                     if _e is DROPPED: dropped = True
@@ -6119,12 +6068,28 @@ def unit_like(x, env, pnames):                 # 既定値の綴りが `_` と�
             _UL_GUARD.add(x[1])
             try: return unit_like(dn, env, pnames)
             finally: _UL_GUARD.discard(x[1])
-        return undefined_plain(env, x[1]) if o is None else x[1] in getattr(o, "zeronames", ())
+        return undefined_plain(env, x[1]) if o is None else (x[1] in getattr(o, "zeronames", ()) or x[1] in getattr(o, "voidnames", ()))
     if k == "input": return unit_like(x[1], env, pnames)               # R78: 印 zero の物に当てた `@` だけ(`@w`)。番地を読む `@px` は読んだ値で、`!_` と分からない
     if (k == "addr" or (k == "bin" and x[1] == "'")) and closed_expr(x, env, pnames):      # R139: `5 ' 1`・`$inc ' 1`・`$vs`・`$w`・`@w` も `!_` と分かる値
         v = quiet_ev(x, env)
         return v is not None and v is not ID and is_unit(v) and not isinstance(v, Closure)
     return False
+def nest_shape_gate(name, lam):                # R22: 自分を呼ぶ実引数が、残りを受ける名前を積 `,` の要素に入れ直す形(`f : [x ~xs] ? f [xs , xs]`。空白の並びは同じ階に平らに繋がるので深くならない、list_model §2.2)は、実体の形が段ごとに深くなり続けるので G7(実体の守り)
+    tails = {sp[2] for sp in lam[1] if sp[0] == "destr" and sp[2]}
+    if not tails: return
+    def walk(x):
+        if isinstance(x, list):
+            for y in x: walk(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0] == ("id", name):
+            for a in x[1][1:]:
+                inner = a[1] if isinstance(a, tuple) and a and a[0] == "block" else None
+                if isinstance(inner, tuple) and inner and inner[0] == "prod" and isinstance(inner[1], list) and len(inner[1]) >= 2 and any(e in [("id", t) for t in tails] for e in inner[1]):
+                    raise Gate(f"G7: `{name}` が自分を呼ぶ実引数 `[{' , '.join(node_src(e) for e in inner[1])}]` は、残りを受ける名前を括りの要素に入れ直し、実体の形が段ごとに深くなり続けます(R22。実体を作る守り)。残りは `{name} xs` のように並べ直さずに渡すか、再帰の形を変えます")
+        for c in x[1:]:
+            if isinstance(c, (list, tuple)): walk(c)
+    walk(lam[2])
 def unit_defaults_gate(n, env):                # R139(§5 Q84 は閉じた): 既定値が `!_` と分かる値(印 zero の物、R49)の行は、呼ばない定義でも G22
     pnames = set()
     for sp in n[1]:
@@ -6189,10 +6154,11 @@ def parse_param_line(row):
 
 def define_head(text):                         # (名前, export か)
     head = tokenize(text)
-    exported = len(head) == 3 and head[0].kind == "OP" and head[0].text == "#"
-    if exported: head = head[1:]
+    exported = len(head) == 3 and head[0].kind == "OP" and head[0].text in EXPORT_MARKS
+    if exported: mark_ = head[0].text; head = head[1:]
     if not (len(head) == 2 and head[0].kind == "ID" and head[1].kind == "OP" and head[1].text == ":"):
         raise NotImplementedError("字下げブロックを持てる定義は `名前 :` の形だけ実装")
+    if exported: EXPORT_MARK[head[0].text] = mark_
     return head[0].text, exported
 
 def wrap_export(node, exported): return ("export", node) if exported else node
@@ -6521,7 +6487,7 @@ def closed_expr(x, env, params):
     if not isinstance(x, tuple) or not x: return False
     k = x[0]
     if k == "lit": return True
-    if k == "id": return x[1] not in params and x[1] not in ("__", "_") and env.owner(x[1]) is not None
+    if k == "id": return x[1] not in params and x[1] not in ("__", "_") and (env.owner(x[1]) is not None or undefined_plain(env, x[1]))      # R21: 未定義の名前は `!_` と分かる値(閉じている)
     if k in ("addr", "input"): return closed_expr(x[1], env, params)
     if k == "bin" and len(x) > 3 and (x[1] in VALUE_OPS or x[1] in ("'", "==", "!==")): return closed_expr(x[2], env, params) and closed_expr(x[3], env, params)
     if k == "prod": return bool(x[1]) and all(closed_expr(y, env, params) for y in x[1] if y != ("not", ("hole",)))
@@ -7143,7 +7109,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-11-30 21:40 JST"
+VERSION = "alpha1 実装 2026-11-30 23:55 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""
@@ -7180,6 +7146,10 @@ def _cli():                                       # コマンド行の入口(`py
         sys.argv.remove("--forth")
         sign_forth = _tool("sign_forth")
         sys.exit(sign_forth.main(sys.argv[1:]))
+    if "--tree" in sys.argv:                            # 実行せずに仕様 §1.3 の「出力の木」(construct・apply・compose・unit)を書き出す(spec_tree.py。出せない形は「未対応」と言い、誤った木は出さない)
+        sys.argv.remove("--tree")
+        spec_tree = _tool("spec_tree")
+        sys.exit(spec_tree.main(sys.argv[1:]))
     if "--sexp" in sys.argv:                            # 実行せずに構文木を S 式(Lisp の読みの形)で書き出す【拡張】(sign_sexp.py。構文だけで意味は写さない)
         sys.argv.remove("--sexp")
         sign_sexp = _tool("sign_sexp")
@@ -7299,6 +7269,14 @@ def _cli():                                       # コマンド行の入口(`py
     else:
         def repl():
             env = Env()
+            hist = None
+            try:                                                      # カーソルキー(←→ で編集、↑↓ でヒストリー)。readline が無い環境(Windows の素の Python など)は、あれば pyreadline3 を使い、無ければそのまま
+                import readline
+                hist = os.path.join(os.path.expanduser("~"), ".sign_history")
+                try: readline.read_history_file(hist)
+                except OSError: pass
+                readline.set_history_length(1000)
+            except ImportError: pass
             pending = []                                              # 定義の続きを読むとき、字下げの無い行に当たったら次の入力として取っておく
             while True:
                 if pending: line = pending.pop(0)
@@ -7322,6 +7300,9 @@ def _cli():                                       # コマンド行の入口(`py
                 except RecursionError: print("エラー: 再帰が深すぎます")
                 except MemoryError: print("エラー: メモリが足りません。この入力は処理を続けられません")
                 except Exception as e: print(f"エラー: 内部エラー({type(e).__name__}): この入力は処理を続けられません。{e}")       # 次の入力へ続ける
+            if hist:
+                try: readline.write_history_file(hist)
+                except OSError: pass
         run_with_big_stack(repl)
 
 if __name__ == "__main__":

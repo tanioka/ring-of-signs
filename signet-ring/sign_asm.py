@@ -84,6 +84,7 @@ from sign_interp import Char, WInt      # 文字(`\\a`)は str の部分クラ�
 INT_MAX = (1 << 63) - 1
 ARG_REGS = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]
 FRAME_MARK = "@@FRAME@@"
+OPEN_USED = [False]       # 終端の無い規則を使うプログラム(表示の補助が罠の検査を持つ)
 NICHE_BITS = 0x8000000000000000       # Int の `__`(target_info.js の UNIT_NICHE_ASM。INT64_MIN は Int の値でない)
 
 
@@ -95,18 +96,73 @@ FUSE = [True]       # 融合変換(sign_fuse.py)。--no-fuse で切る
 LINT = [True]       # 生成した asm の置き場の寿命の検査(sign_lint.py)。--no-lint で切る。違反は警告にとどめ、生成は止めない
 LAST_LINT = []      # 直近の generate の違反の一覧
 LAYER = [None]      # 書いたファイルの layer(R62。--strict の値の読みの時だけ決める。L4 は番地を作る射を持たない)
+DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 PEEP = [True]       # ピープホール最適化(sign_peep.py)。--no-peephole で切る
 
 class AsmError(Exception):
     """出せない形(名指しで断る)。"""
 
+def drop_void_literals(nodes):
+    """字面の Int のリストへの範囲外のスライス `xs ' [5 ~ 6]`・取り出し `xs ' 7`(必ず `__`)を、入れ子の並び `(…) (…)` から消す
+    (`__` は入れ子に入らず並びから消える。実行時に個数が変わる形ではなく、書いた時点で決まる形だけを静的に畳む)。
+    消えて 1 つだけ残れば、その要素そのもの(`(x)` は x)。全部が消える形・先頭が関数の呼びの形は触らない。"""
+    lits = {}
+    def lv(x):
+        while x[0] == "block": x = x[1]
+        if x[0] == "id": return lits.get(x[1])
+        return _probe().list_values(x)
+    for n in nodes:
+        if n[0] == "def" and len(n) == 3 and n[2][0] in ("seq", "bin", "prod", "block") and _probe().list_values(n[2]) is not None:
+            lits[n[1]] = _probe().list_values(n[2])
+    fns = {n[1] for n in nodes if n[0] == "def" and n[2][0] == "lam"}
+    def cint(x):
+        while x[0] == "block": x = x[1]
+        if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): return x[1]
+        if x[0] == "neg" and x[1][0] == "lit" and isinstance(x[1][1], int) and not isinstance(x[1][1], bool): return -x[1][1]
+        return None
+    def void(x):
+        while x[0] == "block": x = x[1]
+        if x[0] != "bin" or x[1] != "'": return False
+        vals = lv(x[2])
+        if vals is None: return False
+        idx = x[3]
+        while idx[0] == "block": idx = idx[1]
+        if idx[0] == "bin" and idx[1] == "~":
+            a, b = cint(idx[2]), cint(idx[3])
+            return a is not None and b is not None and 0 <= a <= b and b >= len(vals)
+        k = cint(idx)
+        return k is not None and (k >= len(vals) or k < -len(vals)) and idx[0] != "sec"
+    def fix(x):
+        if isinstance(x, tuple):
+            x = tuple(fix(y) for y in x)
+            if x[:1] == ("seq",) and len(x[1]) >= 2 and not (x[1][0][:1] == ("id",) and x[1][0][1] in fns) and all(it[:1] in (("block",), ("lit",)) for it in x[1]):
+                keep = [it for it in x[1] if not void(it)]
+                if keep and len(keep) < len(x[1]): return keep[0] if len(keep) == 1 else ("seq", keep)
+            return x
+        if isinstance(x, list): return [fix(y) for y in x]
+        return x
+    return [fix(n) for n in nodes]
 
+def _probe():
+    p = Program.__new__(Program); p.consts = {}
+    return p
+
+
+class KindConflict(AsmError):
+    """1 つの仮引数に種類の違う実引数が渡された(関数を種類ごとに複製して直す。Program.split_kind)"""
+    def __init__(self, msg, f, i, kd, site):
+        super().__init__(msg); self.f, self.i, self.kd, self.site = f, i, kd, site
+
+
+_REGLIKE = r"(?i)[xwbhsdqvz][0-9]{1,2}|sp|wsp|lr|fp|xzr|wzr|pc|nzcv|p[0-9]{1,2}"
 def symbol_of(name):
-    """アセンブラの名前に使える綴りにする。Sign の識別子は日本語なども書けるので、読めない字は 16 進にする。"""
-    # レジスタの名前(x0・w1・q4・s8・v2・sp など)と同じ綴りは、アセンブラが名前でなくレジスタと読む(`bl q4` が組めない)
-    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) and not re.fullmatch(r"(?i)[xwbhsdqvz][0-9]{1,2}|sp|wsp|lr|fp|xzr|wzr|pc|nzcv|p[0-9]{1,2}", name): return name
-    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name): return "sn_" + name
+    """アセンブラの名前に使える綴りにする。Sign の識別子は日本語なども書けるので、読めない字は 16 進にする。
+    一対一(単射): ふつうの名前はそのまま。レジスタと同じ綴り・`sn_` や `_u` で始まる名前・`__sp`(投機の複製の印)で終わる名前は `sn_` を前に付け、
+    読めない字を含む名前は `_u…`(字は 16 進。`_` も `_5f_` と書くので読み戻せる)。どれも像の始まりが違う(そのまま = `sn_`・`_u` 以外、`sn_` = 付けた物、`_u` = 符号化)ので、別の名前は別の綴りになる。"""
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+        if re.fullmatch(_REGLIKE, name) or name.startswith(("sn_", "_u")) or name.endswith("__sp"): return "sn_" + name
+        return name
     return "_u" + "".join(c if re.fullmatch(r"[A-Za-z0-9]", c) else "_%x_" % ord(c) for c in name)
 
 
@@ -646,7 +702,7 @@ class FnGen:
             if done: self.lines.append("%s:" % done)
             return
         if k == "cmp": return self.gen_cmp(n, None)
-        if k == "bin": return self.gen_bin(n)
+        if k == "bin": return self.gen_bin(n, tail)
         if k == "seq": return self.gen_call(n, tail)
         raise AsmError("まだ出せない形です(%s)" % k)
 
@@ -967,7 +1023,34 @@ class FnGen:
             self.bin_tail(ops[j - 1], (leaves[0][0] if j == 1 else subs[j - 2]), leaves[j][0])
         for _ in vals: self.free()
 
-    def gen_bin(self, n):
+    def gen_bin_tail(self, op, l, r):
+        """`|` と `&` の右(と、`(c & v) | r` の v)は関数の最後の仕事: ここの呼びも末尾呼び出しにできる(strict の行の連なりが `(c & v) | 次` に書き換わる形)。"""
+        ls = l
+        while ls[0] == "block": ls = ls[1]
+        done = self.prog.label()
+        if op == "|":
+            if ls[0] == "bin" and ls[1] == "&" and self.prog.kind(ls[2], self.kinds) == "I" and self.prog.kind(ls[3], self.kinds) == "I" and not self.mu(ls[3]):
+                nxt = self.prog.label()                 # `(c & v) | r`: v は __ にならないので、c が成り立てば v が答え(末尾)、外れれば r
+                self.gen(ls[2])
+                if self.mu(ls[2]):
+                    self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % nxt, "条件が __ なら次の枝へ")
+                self.gen(ls[3], True)
+                self.emit("b %s" % done)
+                self.lines.append("%s:" % nxt)
+                self.gen(r, True)
+                self.lines.append("%s:" % done); return
+            self.gen(l)
+            if not self.mu(l): return
+            self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "左が __ でなければ左が答え")
+            self.gen(r, True)
+            self.lines.append("%s:" % done); return
+        self.gen(l)                                     # `&`
+        if self.mu(l):
+            self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "左が __ なら __")
+        self.gen(r, True)
+        self.lines.append("%s:" % done)
+
+    def gen_bin(self, n, tail=False):
         _, op, l, r = n
         if op == "'" and (self.prog.tail_of(n) is not None or self.prog.slice_of(n) is not None):
             try: kb_ = self.prog.kind(l, self.kinds)
@@ -975,6 +1058,9 @@ class FnGen:
             if kb_ == "I":
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
+        if tail and op in ("|", "&") and self.entry and PAR[0] is None and self.prog.kind(l, self.kinds) == "I" and self.prog.kind(r, self.kinds) == "I" \
+                and self.prog.dom(l, self.name) == "I" and self.prog.dom(r, self.name) == "I":      # UInt の `!_` は値の語と印の対で運ぶので(signet-ring の uint-pair)、この道は Int の域だけ
+            return self.gen_bin_tail(op, l, r)
         if op in ("+", "-", "/", "%", "^", "*"):
             try: kl_, kr_ = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
             except AsmError: kl_ = kr_ = None
@@ -1989,6 +2075,23 @@ class FnGen:
             if unit_l:
                 self.lines.append("%s:" % unit_l); self.unit_result(rk)
             return
+        sib = (tail and f != self.name and self.entry and not gws and not fl_relay and not fl_mask and not ringcall
+               and not self.sret and not self.alloca and not self.pre_alloca and self.name not in self.prog.maskfns
+               and rk == "I" and all(kd == "I" and len(ts) == 1 for ts, kd in tmps) and len(tmps) <= len(ARG_REGS)
+               and not self.prog.bound.get(f) and not (f == self.name and self.prog.grow.get(f)) and not self.prog.grow.get(f)
+               and all(k_ == "I" for k_ in self.prog.pkind[f]))
+        if sib:
+            # 兄弟への末尾呼び出し: 実引数を x0.. に置き、自分のフレームを戻してから呼び先へ飛ぶ(戻り先は自分の呼び元のまま。呼びが積み上がらない)
+            for (ts, kd), reg in zip(tmps, ARG_REGS):
+                t = ts[0]
+                if t in late: emit_imm(self.lines, reg, late[t], "実引数(字面)")
+                else: self.emit("ldr %s, [x29, #%d]" % (reg, self.off(t)))
+            for _ in range(nslots): self.free()
+            self.emit("@@EPILOGUE", "フレームを戻す")
+            self.emit("b %s" % symbol_of(f), "兄弟への末尾呼び出し")
+            if unit_l:
+                self.lines.append("%s:" % unit_l); self.unit_result(rk)
+            return
         for gw in gws: self.commit_grow(gw)
         r = 0; extra = []
         for ts, kd in tmps:
@@ -2255,6 +2358,9 @@ class FnGen:
         """要素数 = (end - start) / step + 1(向きが逆なら 0)を dst へ。x13 を壊す。溢れは罠(Int の算術)。"""
         self.prog.trap_used = True
         zero, one, done = self.prog.label(), self.prog.label(), self.prog.label()
+        if self.prog.open_used:
+            self.niche(); self.emit("cmp %s, x13" % re_); self.emit("b.eq .Ltrap", "終端の無い規則は数えられない(実装の選択: 罠)")
+            self.emit("cbz %s, .Ltrap" % rst, "等比の規則も数えられない")
         self.emit("subs %s, %s, %s" % (dst, re_, rs), "end - start")
         self.emit("ccmp xzr, %s, #1, vc" % dst); self.emit("b.vs .Ltrap")
         self.emit("cbz %s, %s" % (dst, one), "始まりと終わりが同じなら 1 個")
@@ -2293,9 +2399,33 @@ class FnGen:
         self.emit("mov x0, x9"); self.emit("mov x1, x10"); self.emit("mov x2, x12")
         for _ in cells: self.free()
 
+    def gen_open_rule(self, n, r0, r1, r2):
+        """終端の無い規則 `[a ~+ s]` `[a ~* k]`(実装の選択。仕様は運び方を決めていない)。3 本のレジスタ {start, step, end} のまま運ぶ:
+        等差 = {a, s, INT64_MIN}(end が `__` の印 = 終わりが無い)、等比 = {a, 0, k}(有限の規則の step は 0 にならない = 0 は進まない罠。
+        end に k を入れて step 0 を目印にする。k は Int で INT64_MIN にならない)。取り出し(`' i`)だけが読める。個数・並べ出しは罠。"""
+        for x in (n[2], n[3]):
+            if self.prog.kind(x, self.kinds) != "I": raise AsmError("規則の端点・歩幅は Int だけです")
+            if self.mu(x): raise AsmError("端点・歩幅が `__` になりうる規則はまだ出せません(`__` の規則は起点を niche にして運ぶ)")
+        cells = []
+        for x in (n[2], n[3]):
+            self.gen(x); t = self.tmp(); cells.append(t)
+            self.emit("str x0, [x29, #%d]" % self.off(t))
+        self.emit("ldr x9, [x29, #%d]" % self.off(cells[0]), "start")
+        self.emit("ldr x10, [x29, #%d]" % self.off(cells[1]), "歩幅(等比なら比)")
+        if n[1] == "~+":
+            self.niche("x12"); self.emit("mov x14, x10")
+        else:
+            self.emit("mov x12, x10"); self.emit("mov x14, #0", "step 0 = 等比の印")
+        for _ in cells: self.free()
+        for r, src in ((r0, "x9"), (r1, "x14"), (r2, "x12")):
+            if r != src: self.emit("mov %s, %s" % (r, src))
+        self.prog.open_used = True
+
     def load_rule(self, n, r0, r1, r2):
         """規則を表す項 n の start, step, end を r0, r1, r2 へ。"""
         n = self.strip(n)
+        if n[0] == "id" and n[1] in self.prog.orules and n[1] not in self.slot: n = self.prog.orules[n[1]]
+        if n[0] == "bin" and n[1] in ("~+", "~*"): return self.gen_open_rule(n, r0, r1, r2)
         if n[0] == "id" and n[1] in self.slot and self.kinds[n[1]] == "R":
             c = self.slot[n[1]]
             for j, (r, nm) in enumerate(zip((r0, r1, r2), ("start", "step", "end"))):
@@ -2324,12 +2454,23 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] == "cases":
+        if not (ll[0] == "id" or self.prog.range_values(ll) is not None):      # 規則の式の計算(積の x11・x12 など)が添字の x11 を壊す。名前・字面の範囲のほかは預ける(countersign 2a68059)
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_rule(l, "x9", "x10", "x12")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
         else:
             self.load_rule(l, "x9", "x10", "x12")
+        lo_ = self.strip(l)
+        if lo_[0] == "id" and lo_[1] in self.prog.orules and lo_[1] not in self.slot: lo_ = self.prog.orules[lo_[1]]
+        if lo_[0] == "bin" and lo_[1] in ("~+", "~*"):             # 字面で終端の無い規則: 開いた取り出しだけ
+            self.open_index(unit, done); self.lines.append("%s:" % unit); self.niche("x0"); self.lines.append("%s:" % done); return
+        if self.prog.open_used and not (lo_[0] == "bin" and lo_[1] == "~"):          # 名前・仮引数・呼びの結果: 実行時に終端の有無を見る
+            fin = self.prog.label()
+            self.niche(); self.emit("cmp x12, x13"); self.emit("b.eq %s" % (fin + "o"), "end が __ の印 = 等差で終わりが無い")
+            self.emit("cbnz x10, %s" % fin, "step が 0 = 等比(有限の規則の step は 0 にならない)")
+            self.lines.append("%so:" % fin)
+            self.open_index(unit, done)
+            self.lines.append("%s:" % fin)
         self.emit_rule_count("x9", "x10", "x12", "x14")
         self.emit("cmp x11, #0"); self.emit("b.ge %s" % pos)
         self.emit("add x11, x11, x14", "負の添字は後ろから")
@@ -2339,6 +2480,29 @@ class FnGen:
         self.emit("b %s" % done)
         self.lines.append("%s:" % unit); self.niche("x0")
         self.lines.append("%s:" % done)
+
+    def open_index(self, unit, done):
+        """終端の無い規則の `' i`(x9 = start, x10 = step か 0, x12 = end か k, x11 = i)を x0 へ。負の i は `__`。
+        等差(end が INT64_MIN): start + i × step。等比(step が 0): start × k^i を前の値に k を掛けて求める
+        (|k| >= 2 は溢れたら以後も溢れるので高々 64 回。0, ±1 は閉じた式。start 0 は 0)。溢れは `!_`(= `__` の印)。"""
+        ovf, lp, geo, zero, st, neg1 = (self.prog.label() for _ in range(6))
+        self.emit("cmp x11, #0"); self.emit("b.lt %s" % unit, "負の添字は __(開いた規則には後ろが無い)")
+        self.niche(); self.emit("cmp x12, x13"); self.emit("b.ne %s" % geo)
+        self.emit("mul x13, x11, x10"); self.emit("smulh x14, x11, x10", "i × step の上の語")
+        self.emit("cmp x14, x13, asr #63"); self.emit("b.ne %s" % ovf)
+        self.emit("adds x0, x9, x13"); self.emit("b.vs %s" % ovf, "溢れたら __(INT64_MIN に着いたらそのまま印)")
+        self.emit("b %s" % done)
+        self.lines.append("%s:" % geo)
+        self.emit("mov x0, x9"); self.emit("cbz x9, %s" % done, "start 0 は 0"); self.emit("cbz x11, %s" % done, "0 番目は start")
+        self.emit("cbz x12, %s" % zero); self.emit("cmp x12, #1"); self.emit("b.eq %s" % done)
+        self.emit("movn x13, #0", "−1"); self.emit("cmp x12, x13"); self.emit("b.ne %s" % lp)
+        self.emit("tbz x11, #0, %s" % done, "比 -1: 偶数番目は start"); self.emit("neg x0, x9"); self.emit("b %s" % done)
+        self.lines.append("%s:" % zero); self.emit("mov x0, #0"); self.emit("b %s" % done)
+        self.lines.append("%s:" % lp)
+        self.emit("mul x13, x0, x12"); self.emit("smulh x14, x0, x12"); self.emit("cmp x14, x13, asr #63"); self.emit("b.ne %s" % ovf)
+        self.emit("mov x0, x13"); self.emit("subs x11, x11, #1"); self.emit("b.ne %s" % lp)
+        self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "INT64_MIN に着いた積は __ の印そのもの"); self.emit("b %s" % ovf)
+        self.lines.append("%s:" % ovf); self.niche("x0"); self.emit("b %s" % done)
 
     def spread_total(self, x):
         """展開 `x~` の要素の総数を x12 へ(x11, x13, x14 を壊す)。入れ子は内側の長さの総和。"""
@@ -2484,8 +2648,15 @@ class FnGen:
                 self.lines.append("%s:" % sk)
             elif i == inpl:
                 self.gen_call(self.strip(x), False, (self.scur, cap))
+                ski, dni = self.prog.label(), self.prog.label()
+                self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("cbz x1, %s" % ski, "`__`(0 個)は進めない")
+                self.emit("cmp x0, x9"); self.emit("b.eq %s" % ski, "置き場に直に書いてきた")
+                self.emit("mov x11, x0"); self.emit("mov x12, x1", "字面の像など、置き場の外の器を返した(底の行が字面だけの関数): 書き先へ写す")
+                self.copy_words(self.scur); self.emit("b %s" % dni)
+                self.lines.append("%s:" % ski)
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("add x9, x9, x1, lsl #3", "返ってきた個数ぶん位置を進める(`__` なら 0)")
                 self.emit("str x9, [x29, #%d]" % self.off(self.scur))
+                self.lines.append("%s:" % dni)
             elif i in cells:
                 self.emit("ldr x11, [x29, #%d]" % self.off(cells[i][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[i][1]))
                 if self.prog.kind(x, self.kinds) == "N": self.flat_copy_regs(self.scur)
@@ -3163,16 +3334,25 @@ class FnGen:
         if looped and self.alloca:
             raise AsmError("%s: 自分への末尾呼び出し(ループ)と、器の置き場を取る呼びが同じ関数にあります(回るたびに sub sp が積み上がるため、まだ出せません)" % label.lstrip("_."))
         tail = (["\tmov sp, x29  // sub sp で取った置き場を捨てる"] if (self.alloca or self.pre_alloca) else []) + ["\tldp x29, x30, [sp], #%d  // フレームを戻す" % frame, "\tret"]
+        epi = [l_ for l_ in tail if not l_.strip().startswith("ret")]
+        lines = [x for y in lines for x in (epi if y.strip().startswith("@@EPILOGUE") else [y])]
         out = head + lines + tail + self.__dict__.get("cold", [])
         if PEEP[0] and os.environ.get("SIGN_PEEP", "1") != "0":
             import sign_opt
             out = sign_opt.optimize(out)          # 制御フロー解析・共通部分式・デッドコード・ループ不変式・割り付け、そのあと窓の置き換え
+        if self.name in getattr(self.prog, "deep_check", ()) and not self.sret and self.name not in self.prog.flagfns and self.name not in self.prog.maskfns \
+                and any(l_.startswith("\tbl ") for l_ in lines):
+            # 入れ子の深さの上限(value_spec V10): スタックの残りが少なければ、この呼び出しは `!_` と information(SIGSEGV に頼らない)。入口(フレームを積む前)で sp を限界と比べる
+            i_ = next((k for k, l_ in enumerate(out) if l_ == "%s:" % label), 0)
+            out[i_ + 1:i_ + 1] = ["\tmov x9, sp  // 深さの上限の検査(V10)", "\tadrp x10, _sign_stack_limit", "\tadd x10, x10, :lo12:_sign_stack_limit", "\tldr x10, [x10]",
+                                 "\tcmp x9, x10", "\tb.lo _sign_deep"]
+            self.prog.deep_used = True
         return out
 
 
 IMPORT_DIR = [None]      # `f`@~ の相対パスの基準(読み込んだ原文のあるディレクトリ。無ければカレント)
 
-def expand_imports(nodes, seen=None, stack=()):
+def expand_imports(nodes, seen=None, stack=(), _nested=False):
     """最上位の `path`@~(importspread)を、そのファイルの定義に置き換える(interpreter の import_file と同じ解き方: パスは取り込む側のファイルからの相対)。
     取り込まれたファイルの最上位は定義だけ(式があれば断る: 取り込み時の副作用を出せない)。公開の印 `#` があるファイルは、
     撒かれるのが公開の名前だけになるので、まだ出せない。同じファイルは 1 回だけ。名前が既にある定義と重なれば断る。"""
@@ -3193,9 +3373,10 @@ def expand_imports(nodes, seen=None, stack=()):
         old = IMPORT_DIR[0]; IMPORT_DIR[0] = os.path.dirname(full)
         try:
             sub = sign_interp.parse_source(open(full, encoding="utf-8").read())
-            if any(x[0] == "export" or (x[0] == "def" and len(x) > 3 and x[3]) for x in sub): raise AsmError("%s: 公開の印 `#` があるファイルの取り込みはまだ出せません(撒かれるのが公開の名前だけになる)" % p[1])
-            sub = expand_imports(sub, seen, stack + (full,))
+            if any(x[0] == "def" and len(x) > 3 and x[3] for x in sub): raise AsmError("%s: 取り込むファイルの定義に、まだ出せない印があります" % p[1])
+            sub = expand_imports(sub, seen, stack + (full,), _nested=True)
         finally: IMPORT_DIR[0] = old
+        sub = hide_private(sub, p[1], full)
         bad = [x for x in sub if x[0] != "def"]
         if bad: raise AsmError("%s: 取り込むファイルの最上位に式があります(取り込み時の副作用はまだ出せません)" % p[1])
         out.extend(sub)
@@ -3211,6 +3392,50 @@ def expand_imports(nodes, seen=None, stack=()):
             raise AsmError("同じ名前の定義が重なっています(%s)。前の定義が値、または間に最上位の式があるので、どちらが勝つかをまだ決められません" % nm)
         drop.update(ps[:-1])
     if drop: out = [n for i, n in enumerate(out) if i not in drop]
+    if not _nested: out = [n[1] if n[0] == "export" else n for n in out]          # 実行する本体の公開の印は、定義と同じ(公開が効くのは取り込まれたときだけ)
+    return out
+
+
+_PRIV = [0]
+
+def hide_private(sub, shown, full):
+    """取り込んだファイルに公開の印 `#` の定義があれば、撒かれるのは公開の名前だけ(処理系の import: env.exports。execution_model.md §2)。
+    公開でない最上位の名前(そのファイルの中だけで使う)は、取り込む側と重ならない別の名前へ付け替える(`名前$p<番号>`)。
+    公開の定義は印を外して残す。付け替えで内側の定義・仮引数が同じ名前を隠す形は、まだ出せない。"""
+    if not any(x[0] == "export" for x in sub): return sub
+    exported = {x[1][1] for x in sub if x[0] == "export" and x[1][0] == "def"}
+    if any(x[0] == "export" and x[1][0] != "def" for x in sub): raise AsmError("%s: 公開の印が定義でない物にあります" % shown)
+    plain = [x[1] if x[0] == "export" else x for x in sub]
+    priv = {x[1] for x in plain if x[0] == "def" and isinstance(x[1], str)} - exported
+    if not priv: return plain
+    _PRIV[0] += 1
+    m = {nm: "%s$p%d" % (nm, _PRIV[0]) for nm in priv}
+    def pnames(ps):
+        o = set()
+        for q in ps:
+            if q[0] == "name": o.add(q[1])
+            elif q[0] == "destr":
+                o |= {x for x in q[1] if isinstance(x, str)}
+                if isinstance(q[2], str): o.add(q[2])
+                if len(q) > 4: o |= {x for x in q[4] if isinstance(x, str)}
+        return o
+    def rn(x, mp, top=False):
+        if isinstance(x, tuple):
+            if len(x) == 2 and x[0] == "id": return ("id", mp.get(x[1], x[1]))
+            if x and x[0] == "lam":
+                bound = pnames(x[1])
+                if bound & set(mp): raise AsmError("%s: 公開でない名前(%s)を仮引数が隠しています。付け替えがまだ出せません" % (shown, ", ".join(sorted(bound & set(mp)))))
+                return ("lam", rn(x[1], mp), rn(x[2], mp)) + tuple(rn(y, mp) for y in x[3:])
+            if x and x[0] == "def" and not top and isinstance(x[1], str) and x[1] in mp: raise AsmError("%s: 公開でない名前(%s)を内側の定義が隠しています。付け替えがまだ出せません" % (shown, x[1]))
+            return tuple(rn(y, mp) for y in x)
+        if isinstance(x, list): return [rn(y, mp) for y in x]
+        return x
+    out = []
+    for x in plain:
+        if x[0] == "def" and isinstance(x[1], str) and x[1] in m:
+            out.append(("def", m[x[1]]) + tuple(rn(y, m) for y in x[2:]))
+        elif x[0] == "def": out.append(("def", x[1]) + tuple(rn(y, m) for y in x[2:]))
+        else: out.append(x)
     return out
 
 
@@ -3276,6 +3501,7 @@ def rename_shadowing_params(nodes):
 class Program:
     def __init__(self, nodes):
         if any(n[0] == "importspread" for n in nodes): nodes = expand_imports(nodes)
+        else: nodes = [n[1] if n[0] == "export" else n for n in nodes]          # 実行する本体の公開の印は、定義と同じ
         nodes = rename_shadowing_params(nodes)                 # 仮引数が定義と同じ名前なら、仮引数を付け替える(asm は名前だけで呼びか器かを決めるため。処理系は仮引数が勝つ)
         if FUSE[0]:
             import sign_fuse
@@ -3286,6 +3512,7 @@ class Program:
             nodes = sign_fuse.scalarize_records(nodes)         # レコードの分解: 字面の器を受ける仮引数へ、要素をそのまま渡す(器を作らない)
         nodes = expand_aliases(nodes)                          # 別名 `p : inc`・算術の節 `[+] 2 3` の展開
         nodes = expand_mixed_spreads(nodes)                    # 字面の名前の混ざる入れ子の展開 `m~` は、要素を並べた並びへ
+        nodes = drop_void_literals(nodes)                      # 字面の器の範囲外のスライス・取り出し(必ず `__`)は、入れ子から消える
         import sign_inline                                     # 特殊化: `$関数` を渡す呼び出しを、渡された関数ごとの実体 `F$G` へ付け替える(仕様の「コンパイル時特殊化」)
         try: nodes = sign_inline.specialize(nodes)
         except sign_inline.SpecError as e: raise AsmError(str(e))
@@ -3318,6 +3545,8 @@ class Program:
         self.consts = {}       # 名前 → 整数(字面だけの定義)
         self.maybe_ids = set() # 先に評価した葉の名前のうち、答えが `__` になりうる物
         self.defaults = {}     # 名前 → (既定値の無い仮引数の数, [(仮引数の名前, 既定値の式)]) 既定値のある関数。呼び出しの側で、足りない実引数を既定値の式で埋める(expand_defaults)
+        self.orules = {}       # 名前 → 右辺(終端の無い規則 `[a ~+ s]` `[a ~* k]` の定義。端点・歩幅が定数 Int のものだけ。使う所で式を置き直す)
+        self.open_used = False # 終端の無い規則を作る式がある(実装の選択。運び方は gen_open_rule の注)
         self.dyn = {}          # 名前 → 右辺(値が計算で決まる Int の定義。起動で一度だけ評価して .bss のセル _sign_dyn_名前 に置く)
         self.trap_used = False
         self.cwidth = {}          # 名前 → 幅つきの番地の幅(byte)
@@ -5726,6 +5955,7 @@ class Program:
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
+            if n[1] in self.orules and n[1] not in self.lists: return "R"
             return "L" if n[1] in self.lists else "S" if n[1] in self.strs else "N" if n[1] in self.nests else "C" if n[1] in self.chars else "I"
         if k == "lit":
             if isinstance(n[1], Char) and len(n) == 2: return "C"
@@ -5767,8 +5997,11 @@ class Program:
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
         if k == "bin" and n[1] == "+" and self.kind(n[2], env) == "C" and self.kind(n[3], env) == "C": return "C"      # Char + Char は文字コードの和(範囲の外は __)
         if k == "bin" and n[1] in ("+", "-") and self.kind(n[2], env) == "C" and self.kind(n[3], env) in ("I", "?"): return "C"      # Char ± Int は Char(`0u30 + n`。範囲の外は __)
-        if k == "bin" and n[1] == "~+":
-            raise AsmError("終端の無い規則(`[a ~+ s]`)はまだ出せません(数えられず、引くだけ。設計者の 2 本渡し)")
+        if k == "bin" and n[1] in ("~+", "~*"):                       # 終端の無い規則(実装の選択。gen_open_rule)
+            for x in (n[2], n[3]):
+                if self.kind(x, env) not in ("I", "?"): raise AsmError("規則の端点・歩幅は Int だけです")
+            self.open_used = True
+            return "R"
         if k == "cmp" or (k == "bin" and n[1] in ("==", "!==")):
             first = n[1][0] if k == "cmp" else n[2]
             return "C" if self.kind(first, env) == "C" else "I"
@@ -5924,7 +6157,7 @@ class Program:
                                 continue
                             if pk[f][i] is None: pk[f][i] = kd; changed = True
                             elif pk[f][i] != kd:
-                                raise AsmError("%s の第 %d 引数に、種類の違う物(Int・リスト・文字列・規則)が渡されています(1 つの仮引数に複数の種類は、型ごとの実体がまだ作れないので出せません。compiler_pipeline.md §6.5)" % (f, i + 1))
+                                raise KindConflict("%s の第 %d 引数に、種類の違う物(Int・リスト・文字列・規則)が渡されています(複製しても決まりませんでした。compiler_pipeline.md §6.5)" % (f, i + 1), f, i, kd, x)
                 for f, body in self.live_bodies():
                     env = {p: (k or "?") for p, k in zip(self.fns[f], pk[f])}
                     walk(body, env, cb)
@@ -5943,6 +6176,38 @@ class Program:
             if sum(WIDTH[k] for k in ks) > 64:
                 raise AsmError("%s: 引数が多すぎます(スタック渡しを含め 64 語まで)" % f)
             env = dict(zip(self.fns[f], ks))
+
+    def split_kind(self, e):
+        """1 つの仮引数に複数の種類が渡される関数を、種類ごとの実体(複製 `f$k<番号><種類>`)に分ける(compiler_pipeline.md §6.5「型ごとの実体」。
+        衝突した呼びだけを複製へ向け直して作り直す。複製が増えすぎる形・呼びの場所が見つからない形は None(= 断る))。"""
+        if getattr(self, "kc_depth", 0) >= 24: return None
+        f, i, kd, site = e.f, e.i, e.kd, e.site
+        if f.count("$k") >= 3: return None
+        f2 = "%s$k%d%s" % (f, i, kd)
+        def fresh(x):
+            if isinstance(x, tuple): return tuple(fresh(y) for y in x)
+            if isinstance(x, list): return [fresh(y) for y in x]
+            return x
+        def ren(x):
+            if x == ("id", f): return ("id", f2)
+            if isinstance(x, tuple): return tuple(ren(y) for y in x)
+            if isinstance(x, list): return [ren(y) for y in x]
+            return x
+        found = [False]
+        def rw(x):
+            if x is site:
+                found[0] = True
+                return ("seq", [("id", f2)] + list(x[1][1:]))
+            if isinstance(x, tuple): return tuple(rw(y) for y in x)
+            if isinstance(x, list): return [rw(y) for y in x]
+            return x
+        nodes = [rw(n) for n in self.nodes]
+        if not found[0]: return None
+        if any(n[0] == "def" and n[1] == f2 for n in nodes): return nodes
+        d = next((n for n in nodes if n[0] == "def" and n[1] == f), None)
+        if d is None or d[2][0] != "lam": return None
+        nodes.append(("def", f2, ren(fresh(d[2]))) + tuple(d[3:]))
+        return nodes
 
     def label(self):
         self.nlabel += 1
@@ -6293,7 +6558,7 @@ class Program:
                 dynn.append(n); continue
             if n[0] != "def": continue
             name, rhs = n[1], n[2]
-            if name in self.fns or name in self.consts or name in self.lists or name in self.strs or name in self.nests or name in self.dyn: continue          # 先に書いた方が勝つ(compiler_pipeline.md §4)
+            if name in self.fns or name in self.consts or name in self.lists or name in self.strs or name in self.nests or name in self.dyn or name in self.orules: continue          # 先に書いた方が勝つ(compiler_pipeline.md §4)
             if rhs[0] == "lam":
                 ps = []; dfl = []
                 for p in rhs[1]:
@@ -6332,6 +6597,8 @@ class Program:
                 elif r[0] == "neg" and r[1][0] == "lit": self.consts[name] = -int_literal(r[1])
                 elif self.const_val(r) is not self.NOF: self.consts[name] = self.const_val(r)          # 定数どうしの比べ(`ok : 3 < 5`、真なら左辺・偽なら `__`)と、`__` を含む算術(`c + 1`)を畳む
                 elif self.const_int(r) is not None: self.consts[name] = self.const_int(r)          # 定数名どうしの + - *(`color : gfx + 0x08`)は、その場で畳む
+                elif r[0] == "bin" and r[1] in ("~+", "~*") and self.const_int(r[2]) is not None and self.const_int(r[3]) is not None:
+                    self.orules[name] = r; self.open_used = True          # 終端の無い規則の名前(実装の選択): 使う所で式を置き直す
                 elif self.dyn_shape(r):
                     self.dyn[name] = r; dynn.append(("dyn", name, r))          # 値が計算で決まる定義(`a : fib 30`): 起動のとき一度だけ評価してセルに置く(generate が確かめる)
                 else:
@@ -6816,7 +7083,14 @@ class Program:
         self.drop_void_items()
         self.expand_defaults()
         self.find_live()
-        self.solve_kinds()
+        try: self.solve_kinds()
+        except KindConflict as e:
+            nn = self.split_kind(e)
+            if nn is None: raise
+            sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
+            out = sub.generate(target, source)
+            self.__dict__.update(sub.__dict__)
+            return out
         if not (DEFUNCED[0] and SPREAD_DONE[0]):      # 印で呼び分ける形(defunc)では閉包も並びに見えるので、直す前に調べ終えていればそれに任せる
             import copy as _cp
             _cp.deepcopy(self).spread_check()      # 種類を調べると覚え書き(返す種類など)が残るので、写しの上で調べる
@@ -6837,6 +7111,25 @@ class Program:
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
         if ex0 and self.kind(ex0[-1], {}) == "L" and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
+        self.deep_check = set()
+        if target == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
+            edges = {}
+            def refs(x, out):
+                if isinstance(x, tuple):
+                    if len(x) == 2 and x[0] == "id" and x[1] in self.live: out.add(x[1])
+                    for y in x: refs(y, out)
+                elif isinstance(x, list):
+                    for y in x: refs(y, out)
+            for f, b in self.live_bodies(): edges[f] = set(); refs(b, edges[f])
+            def reach(f):
+                seen, work = set(), list(edges.get(f, ()))
+                while work:
+                    g = work.pop()
+                    if g in seen: continue
+                    seen.add(g); work.extend(edges.get(g, ()))
+                return seen
+            for f in edges:
+                if f in reach(f) and self.retk.get(f) == "I": self.deep_check.add(f)
         out = ["// Sign — AArch64 (AAPCS64)"]
         if source: out.append("// source: %s" % source)
         out += ["\t.text", ""]
@@ -6941,6 +7234,8 @@ class Program:
         if close:
             a, b = close[0]
             self.note_estimate(self.addr_cells[a][0], "幅より近い定数の番地が %d 組あります(例: 0x%x と 0x%x。幅 %d byte)。仕様(value_representation.md §5.4)では `0x…` の幅は target の語幅(aarch64 は 8 バイト)なので重なります。4 バイトの変数・レジスタには幅を書く `4x…` を使います。番地ごとに別のセルとして扱う処理系の古い読みとは答えが変わります" % (len(close), a, b, self.addr_cells[a][1]))
+        OPEN_USED[0] = self.open_used
+        if self.open_used: self.trap_used = True          # 終端の無い規則を数える・並べると罠(実装の選択)
         if self.trap_used:
             if self.work_trap: out += [".Ltrap_work:", "\tmov x16, #2  // 作業領域に入らない伸び(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "loop_trap", False): out += [".Ltrap_loop:", "\tmov x16, #4  // 止まらない再帰(原因の印)", "\tb .Ltrap_halt", ""]
@@ -7310,6 +7605,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "_sign_print_rule:",
             "\tmov x22, x30",
             "\tmov x19, x0", "\tmov x20, x1", "\tmov x21, x2",
+        ] + (["\tmovz x13, #0x8000, lsl #48", "\tcmp x21, x13", "\tb.eq .Ltrap", "\tcbz x20, .Ltrap"] if OPEN_USED[0] else []) + [
             "\tsub x23, x21, x19", "\tmov x24, #1", "\tcbz x23, 6f",
             "\teor x13, x23, x20", "\tmov x24, #0", "\ttbnz x13, #63, 6f",
             "\tsdiv x24, x23, x20", "\tadd x24, x24, #1",
@@ -7412,7 +7708,7 @@ PAR = [None]                  # --par=N: 並列実行(N = スレッドの数。s
 REALDEV = [False]            # --real-dev: 装置の番地(0x9000000 以上)への # と @ を、実機の装置の中継(sign_realdev.py)へ回す
 
 GFXSZ = [(64, 32)]
-def generate(nodes, target="bare", source=None, charset="ascii", real_dev=False, fps=60, real_db=False, display=(64, 32), par=None, par_spec=False):
+def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=False, fps=60, real_db=False, display=(64, 32), par=None, par_spec=False):
     global LAST_INFOS, CW
     PAR[0] = par if (par and par > 1) else None
     SPEC[0] = bool(par_spec and PAR[0] is not None)
@@ -7477,6 +7773,50 @@ def generate(nodes, target="bare", source=None, charset="ascii", real_dev=False,
         import sign_lint
         LAST_LINT.extend(sign_lint.lint(text))
     return text
+
+
+
+_DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this call is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
+_SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
+
+
+def generate(nodes, target="bare", *a, **k):
+    """_generate_core の出力に、linux 用の SIGSEGV の受け皿を足す(Linux の標準の入口 `_start` の直後で sigaltstack + rt_sigaction)。
+    深い再帰でスタックが尽きたとき、黙って SIGSEGV で落ちずに、1 行の知らせを標準エラーに出して終了コード 1 で終わる(処理系は落ちない、の方針。設計者の答え待ち: 質問書 14)。"""
+    text = _generate_core(nodes, target, *a, **k)
+    if target != "linux" or "\n_start:\n" not in text: return text
+    n = len(_SEGV_MSG)
+    deep = "_sign_deep" in text
+    code = ["", "\t.text", "// SIGSEGV の受け皿(代替スタック 16 KiB)", "_sign_segv_init:",
+            "\tadrp x9, _sign_altstk", "\tadd x9, x9, :lo12:_sign_altstk", "\tadrp x10, _sign_ss", "\tadd x10, x10, :lo12:_sign_ss",
+            "\tstr x9, [x10]", "\tstr xzr, [x10, #8]", "\tmov x11, #16384", "\tstr x11, [x10, #16]",
+            "\tmov x0, x10", "\tmov x1, #0", "\tmov x8, #132  // sigaltstack", "\tsvc #0",
+            "\tadrp x10, _sign_sa", "\tadd x10, x10, :lo12:_sign_sa", "\tadr x9, _sign_segv",
+            "\tstr x9, [x10]", "\tmovz x11, #0x0800, lsl #16  // SA_ONSTACK", "\tstr x11, [x10, #8]", "\tstr xzr, [x10, #16]",
+            "\tmov x0, #11", "\tmov x1, x10", "\tmov x2, #0", "\tmov x3, #8", "\tmov x8, #134  // rt_sigaction", "\tsvc #0", "\tret",
+            "_sign_segv:", "\tmov x0, #2", "\tadrp x1, _sign_segv_msg", "\tadd x1, x1, :lo12:_sign_segv_msg", "\tmov x2, #%d" % n, "\tmov x8, #64  // write", "\tsvc #0",
+            "\tmov x0, #1", "\tmov x8, #94  // exit_group", "\tsvc #0", "",
+            "\t.section .rodata", "_sign_segv_msg:", "\t.byte " + ", ".join(str(b) for b in _SEGV_MSG), "\t.text", "",
+            "\t.section .bss", "\t.balign 16", "_sign_altstk:", "\t.skip 16384", "_sign_ss:", "\t.skip 24", "_sign_sa:", "\t.skip 32", ""]
+    if deep:
+        m = len(_DEEP_MSG)
+        code += ["\t.text", "// 入れ子の深さの上限(V10): 起動で限界の番地を決める。RLIMIT_STACK(上限 64 MiB)から余白を引いた分まで使う",
+                 "_sign_depth_init:", "\tsub sp, sp, #16", "\tstr xzr, [sp]", "\tmov x0, #3  // RLIMIT_STACK", "\tmov x1, sp", "\tmov x8, #163  // getrlimit", "\tsvc #0",
+                 "\tldr x9, [sp]", "\tadd sp, sp, #16", "\tcbnz x0, .Ldepth_off  // 上限が分からなければ検査しない(限界 0)", "\tcbz x9, .Ldepth_off",
+                 "\tmov x10, #0x4000000  // 64 MiB", "\tcmp x9, x10", "\tcsel x9, x10, x9, hi",
+                 "\tlsr x11, x9, #2", "\tmov x12, #0x40000  // 余白 256 KiB(小さい上限では 1/4)", "\tcmp x11, x12", "\tcsel x11, x12, x11, hi",
+                 "\tcmp x9, x11", "\tb.ls .Ldepth_off  // 上限が余白より小さければ検査しない", "\tsub x9, x9, x11", "\tmov x12, sp", "\tsub x12, x12, x9", "\tb .Ldepth_set", ".Ldepth_off:", "\tmov x12, xzr", ".Ldepth_set:",
+                 "\tadrp x13, _sign_stack_limit", "\tadd x13, x13, :lo12:_sign_stack_limit", "\tstr x12, [x13]", "\tret",
+                 "_sign_deep:  // 入口で限界を越えた: 知らせを 1 回だけ出して `!_` を返す(呼び元の x30 はそのまま)",
+                 "\tstp x29, x30, [sp, #-16]!", "\tadrp x9, _sign_deep_told", "\tadd x9, x9, :lo12:_sign_deep_told", "\tldrb w10, [x9]", "\tcbnz w10, .Ldeep_done",
+                 "\tmov w10, #1", "\tstrb w10, [x9]", "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg",
+                 "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
+                 ".Ldeep_done:", "\tldp x29, x30, [sp], #16", "\tmovz x0, #0x8000, lsl #48  // !_", "\tret", "",
+                 "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "\t.text", "",
+                 "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_deep_told:", "\t.skip 8", ""]
+        text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)
+    text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_segv_init\n", 1)
+    return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
 
 
 R143_UNIT = ("block", ("id", "__"), "r143")
@@ -9429,7 +9769,7 @@ def add_realdev(text):
     putc = list(_UTF8_PUTC if CW == 4 else _LINUX_PUT_HELPERS[:next(i for i, l in enumerate(_LINUX_PUT_HELPERS) if l.startswith("// x0 を 10 進"))])
     putc = [l.replace("_sign_putc", "_sign_dev_putc") for l in putc if not l.startswith("//")]
     ro, bss = sign_realdev.data_lines(REALDB[0], GFXSZ[0])
-    body = "\n".join(sign_realdev.shim(putc, CW, REALDB[0], GFXSZ[0])) + "\n"
+    body = "\t.text\n" + "\n".join(sign_realdev.shim(putc, CW, REALDB[0], GFXSZ[0])) + "\n"          # 直前が .bss(起動で評価した定義のセル)でも、中継ルーチンは .text に置く
     i = text.find("\t.section .rodata")
     text = text[:i] + body + text[i:] if i >= 0 else text + body
     text = text.replace("_start:\n\tbl _.main", "_start:\n\tbl _sign_dev_map\n\tbl _.main", 1)          # 作業メモリを確保してから始める
