@@ -48,7 +48,7 @@ letter : c ?
 
 `文の i 番目の文字から最後まで。送り終えたら語の間をあけて、頭へ戻る`
 build : i ?
-	i < ||MSG|| : seq2 (letter (MSG ' i)) (build (i + 1))
+	i < ||MSG|| : seq2 (letter (MSG ' (i))) (build (i + 1))
 	puts 0 4
 
 init : z ? seq5 (NSLOT # 0) (build 0) (POS # 0) (tm_every # UNIT) (pin LED_PIN 0)

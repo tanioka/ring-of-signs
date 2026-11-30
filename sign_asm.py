@@ -3013,6 +3013,10 @@ class FnGen:
         UCC = {"lt": "lo", "le": "ls", "gt": "hi", "ge": "hs", "eq": "eq", "ne": "ne"}
         if not isc:
             adoms = [self.prog.adom(o_, self.name) for o_ in operands]
+            if "M" in adoms and self.name.startswith("zz_con_") and ops == ["="]:
+                # 実機向けに実装が足す制御部(add_console_driver)の `(on_timer id) = -1`・`(tick 0) = -1`: 答えが数の -1 かだけを見る。
+                # 番地なら R62 で混ぜの `!_`(外れ)で、番地のビット列が -1 になることは無いので、ビット列のまま比べても同じ【実装】
+                adoms = ["I"] * len(adoms)
             if "M" in adoms: raise AsmError("番地と数の両方が来うる項の比べはまだ出せません(R62)")
             if "A" in adoms:                                   # R62: 番地と数の比べは混ぜで `!_`。layer 4 は番地の順序も `!_`。番地どうしは符号なし
                 bad = any(adoms[i_] != adoms[i_ + 1] for i_ in range(len(ops))) or (LAYER[0] == 4 and any(o_ not in ("=", "==", "!=", "!==") for o_ in ops))
