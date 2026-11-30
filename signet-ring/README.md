@@ -11,6 +11,8 @@
 | --- | --- |
 | `sign_interp.py` | インタープリタ（`--strict`・`--check-int`・`--asm` ほか）。REPL も兼ねる |
 | `sign_asm.py` ほか `sign_*.py` | AArch64 のコンパイラ（`sign_interp.py --asm` から呼ぶ）と周りの道具・装置 |
+| `sign_sir.py` | SIR(strict の正規化中間表現)。コンパイラの別の道 `--via-sir` で使う(`docs/sir/README.md`) |
+| `formal/lean/` | SIR の評価器の意味(Lean。`test_sirz_lean.py`・`test_sirzc_lean.py` が突き合わせる) |
 | `std.sn` | 実装が用意した標準の部品（並び `arr_`・メモリの文字列 `str_`・印字ほか） |
 | `a64emu.py` | `--target=bare` のアセンブリを走らせる小さな模擬機（試験用） |
 | `dt.py` | インタープリタとコンパイラを全試験で比べる道具 |
@@ -24,6 +26,7 @@ python3 sign_interp.py samples/primes.sn                  # インタープリ�
 python3 sign_interp.py --strict file.sn                   # 仕様どおりの読み(値の段も)
 python3 sign_interp.py --asm --charset=utf32 file.sn > out.s   # コンパイラ(日本語を出すなら utf32)
 python3 a64emu.py out.s                                   # 模擬機で走らせる
+python3 sign_interp.py --asm --strict --via-sir file.sn > out.s   # 別の道: SIR を通して出す(下げられない形はふつうの道)
 ```
 
 - 既定のモードは、`--strict` の読む段が通る源を `--strict` の値の段で走らせ、断る源だけ前からの読みで走らせる。Int は桁無し（実装の決め）。
@@ -60,6 +63,7 @@ claude.ai の文書（2026-11-30 に書き出し）を Markdown にしたもの�
 | [`docs/interp_vs_compiler.md`](docs/interp_vs_compiler.md) | インタープリタとコンパイラの違い（答えの表示・値の表し方・メモリ・走らせ方） |
 | [`docs/designer_questions.md`](docs/designer_questions.md) | 実装から設計者への問い（N11〜N20 を含む） |
 | [`docs/discussions_check.md`](docs/discussions_check.md) | 設計者の例（Discussions）とインタープリタの照合（2026-11-30 17:19 の版で再照合。試しは `tests/discussions/`） |
+| [`docs/sir/README.md`](docs/sir/README.md) | SIR を通す別の道(`--asm --via-sir`)。signet-ring で変えた所・確かめ・Lean |
 | [`docs/port_countersign.md`](docs/port_countersign.md) | countersign の変更(2026-11-19 以後)を移した記録。1本ごとの扱いとわけ |
 
 ## 関係するリポジトリ

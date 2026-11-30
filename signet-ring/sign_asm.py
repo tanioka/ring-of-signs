@@ -96,6 +96,7 @@ FUSE = [True]       # 融合変換(sign_fuse.py)。--no-fuse で切る
 LINT = [True]       # 生成した asm の置き場の寿命の検査(sign_lint.py)。--no-lint で切る。違反は警告にとどめ、生成は止めない
 LAST_LINT = []      # 直近の generate の違反の一覧
 LAYER = [None]      # 書いたファイルの layer(R62。--strict の値の読みの時だけ決める。L4 は番地を作る射を持たない)
+VIA_SIR = [False]                                          # --via-sir: SIR を通す別の道(既定は通さない)
 DEPTH_CHECK = [os.environ.get("SIGN_DEPTH_CHECK", "1") != "0"]      # 再帰する Int の関数の入口で、スタックの残りを見る(V10 の深さの上限)
 STRICT = [False]    # --strict: 読む段を --strict で通し、値の決め方も --strict の値の段(value_spec の V1〜V12)に合わせる
 PEEP = [True]       # ピープホール最適化(sign_peep.py)。--no-peephole で切る
@@ -10093,10 +10094,12 @@ def strict_lower(nodes, comp_only=False):
     return [nd for nd in out if not ((nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] in idn)]      # 恒等射の名前の定義(`i : _`)は値を持たないので置かない
 HOLE_NODE = ("not", ("hole",))
 
-USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
+USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
   実行せずに、AArch64 のアセンブリ(GNU as の綴り)を標準出力(か -o の先)へ書く。
   --target=bare   既定。`_.main` までを出す(設計者のターゲット aarch64_rpi など向け。起動部は別)
+  --via-sir       別の道: strict の正規化中間表現 SIR(sign_sir.py)へ下げ、木へ戻してから出す(--strict の値の読みで出す源だけ)。
+                  下げられない形・機械語が断った形は、ふつうの道で出す。どちらで出したかを標準エラーに出す
   --target=linux  Linux 用の起動部 `_start` と、結果を 10 進で 1 行出して exit する足場を付ける(単体の実行ファイル用)
   --charset=utf32 メモリ上の Char を 4 バイトにする(option.ms の charset。既定は ascii = 1 バイト。省略時は同じフォルダの option.ms を見る)。IO 境界は UTF-8
   --par-site-light (--par の調整用)前の既定。軽さを呼び出し位置ごとに数え、3 回続けて軽いと以後ずっと直列にする(境の既定 1000)。今の既定は、軽かった枠の積みの深さをスレッドごとに覚える方式(境の既定 100)
@@ -10168,6 +10171,7 @@ def main(argv):
         elif a == "--no-hoist": HOIST[0] = False
         elif a == "--no-scalar": SCALAR[0] = False
         elif a == "--no-neon": NEON[0] = False
+        elif a == "--via-sir": VIA_SIR[0] = True                 # 別の道: SIR(sign_sir.py)を通して出す。下げられない形・機械語が断った形は、ふつうの道で出す
         elif a == "--no-opt": PEEP[0] = False; os.environ["SIGN_OPT"] = "0"          # 最適化を全部切る(第107〜108段。効果の比べ・疑うとき用)
         elif a == "--no-estimate": os.environ["SIGN_ESTIMATE"] = "0"          # 上界を見積もりで通さず、証明できないものは断る
         elif a == "-o" or a.startswith("-o="): pass
@@ -10211,11 +10215,29 @@ def main(argv):
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None
         except Exception: lay_ = None
         LAYER[0] = lay_
-        nodes_ = pre_lower(nodes_, lay_)
-        nodes_ = key_lower(nodes_)
-        nodes_ = struct_lower(nodes_, True)                    # 既定のモードも R26 の読み(裸の名前の鍵は欄の名前。2026-11-29)
-        nodes_ = strict_lower(nodes_)                          # 既定のモードも、値の読みは --strict と同じ(R26・V3 ほか。2026-11-29 既定も仕様に揃える)
-        text = generate(nodes_, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)
+        def lower_all_(ns_):
+            ns_ = pre_lower(ns_, lay_)
+            ns_ = key_lower(ns_)
+            ns_ = struct_lower(ns_, True)                      # 既定のモードも R26 の読み(裸の名前の鍵は欄の名前。2026-11-29)
+            return strict_lower(ns_)                           # 既定のモードも、値の読みは --strict と同じ(R26・V3 ほか。2026-11-29 既定も仕様に揃える)
+        def gen_(ns_): return generate(ns_, target, os.path.basename(path), charset, real_dev, fps, real_db, display, par if (par or not par_spec) else 4, par_spec)
+        text = None
+        if VIA_SIR[0]:                                         # 別の道(選んだ時だけ): strict の正規化中間表現 SIR(sign_sir.py)へ下げて木へ戻してから出す
+            why_ = None
+            if not STRICT[0]: why_ = "--strict の値の読みで出さない源なので"
+            else:
+                import sign_sir
+                try:
+                    import copy as cp_
+                    f0_, top0_ = sign_sir.lower(cp_.deepcopy(nodes_))           # 下げは木を書き換えることがあるので、写しで(ふつうの道へ戻る時に元の木を使う)
+                    if top0_ is None: why_ = "式が無いので"
+                    else:
+                        text = gen_(lower_all_(sign_sir.raise_ast(f0_, top0_)))
+                        print("%s: --via-sir: SIR 経由で出します" % path, file=sys.stderr)
+                except sign_sir.Unsup as e_: why_ = "SIR に下げられないので(%s)" % e_
+                except AsmError as e_: why_ = "SIR の木を機械語が断ったので(%s)" % e_
+            if text is None: print("%s: --via-sir: %sふつうの道で出します" % (path, why_), file=sys.stderr)
+        if text is None: text = gen_(lower_all_(nodes_))
         if "_sign_iovf" in text: text = add_iovf(text, target)
         for fn, ln, rule, msg in LAST_LINT[:10]:      # 置き場の寿命の検査(sign_lint.py)。警告だけで、生成は止めない
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
