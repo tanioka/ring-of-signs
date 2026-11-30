@@ -2471,6 +2471,10 @@ def apply_spread(f, x):
     return f
 def apply(f, x):
     if spread_ok(f, x): return apply_spread(f, x)
+    if isinstance(x, Lowered) and isinstance(f, Closure) and f.variadic and getattr(f, "foldop", None) != ",":      # 積の区間 `[,]` は積そのものの撒き(kan_extensions.md の注)
+        # kan_extensions.md §3.7.4: 区間・点なし(可変長)へ撒く実引数(`xs~`)は、撒いた要素を書いた実引数として並べる
+        # (`xs : [1 2]` なら `[+] 1 xs~ 3` は `1 + 1 + 2 + 3`、`xs : [7 2]` なら `[/] xs~ 1` は `[/] 7 2 1` で 3)。後置 `~` は段を1つ下ろす(μ、list_model.md §2.2)
+        g = _cp(f, args=f.args + list(x)); g.sf = True; return g
     if isinstance(x, Stream):                  # 後置 ~ は実引数として撒かれる
         items, i = list(x), 0
         if items and isinstance(f, Closure) and f.variadic:        # 可変長(`[+]` など)へ流れを撒くときは、1つずつ足さず(毎回 args を写して 2 乗になる)まとめて渡す
@@ -7139,7 +7143,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-11-30 21:19 JST"
+VERSION = "alpha1 実装 2026-11-30 21:40 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""
