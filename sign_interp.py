@@ -2112,6 +2112,8 @@ def run_fixed_(g):
             warn("leftover-lambda", LEFTOVER_MSG); r = UNIT       # R42・R65: 本体の根で口を開けたまま残った関数は _
         if STRICT_GATES and not g.native and isinstance(r, Closure) and not r.dead and r is not ID:        # R125: 本体の返す所に残った裸の関数は _(G16 は廃止)
             info("bare-function-return", BARE_RETURN_MSG); r = UNIT
+        if STRICT_GATES and not g.native and r is ID and default_row_id(g.body):      # R125(law_map 段26): 枝の後の既定の行に書いた `_` は返す所の裸の関数で `!_`
+            info("bare-function-return", BARE_RETURN_MSG + "(枝の後の既定の行の `_`)"); r = UNIT
         if STRICT_GATES and not g.native and (isinstance(r, Struct) or (isinstance(r, list) and not isinstance(r, str) and any(isinstance(x, Struct) for x in r))) and r:
             root_ = g.env                                              # R125: 返す値に運ばれる構造体の欄に、呼ぶごとに作られた関数(仮引数を中で使う区間・`?` の括りほか)が残れば `!_`
             while root_ is not None and root_.parent is not None: root_ = root_.parent
@@ -3679,6 +3681,8 @@ def binop(op, l, rt):                                          # rt: 右辺の t
         if STRICT_GATES and is_fn_target(l):                           # R62: 関数は場所でない。関数を指す番地を `#` の左に置いた行は level-mismatch で、何も書かない
             warn("level-mismatch", LEVEL_MSG.format(op="#") + "(関数を指す番地は書く場所になりません)"); return UNIT
         if STRICT_GATES and holds_addr(r) and (is_addr(l) or isinstance(l, (VarRef, LaneRef))): store_warn(None, "`#`")     # R62: 番地の先・場所へ番地を書く行
+        if is_unit(r) and r is not ABS and not isinstance(r, (list, str)) and isinstance(l, int) and not isinstance(l, bool) and not is_unit(l):
+            return l                                                   # operator_table.md 段4: `0x00 # !_` は何もしないが番地は返る(右辺が Unit)
         return write_addr(l, r)
     if op == "&":
         if is_unit(l): return UNIT
@@ -4505,6 +4509,12 @@ def branch_bare(v):
     if STRICT_GATES and isinstance(v, Closure) and not v.dead and v is not ID:
         info("bare-function-return", BARE_BRANCH_MSG); return True
     return False
+def default_row_id(body):
+    """本体が枝の並びで、最後の既定の行が書いた `_`(恒等射)だけか"""
+    if not (isinstance(body, tuple) and body and body[0] == "cases" and len(body) == 2 and len(body[1]) >= 2): return False
+    c, v = body[1][-1]
+    while isinstance(v, tuple) and v and v[0] == "block" and not isinstance(v[1], list): v = v[1]
+    return c is None and v == ("not", ("hole",))
 def cases(rows, env, bracket=False):
     for i_, (cond, expr) in enumerate(rows):
         if STRICT_GATES:
@@ -4513,7 +4523,10 @@ def cases(rows, env, bracket=False):
             if _p: CURLINE[0] = _p[1]                            # R127: 知らせはその行を持つ
             eval_place(expr)
         if cond is None:
-            expr, e2 = field_block(expr, env); return ev(expr, e2)
+            expr, e2 = field_block(expr, env); v = ev(expr, e2)
+            if STRICT_GATES and not bracket and v is ID and i_ > 0:          # R125(law_map 段26): 枝の後の既定の行に残った恒等射 `_` は返す所の裸の関数で `!_`
+                info("bare-function-return", BARE_RETURN_MSG + "(枝の後の既定の行の `_`)"); return UNIT
+            return v
         if not is_unit(cond_value(cond, env)):
             expr, e2 = field_block(expr, env)
             v = ev(expr, e2)
@@ -7143,7 +7156,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-11-30 23:25 JST"
+VERSION = "alpha1 実装 2026-12-01 00:00 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""
