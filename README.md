@@ -1,0 +1,56 @@
+# signet-ring — Sign のもう一つの実装
+
+[Sign](https://github.com/johnny-shaman/Sign) の alpha1 を、Python のインタープリタと AArch64 のコンパイラで実装したもの。
+仕様は johnny-shaman/Sign の `documents/`（最上位）と `alpha1/docs`（R・V の規則）に従う。仕様は設計者のもので、実装が仕様と食い違えば実装を直す。
+
+版: `alpha1 実装 2026-11-30 17:19 JST`（`python3 sign_interp.py --version`）。基準にした仕様は johnny-shaman/Sign 54acc07f（2026-11-29）。
+
+## 中身
+
+| 場所 | 中身 |
+| --- | --- |
+| `sign_interp.py` | インタープリタ（`--strict`・`--check-int`・`--asm` ほか）。REPL も兼ねる |
+| `sign_asm.py` ほか `sign_*.py` | AArch64 のコンパイラ（`sign_interp.py --asm` から呼ぶ）と周りの道具・装置 |
+| `std.sn` | 実装が用意した標準の部品（並び `arr_`・メモリの文字列 `str_`・印字ほか） |
+| `a64emu.py` | `--target=bare` のアセンブリを走らせる小さな模擬機（試験用） |
+| `dt.py` | インタープリタとコンパイラを全試験で比べる道具 |
+| `tests/` | 試験の源（`cases*.txt`）と基準（`baseline/`） |
+| `samples/` | 見本（`layer : 1`。`DEMOS.md` に動かし方） |
+
+## 動かし方
+
+```bash
+python3 sign_interp.py samples/primes.sn                  # インタープリタ(既定のモード)
+python3 sign_interp.py --strict file.sn                   # 仕様どおりの読み(値の段も)
+python3 sign_interp.py --asm --charset=utf32 file.sn > out.s   # コンパイラ(日本語を出すなら utf32)
+python3 a64emu.py out.s                                   # 模擬機で走らせる
+```
+
+- 既定のモードは、`--strict` の読む段が通る源を `--strict` の値の段で走らせ、断る源だけ前からの読みで走らせる。Int は桁無し（実装の決め）。
+- ファイルの最後の行の値は出さない（V9）。答えは `print` の類で出す。REPL は値を出す。
+- layer はファイルの置き場所から親へ `option.ms` を探して決める（無ければ L4）。
+
+## 試験
+
+リポジトリの根で走らせる（作業のファイル `t.sn`・`t.s` を根に作る）。
+
+```bash
+python3 dt.py tests/cases41.txt strict                     # --strict どうしで比べる
+DT_CHECKINT=1 python3 dt.py tests/cases41.txt default      # 既定のモード(インタープリタは --check-int)
+```
+
+- 出力を `tests/baseline/<名前>.strict.out`・`<名前>.default.ci.out` と比べる。行末の `<<<` は両者の答えが違う所。
+- `cases74.txt`（番地の演算の表）は layer で答えが変わる。L4 の基準は `cases74.L4.strict.out`（`option.ms` の無い場所で走らせる）、L0 の基準は `cases74.L0.*.out`（`tests/L0/option.ms` と同じ `layer : 0` の場所で走らせる）。
+
+## 決めごと（利用者の決め・実装の決め）
+
+- 【仕様】と【実装】を分けて書く。仕様の不備は設計者への問いとして記録する（仕様は書き換えない）。
+- コンパイラは、仕様が決めていて出せない形を名指しで断る。誤った値は出さない。
+- コンパイラで比べる時は、インタープリタに `--check-int` を付ける。
+- 書いていない番地の読みは、普通のメモリだけ 0、装置の帯（`0x09000000`〜`0x09FFFFFF`）は `!_`。
+- 関数の番地を答えに含む形は、番地を印の数にして出す。
+
+## 関係するリポジトリ
+
+- [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) — 仕様（documents/・alpha1）
+- [tanioka/countersign](https://github.com/tanioka/countersign) — 別系統の実装と Lean の証明
