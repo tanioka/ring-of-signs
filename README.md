@@ -50,6 +50,16 @@ DT_CHECKINT=1 python3 dt.py tests/cases41.txt default      # 既定のモード(
 - 書いていない番地の読みは、普通のメモリだけ 0、装置の帯（`0x09000000`〜`0x09FFFFFF`）は `!_`。
 - 関数の番地を答えに含む形は、番地を印の数にして出す。
 
+## 文書
+
+claude.ai の文書（2026-11-30 時点）を Markdown にしたもの。元の文書が新しくなれば、こちらも書き出し直す。
+
+| ファイル | 中身 |
+| --- | --- |
+| [`docs/spec_lag_list.md`](docs/spec_lag_list.md) | 仕様の文書で遅れている所の一覧（documents/・alpha1/docs・実装） |
+| [`docs/interp_vs_compiler.md`](docs/interp_vs_compiler.md) | インタープリタとコンパイラの違い（答えの表示・値の表し方・メモリ・走らせ方） |
+| [`docs/designer_questions.md`](docs/designer_questions.md) | 実装から設計者への問い（N11〜N14 を含む） |
+
 ## 関係するリポジトリ
 
 - [johnny-shaman/Sign](https://github.com/johnny-shaman/Sign) — 仕様（documents/・alpha1）
