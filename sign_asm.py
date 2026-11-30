@@ -484,8 +484,40 @@ class FnGen:
         self.emit("%s .Ltrap_spread" % ("b.ne" if n[5] else "b.lt"), "合わなければ罠(部分適用・答えのあとに積む形は、出す側では種類が変わる)")
         self.prog.trap_used = True; self.prog.spread_trap = True
 
+    # ---- UInt の値の語と印の対(value_representation.md §3.5) ----
+    # `!_` になりうる UInt の項は、値の語 x0 と印 x17 の対で運ぶ。x0 が niche のビット列の時だけ印を見て、x17 = 1 なら値 2^63、0 なら `!_`。
+    # 印を読む側(受ける項)が ureq で頼んだ項だけが対を作り(faware)、頼まれない項と、頼まれても対を作れない項は前のとおり
+    # niche を `!_` として運ぶ(`!_` になりうる所に出る 2^63 は罠、原因の印 5)。印は受ける所で条件に使って消え、
+    # 途中の値として預ける時はフレームの2語目に、関数の返値では x17 に置く【実装】(仕様は「印は2語目に移る」までで、置き場は実装の決め)
+    def fent(self):
+        st = self.__dict__.get("_fstk")
+        return st[-1] if st else None
+    def faware(self):
+        e = self.fent()
+        if e is not None and e["want"]: e["aware"] = True; return True
+        return False
+    def uflag(self, n):
+        return getattr(self.prog, "uint_on", False) and self.prog.dom(n, self.name) == "U" and self.mu(n)
+    def ureq(self, n):
+        if self.uflag(n): self._freq = True; return True
+        self.__dict__.pop("_freq", None); return False
+    def fset_from(self, n, req):
+        """項 n を(req なら印を頼んで)評価した直後に、対の印 x17 を n の値に合わせる(頼んだ項は自分で置いている)。"""
+        if req: return
+        if self.prog.dom(n, self.name) == "U" and not self.mu(n): self.emit("mov x17, #1", "印: `!_` にならない UInt(niche のビット列も値)")
+        else: self.emit("mov x17, #0", "印: niche は `!_`")
+
     def gen(self, n, tail=False):
         """n を評価して x0 に置く。tail は『関数の最後の仕事』(自分への呼びは飛び先に替えられる)。"""
+        want = self.__dict__.pop("_freq", False)
+        st = self.__dict__.setdefault("_fstk", [])
+        e = {"want": want, "aware": False}
+        st.append(e)
+        try: self._gen1(n, tail)
+        finally: st.pop()
+        if want and not e["aware"]: self.emit("mov x17, #0", "印: この項は niche を `!_` として出す(2^63 の値は中で罠)")
+
+    def _gen1(self, n, tail=False):
         k = n[0]
         if k == "looptrap":                                     # 型ごとの実体で、どの枝も同じ実体を呼び直すだけと分かった本体(止まらない再帰): 罠で止める
             self.prog.trap_used = True; self.prog.loop_trap = True
@@ -507,6 +539,7 @@ class FnGen:
                     self.gen(n[1]); self.emit("str x0, [x29, #%d]" % off, "共通部分式の値を置く(あとの枝が読む)"); self.cse_def.add(n[3]); return
                 if n[3] in self.cse_def:
                     self.emit("ldr x0, [x29, #%d]" % off, "共通部分式の値を読む(同じ式を再計算しない)"); return
+            if len(n) == 2 and self.faware(): self._freq = True        # 括りは印をそのまま中へ頼む
             return self.gen(n[1], tail)
         if k == "cases":
             if self.prog.kind(n, self.kinds) != "I": raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
@@ -908,22 +941,34 @@ class FnGen:
                 for _ in range(nfree): self.free()
                 return
         if op == "|":                                   # 左が `__` でなければ左。右は要るときにだけ評価する
-            self.gen(l)
-            if not self.mu(l): return
+            aw = self.faware()
+            lf = self.ureq(l); self.gen(l)
+            if not self.mu(l):
+                if aw: self.fset_from(l, lf)
+                return
             done = self.prog.label()
             self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "左が __ でなければ左が答え")
-            self.gen(r)
+            if lf: self.emit("cbnz x17, %s" % done, "印が 1 なら 2^63 の値")
+            rq = aw and self.ureq(r); self.gen(r)
+            if aw: self.fset_from(r, rq)
             self.lines.append("%s:" % done); return
         if op == "&":                                   # 左が `__` なら `__`、そうでなければ右
-            self.gen(l)
+            aw = self.faware()
+            lf = self.ureq(l); self.gen(l)
             if self.mu(l):
-                done = self.prog.label()
-                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "左が __ なら __")
-                self.gen(r)
+                done, go = self.prog.label(), self.prog.label()
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % go)
+                if lf: self.emit("cbnz x17, %s" % go, "印が 1 なら 2^63 の値")
+                if aw: self.emit("mov x17, #0", "印: `!_`")
+                self.emit("b %s" % done, "左が __ なら __")
+                self.lines.append("%s:" % go)
+                rq = aw and self.ureq(r); self.gen(r)
                 if self.prog.dom(r, self.name) == "U" and not self.mu(r): self.uint_guard()      # 右の UInt が `!_` になりうる所へ出る
+                elif aw: self.fset_from(r, rq)
                 self.lines.append("%s:" % done)
             else:
-                self.gen(r)
+                rq = aw and self.ureq(r); self.gen(r)
+                if aw: self.fset_from(r, rq)
             return
         if op == "#": self.note_cell(l)
         if op == "#":                                   # 書き込み `a # v`(operator_table.md: アドレスにデータを入れ、成功したらアドレスを返す。`0x00 # __` は何もせず番地を返す)
@@ -975,6 +1020,19 @@ class FnGen:
             return
         if op not in ("+", "-", "*", "/", "%", "<<", ">>", "||", ";;", "&&", ";", "^"):
             raise AsmError("演算子 `%s` はまだ出せません" % op)
+        aw = self.faware()
+        lf, rf = self.uflag(l), self.uflag(r)
+        if aw or lf or rf:                              # 対の印を運ぶ: 並列にせず、左の値と印をフレームに預けて右を評価する
+            self.ureq(l); self.gen(l)
+            t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "途中の値はフレームへ")
+            if lf: t2 = self.tmp(); self.emit("str x17, [x29, #%d]" % self.off(t2), "その印(値の語と印の対の2語目)")
+            self.ureq(r); self.gen(r)
+            self.emit("mov x10, x0")
+            self.emit("ldr x9, [x29, #%d]" % self.off(t))
+            if lf: self.emit("ldr x16, [x29, #%d]" % self.off(t2), "左の印"); self.free()
+            self.free()
+            self._opf = (lf, rf)
+            self.bin_tail(op, l, r); return
         if self.nested_calls(n) and self.par_hoist(n): return        # 実引数の中にも呼び出しがある形は、内側から段に分けて並列に
         ch = self.par_chain(n)
         if ch is not None:
@@ -999,10 +1057,14 @@ class FnGen:
         self.bin_tail(op, l, r)
 
     def uint_guard(self):
-        """`!_` になりうる所へ出る UInt の答え x0 が 2^63(Int の `!_` の印 niche と同じビット列)なら罠(原因の印 5)。`!_` になりえない UInt の値
-        (環の演算・字面・仮引数)は 1 語のまま 2^63 も値として運ぶ。仕様は `!_` になりうる UInt を値の語と印の対で運ぶ
-        (value_representation.md §3.5)。その対の代わりに、値の道でだけ見て、誤った答え(`!_` に見える)を出さずに止める【実装】"""
-        self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_uint", "UInt の 2^63 はまだ表せない(罠)")
+        """`!_` になりうる所へ出る UInt の答え x0 の値の道。受ける項が印を読む(この項が対を作る、faware)なら印 x17 = 1 を置く
+        (value_representation.md §3.5 の値の語と印の対。x0 が 2^63 でも値)。印を読まない所へ出るなら、2^63(Int の `!_` の印 niche と
+        同じビット列)は罠(原因の印 5)にして、誤った答え(`!_` に見える)を出さない【実装】。`!_` になりえない UInt の値
+        (環の演算・字面・仮引数)は 1 語のまま 2^63 も値として運ぶ"""
+        e = self.fent()
+        if e is not None and e["want"] and e["aware"]:
+            self.emit("mov x17, #1", "印: 値(x0 が 2^63 でも値。値の語と印の対、value_representation.md §3.5)"); return
+        self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_uint", "UInt の 2^63 を印を読まない所へ出す(罠)")
         self.prog.trap_used = True; self.prog.uint_trap = True
 
     def addr_tail(self, op, l, r, al, ar):
@@ -1068,6 +1130,12 @@ class FnGen:
         if "A" in (al, ar) or "M" in (al, ar):
             if op != ";" and self.addr_tail(op, l, r, al, ar): return
         ml, mr = self.mu(l), self.mu(r)
+        lf, rf = self.__dict__.pop("_opf", (False, False))      # 左の印 x16・右の印 x17 を預かっているか(対の印)
+        e_ = self.fent(); aw = bool(e_ and e_["want"] and e_["aware"])
+        def pass_flag(side):
+            if not aw: return
+            if side == "l": self.emit("mov x17, x16") if lf else self.fset_from(l, False)
+            elif not rf: self.fset_from(r, False)
         if ml or mr:
             # 算術の `__` は両側で単位元(爆発律): 片方が `__` なら残った辺が答え、両方なら `__`。
             # 罠の道の入口で見直す(integer_overflow.md §1.1)代わりに、先に見て分ける(niche のまま計算して偽の罠に飛ぶのを避ける)
@@ -1076,13 +1144,16 @@ class FnGen:
             if ml:
                 nl = self.prog.label()
                 self.emit("cmp x9, x13"); self.emit("b.ne %s" % nl)
-                self.emit("mov x0, x10"); self.emit("b %s" % done)
+                if lf: self.emit("cbnz x16, %s" % nl, "左の印が 1 なら 2^63 の値")
+                self.emit("mov x0, x10"); pass_flag("r"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nl)
             if mr:
                 nr = self.prog.label()
                 self.emit("cmp x10, x13"); self.emit("b.ne %s" % nr)
-                self.emit("mov x0, x9"); self.emit("b %s" % done)
+                if rf: self.emit("cbnz x17, %s" % nr, "右の印が 1 なら 2^63 の値")
+                self.emit("mov x0, x9"); pass_flag("l"); self.emit("b %s" % done)
                 self.lines.append("%s:" % nr)
+        if aw: self.emit("mov x17, #0", "印: 答えの `!_` は印 0(値の道は罠の代わりに印 1 を置く)")
         if op in ("<<", ">>") and done is None: done = self.prog.label()
         if op in ("/", "%"):
             rr = r
@@ -1599,6 +1670,7 @@ class FnGen:
                 raise AsmError("展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの展開はまだ出せません)")
             raise AsmError("関数でない物の適用はまだ出せません")
         f = head[1]
+        caw = f in getattr(self.prog, "uflagfns", ()) and self.faware()      # 呼び先が返値の印を x17 に置く
         params = self.prog.fns[f]
         args = items[1:]
         if not hasattr(self, "_argnodes"): self._argnodes = set()
@@ -1816,12 +1888,17 @@ class FnGen:
         self.emit("bl %s" % (symbol_of(f) + ".rec" if ((f == self.name and self.prog.grow.get(f)) or ringcall) else symbol_of(f)), "再帰の入口(作業領域は自分のものを渡す)" if ((f == self.name and self.prog.grow.get(f)) or ringcall) else None)
         if extra: self.emit("add sp, sp, #%d" % area)
         self.has_call = True
+        if f in getattr(self.prog, "uflagfns", ()) and not caw:       # 印を読まない所へ出る返値: 印 1 の 2^63 は罠(前のとおり)
+            ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+            self.emit("cbnz x17, .Ltrap_uint", "印を読まない所へ出る UInt の 2^63(罠)"); self.lines.append("%s:" % ok_)
+            self.prog.trap_used = True; self.prog.uint_trap = True
         if unit_l:
             done = self.prog.label()
             self.emit("b %s" % done)
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
                 self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
             self.lines.append("%s:" % unit_l); self.unit_result(rk)
+            if caw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done)
         if fl_relay:
             self.emit("ldr x2, [x29, #%d]" % self.off(fcell), "旗を置き直す"); self.free()
@@ -2224,12 +2301,21 @@ class FnGen:
         tot, cap = self.tmp(), self.tmp()
         cells = {i: (self.tmp(), self.tmp()) for i in calls if i != inpl}
         mcells = {i: self.tmp() for i in mscalar}
+        mfl = {i: self.tmp() for i in mscalar if self.uflag(infos[i][1])}       # `!_` になりうる UInt の要素の印(値の語と印の対の2語目)
+        def unit_skip(i, sk):
+            self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は並びから消える") if i not in mfl else None
+            if i in mfl:
+                ok_ = self.prog.label(); self.emit("b.ne %s" % ok_)
+                self.emit("ldr x16, [x29, #%d]" % self.off(mfl[i]), "印"); self.emit("cbz x16, %s" % sk, "印 0 なら `!_` で、並びから消える")
+                self.lines.append("%s:" % ok_)
         emit_imm(self.lines, "x9", nscalar, "要る個数(定数ぶん)")
         self.emit("str x9, [x29, #%d]" % self.off(tot))
         for i in mscalar:
             sk = self.prog.label()
+            if i in mfl: self.ureq(infos[i][1])
             self.gen(infos[i][1]); self.emit("str x0, [x29, #%d]" % self.off(mcells[i]), "`__` になりうる要素(1 度だけ評価)")
-            self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は並びから消える")
+            if i in mfl: self.emit("str x17, [x29, #%d]" % self.off(mfl[i]), "その印")
+            unit_skip(i, sk)
             self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
             self.lines.append("%s:" % sk)
         for i, (ty, x) in enumerate(infos):
@@ -2252,7 +2338,7 @@ class FnGen:
             if ty == "scalar":
                 sk = self.prog.label()
                 if i in mcells:
-                    self.emit("ldr x0, [x29, #%d]" % self.off(mcells[i])); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は書かない")
+                    self.emit("ldr x0, [x29, #%d]" % self.off(mcells[i])); unit_skip(i, sk)
                 else: self.gen(x)
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur))
                 self.emit("str x0, [x9]"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scur))
@@ -2277,7 +2363,7 @@ class FnGen:
             sk = self.prog.label()
             self.emit("mov x2, #0", "旗: 組み立てた結果が 1 個だけ(処理系は Int)なら 1")
             if mscalar: self.emit("cmp x1, #1"); self.emit("b.ne %s" % sk); self.emit("mov x2, #1"); self.lines.append("%s:" % sk)
-        for _ in range(2 + 2 * len(cells) + len(mcells)): self.free()
+        for _ in range(2 + 2 * len(cells) + len(mcells) + len(mfl)): self.free()
         if hoisted:
             for nm in hoisted[0]: del self.slot[nm]; del self.kinds[nm]
             for _ in hoisted[1]: self.free()
@@ -2821,18 +2907,33 @@ class FnGen:
             if isc: self.emit("mov %s, #0" % reg, "Char の `__`")
             else: self.niche(reg)
         as_value = false_label is None
+        aw = as_value and self.faware()
         if as_value: false_label = self.prog.label()
         # 各項は左から順に、必要になったときにだけ評価する(外れた時点で止まり、後ろの項は評価しない)。
         # 連なった比較 `a < b < c` の真ん中は 2 回使うので、式ならスロットに預ける。
         held = 0
         def operand(o):
             nonlocal held
-            if not isc and self.simple(o): return ("n", o)
+            if not isc and self.simple(o) and not self.uflag(o): return ("n", o)
+            rq = (not isc) and self.ureq(o)
             if isc: self.gen_char_value(o)
             else: self.gen(o)
             t = self.tmp(); held += 1
             self.emit("str x0, [x29, #%d]" % self.off(t), "比べる項")
+            if rq:
+                t2 = self.tmp(); held += 1
+                self.emit("str x17, [x29, #%d]" % self.off(t2), "その印(値の語と印の対)")
+                return ("s", t, t2)
             return ("s", t)
+        def unit_br(reg, ref, label, when_unit=True):
+            """reg(項 ref の値)が `!_` なら(when_unit が偽なら `!_` でなければ)label へ。印を持つ項は niche のビット列でも印 1 なら値"""
+            if len(ref) < 3:
+                self.emit("cmp %s, %s" % (reg, nr)); self.emit("b.%s %s" % ("eq" if when_unit else "ne", label)); return
+            sk = self.prog.label()
+            self.emit("cmp %s, %s" % (reg, nr)); self.emit("b.ne %s" % (sk if when_unit else label))
+            self.emit("ldr x16, [x29, #%d]" % self.off(ref[2]), "印")
+            self.emit("%s x16, %s" % ("cbz" if when_unit else "cbnz", label), "印 0 なら `!_`")
+            self.lines.append("%s:" % sk)
         def put(ref, reg):
             if ref[0] == "n": self.load(ref[1], reg)
             else: self.emit("ldr %s, [x29, #%d]" % (reg, self.off(ref[1])))
@@ -2841,36 +2942,39 @@ class FnGen:
             cur = operand(operands[i + 1])
             put(prev, "x9"); put(cur, "x10")
             ml, mr = mu(operands[i]), mu(operands[i + 1])
-            ident = o in ("!=", "!==") and (ml or mr)
+            ident = False        # V6・R62: `!=`・`!==` も、相手が `!_` なら `!_`(前は「片方だけ `!_` なら成り立つ」と読んでいた。インタープリタと同じに直す)
             if ident:
                 if not isc: self.niche()
                 ok, lok = self.prog.label(), self.prog.label()
-                self.emit("cmp x9, %s" % nr)
-                self.emit("b.ne %s" % lok)
-                self.emit("cmp x10, %s" % nr); self.emit("b.eq %s" % false_label, "両方 __ なら外れ")
+                unit_br("x9", prev, lok, False)
+                unit_br("x10", cur, false_label)
                 self.emit("b %s" % ok, "左だけ __ なら成り立つ(値は右)")
                 self.lines.append("%s:" % lok)
-                if mr: self.emit("cmp x10, %s" % nr); self.emit("b.eq %s" % ok, "右だけ __ なら成り立つ(値は左)")
+                if mr: unit_br("x10", cur, ok)
                 if doms[i] != doms[i + 1]: self.emit("tbnz %s, #63, %s" % ("x10" if doms[i + 1] == "U" else "x9", ok), "2^63 以上の UInt はどの Int とも違う")
                 self.emit("cmp x9, x10"); self.emit("b.eq %s" % false_label)
                 self.lines.append("%s:" % ok)
             else:
                 if ml or mr:
                     if not isc: self.niche()
-                    if ml: self.emit("cmp x9, %s" % nr); self.emit("b.eq %s" % false_label, "__ との比較は外れ")
-                    if mr: self.emit("cmp x10, %s" % nr); self.emit("b.eq %s" % false_label)
+                    if ml: unit_br("x9", prev, false_label)
+                    if mr: unit_br("x10", cur, false_label)
                 cmpbr(o, i)
             if as_value and i == len(ops) - 1:
                 put(prev, "x0")
                 if ident and ml:
-                    self.emit("cmp x0, %s" % nr); self.emit("csel x0, x10, x0, eq", "左が __ なら右が値")
+                    if len(prev) < 3: self.emit("cmp x0, %s" % nr); self.emit("csel x0, x10, x0, eq", "左が __ なら右が値")
+                    else:
+                        lv = self.prog.label(); unit_br("x0", prev, lv, False); self.emit("mov x0, x10", "左が __ なら右が値"); self.lines.append("%s:" % lv)
             prev = cur
         for _ in range(held): self.free()
         if as_value:
             done = self.prog.label()
             if "U" in doms: self.uint_guard()            # 比べの値(成り立てば左の項)は `!_` になりうる所へ出る
+            elif aw: self.emit("mov x17, #1", "印: 値")
             self.emit("b %s" % done)
             self.lines.append("%s:" % false_label); unit_val("x0")
+            if aw: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done)
 
     # ---- 組み立て ----
@@ -5705,7 +5809,7 @@ class Program:
         if not hasattr(self, "_par_elig"):
             import sign_asmpar
             self._par_elig = sign_asmpar.eligible(self)
-        return self._par_elig
+        return {k: v for k, v in self._par_elig.items() if k not in getattr(self, "uflagfns", ())}      # 返値の印(x17)を運ぶ関数は並列の包みに通さない
 
     def spec_elig(self):                               # --par-spec: 投機に出せる(必ず終わると言える)関数 {名前: 再帰の測り}
         if not hasattr(self, "_spec_elig"):
@@ -6594,6 +6698,15 @@ class Program:
         if source: out.append("// source: %s" % source)
         out += ["\t.text", ""]
         done = set()
+        self.uflagfns = set()          # 返値を値の語と印の対(x0・x17)で返す関数: `!_` になりうる UInt を返す(value_representation.md §3.5)
+        if getattr(self, "uint_on", False):
+            for n in self.nodes:
+                if n[0] == "def" and n[1] in self.fns and n[2][0] == "lam" and self.retk.get(n[1]) == "I":
+                    oc_, orng_ = self.cur_fn, self.rng
+                    self.cur_fn = n[1]; self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))
+                    try:
+                        if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
+                    finally: self.cur_fn, self.rng = oc_, orng_
         for n in self.nodes:
             if n[0] == "def" and n[1] in self.fns and n[1] in self.live and n[1] not in done and n[2][0] == "lam":
                 done.add(n[1])
@@ -6602,6 +6715,7 @@ class Program:
                     g.reserve_shared(n[2][2])
                     g.pre_grow()
                     self.rng = dict(getattr(self, "prange", {}).get(n[1], {}))      # --strict: 仮引数の範囲(呼び出しの実引数から)
+                    if n[1] in self.uflagfns: g._freq = True          # 返値の印を x17 に置く
                     try: g.gen_any(n[2][2], True, self.retk[n[1]])
                     finally: self.rng = {}
                     out += g.finish(symbol_of(n[1])) + [""]
@@ -6644,9 +6758,13 @@ class Program:
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
             if i < len(exprs) - 1 or tk == "I":
+                rq = i == len(exprs) - 1 and tk == "I" and g.ureq(e)
                 g.gen(e)
                 if i == len(exprs) - 1 and tk == "I" and self.dom(e) == "U" and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
+                elif rq:
+                    sk_ = self.label(); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_); g.emit("cbz x17, %s" % sk_, "印 0 なら `!_`")
+                    g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)"); g.lines.append("%s:" % sk_)
                 continue
             top = tk
             if tk == "L" and mb is not None:
@@ -6682,7 +6800,7 @@ class Program:
         if self.trap_used:
             if self.work_trap: out += [".Ltrap_work:", "\tmov x16, #2  // 作業領域に入らない伸び(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "loop_trap", False): out += [".Ltrap_loop:", "\tmov x16, #4  // 止まらない再帰(原因の印)", "\tb .Ltrap_halt", ""]
-            if getattr(self, "uint_trap", False): out += [".Ltrap_uint:", "\tmov x16, #5  // UInt の値 2^63(niche と同じビット列。語と印の対はまだ)", "\tb .Ltrap_halt", ""]
+            if getattr(self, "uint_trap", False): out += [".Ltrap_uint:", "\tmov x16, #5  // UInt の値 2^63 を印を読まない所へ出した(niche と同じビット列)", "\tb .Ltrap_halt", ""]
             if getattr(self, "spread_trap", False): out += [".Ltrap_spread:", "\tmov x16, #3  // 器の長さが、前から要素を取る口の数と合わない(原因の印)", "\tb .Ltrap_halt", ""]
             out += [".Ltrap:", "\tmov x16, #1  // Int の溢れなど(原因の印)", ".Ltrap_halt:", "\twfi  // Int の溢れ(罠)。integer_overflow.md §1", "\tb .Ltrap_halt", ""]
         if self.mixed_nest and False in self.nest_emit_seen: raise AsmError("内部の誤り: 入れ子の取り出しを出したあとで、印のある入れ子が見つかりました(印を外す命令が抜けた取り出しがあります)")
