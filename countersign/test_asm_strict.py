@@ -1,0 +1,165 @@
+"""--strict --asm(別の道: sign_asm.strict_rewrite)の試験。strict の読みの値と、書き換えた木から出した asm の値が同じこと。"""
+import sys, os, io
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.setrecursionlimit(20000)
+src = open(os.path.join(HERE, "test_asm.py"), encoding="utf-8").read()
+ns = {"__file__": os.path.join(HERE, "test_asm.py"), "__name__": "emu"}
+exec(compile(src[:src.index("# ---------------- 処理系の答え")], "emu", "exec"), ns)
+import sign_asm, sign_interp as S
+sign_asm.STRICT[0] = True                 # コード生成の終わりの断り(strict_call_check)は --strict のときだけ働く
+def strict_val(t):
+    S.STRICT_GATES = True
+    try:
+        r = S.run(t); v = S.show(r[-1]) if r else "!_"
+    finally: S.STRICT_GATES = False
+    return ("ok", "__") if v == "!_" else ("ok", int(v))
+CASES = [   # (源, strict の値)
+    ("f : x y ?\n\t5 : ((x % y) > (y % x))\n\ty : 2\n\t7\n\nf 100 1\n", ("ok", 2)),                       # 4. 行の左が名前だけは条件の行
+    ("h : a ? (a < 7) + 1\n\nf : x y ? ((x h) ' 0) + x\n\nf 3 0\n", ("ok", 6)),                               # 2. 逆適用は値のまま
+    ("f : i ? ([9 9 3] ' i)\n\nf 1\n", ("ok", "__")),                                                      # 1. 鍵が名前は !_
+    ("g : n ? (n < 1 & 4)\n\nf : n ?\n\tn > 1 : g n\n\tn < 0 : 8\n\t6\n\nf 3\n", ("ok", 6)),            # 3. 値が !_ なら次の行へ
+    ("f : x y ?\n\t(7) : ((x / 0))\n\t((x <= 100)) : x\n\t5\n\nf 5 2\n", ("ok", 5)),
+    ("f : n ?\n\tn < 1 : 9\n\tf (n - 1)\n\nf 5\n", ("ok", 9)),                                              # 何も変わらない形
+    ("[>] 3 5\n", ("ok", 5)),                                                                              # 5. 順序の比べの畳みは最大・最小
+    ("[<] 5 3\n", ("ok", 3)),
+    ("[>=] 1 5 3\n", ("ok", 5)),
+    ("[<=] 4 2 9\n", ("ok", 2)),
+    ("f : a b c ?\n\t[>] a b c\n\nf 7 2 9\n", ("ok", 9)),
+    ("f : a b ?\n\t[<] a b\n\nf 7 2\n", ("ok", 2)),
+]
+bad = 0
+for t, want in CASES:
+    sv = strict_val(t)
+    tree, rest = sign_asm.strict_rewrite(S.parse_source(t))
+    try: got = ns["run_asm"](sign_asm.generate(tree)) if not rest else ("断り", rest[0][0])
+    except sign_asm.StrictRefusal: got = ("断り", 6)
+    except Exception as e: got = ("例外", str(e)[:50])
+    if sv != want or got != want: bad += 1; print("NG", repr(t), "strict", sv, "asm", got, "のはず", want)
+
+# ---- 部分適用(`!_` の実引数が消えて、関数が後ろの値を受け取る。R83・R84)。流れの値を、strict の読みと文字列で突き合わせる ----
+# 後ろに値が続く呼びは、`!_` の実引数が実行時に決まるなら、条件の行で枝を分けて出す(strict_call_check)。分けられない形(後ろが 1 つだけ・`~` が付く・実引数の途中で余る)は、
+# 実引数が実際に `!_` になったときだけ罠(x16=3)で止める(出ない入力は strict と同じ答え)。出せない形は断る。余った関数は関数の境界を越えない。
+G_ = "g : x ? x + 1\nk : x y ? x + y\np : x ? g (x > 5)\nm : s ? (s ' 0)\nn : xs ? ||xs||\n"
+FLOWS = [   # (源, 'ok' か '断り')
+    ("f : x ? 1 (g (x > 5)) 7 8\n\nf 3", "ok"), ("f : x ? 1 (g (x > 5)) 7 8\n\nf 9", "ok"),                          # 部分適用が実際に起きる枝(3)と起きない枝(9)
+    ("f : x ? 1 (k 4 (x > 5)) 7 8\n\nf 3", "ok"), ("f : x ? 1 (k 4 (x > 5)) 7 8\n\nf 9", "ok"),
+    ("f : s ? `a` (m (s ' 1~)) `zz` `b`\n\nf `x`", "ok"), ("f : s ? `a` (m (s ' 1~)) `zz` `b`\n\nf `xyz`", "ok"),     # 末尾の切り出しは ||s|| > 1 の枝
+    ("f : s ? `a` (m (s ' 2~)) `zz` `b`\n\nf `xy`", "ok"), ("f : s ? `a` (m (s ' 2~)) `zz` `b`\n\nf `xyz`", "ok"),
+    ("f : xs ? 1 (n (xs ' 1~)) 7 8\n\nf (4 5 6)", "ok"),
+    ("q : x ? (p x) 7\n\nq 3", "ok"), ("q : x ? (p x) 7\n\nq 9", "ok"),                                              # 関数の戻り値に、余った関数は残らない
+    ("r : x ? 4 (p x)\n\nr 3", "ok"), ("r : x ? 4 (p x)\n\nr 9", "ok"),                                            # 末尾の余った関数は消える
+    ("w : x ? 1 + (p x)\n\nw 3", "ok"), ("w : x ? 1 + (p x)\n\nw 9", "ok"),                                        # 演算子の項では `!_` と同じ
+    ("w : x ? [1 (p x) 2]\n\nw 3", "ok"), ("w : x ? ||(p x)||\n\nw 3", "ok"),
+    ("w : x ? k 4 (g (x > 5))\n\nw 3", "ok"),
+    ("a : xs ?\n\t||xs|| = 1 : (xs ' 0) 9\n\t(xs ' 0) (a (xs ' 1~))~\n\na (1 2 3)", "ok"),                          # `||xs|| = 1` が偽なら ||xs|| ≥ 2 なので、`xs ' 1~` は `!_` にならない(`~` の呼びも通る)
+    ("a : xs ?\n\t||xs|| < 1 : (xs ' 0) 9\n\t(xs ' 0) (a (xs ' 1~))~\n\na (1 2 3)", "罠"),                         # ||xs|| = 1 で `xs ' 1~` が `!_`: `~` で余った関数が値になる
+    ("f : x ? (g (x > 5)) 7\n\nf 3", "罠"), ("f : x ? (g (x > 5)) 7\n\nf 9", "ok"),                                                                         # 後ろが 1 つだけ: 枝の値の種類(Int と並び)が揃わない
+    ("w : x ? 3 (g (x > 5))~\n\nw 3", "断り"),                                                                      # `~` は余った関数が値として残る(asm に関数値は無い)
+    ("w : x ? k (g (x > 5)) 4\n\nw 3", "罠"), ("w : x ? k (g (x > 5)) 4\n\nw 9", "ok"),                                                                      # 実引数の途中で余る
+]
+for t, want in FLOWS:
+    t = G_ + "\n" + t + "\n"
+    sv = None
+    if want == "ok":                                        # 断る形は、strict の読みが値を出さなくてもよい(例: 関数を含む器は撒けない)
+        S.STRICT_GATES = True
+        try:
+            S.MEMORY.clear(); S.WARNINGS.clear()
+            _o = sys.stdout; sys.stdout = io.StringIO()
+            try: r = S.run(t)
+            finally: sys.stdout = _o
+            sv = S.show(r[-1]) if r else "!_"
+        finally: S.STRICT_GATES = False
+    try:
+        tree, rest = sign_asm.strict_rewrite(S.parse_source(t))
+        got = ("断り", None) if rest else ns["run_asm"](sign_asm.generate(tree, "linux"), linux=True)
+    except (sign_asm.StrictRefusal, sign_asm.AsmError): got = ("断り", None)
+    if want == "罠":                                        # 余った関数が生きる形で、実引数が実際に `!_` になる入力: 罠で止める(答えを間違えない)
+        if got[0] != "trap": bad += 1; print("NG 罠のはずの形", repr(t[-50:]), got)
+    elif want == "断り":
+        if got[0] != "断り": bad += 1; print("NG 断るはずの形", repr(t[-50:]), got)
+    elif got[0] == "断り": bad += 1; print("NG 断った", repr(t[-50:]))
+    elif (got[0], got[1].strip()) != ("exit", ("__" if sv == "!_" else sv)): bad += 1; print("NG", repr(t[-50:]), "strict", sv, "asm", got)
+
+# 罠を出せなかった呼びが残れば断る(安全装置 part_seen)。strict_call_check が余計な呼びを記録した形で確かめる。
+_orig_scc = sign_asm.Program.strict_call_check
+def _scc_fake(self):
+    r = _orig_scc(self)
+    if r is None: self.part_trap[-1] = (("seq", []), "(試験: 記録だけで罠を出さない呼び)", None)
+    return r
+sign_asm.Program.strict_call_check = _scc_fake
+try:
+    _t = "g : x ? x + 1\n\nf : x ? 1 (g x)\n\nf 3\n"
+    try: sign_asm.generate(sign_asm.strict_rewrite(S.parse_source(_t))[0], "linux"); bad += 1; print("NG 罠を出せない呼びが残るのに断らない")
+    except sign_asm.StrictRefusal: pass
+finally: sign_asm.Program.strict_call_check = _orig_scc
+
+# ---- test_asm.py の整数の表(CASES)を全部、strict の読みと突き合わせる ----
+# 溢れだけは、strict の読み(value_spec V5)が `!_`、asm は documents(integer_overflow.md)どおり罠(wfi)で、仕様どうしの食い違い(OPEN_QUESTIONS)。それ以外は一致する。
+i_ = src.index("MAX, MIN1 = "); j_ = src.index("\n]\n", src.index("CASES = [")) + 3
+exec(src[i_:j_], ns)
+from fixblank import fix
+tally = {"一致": 0, "溢れ(仕様どうしの食い違い)": 0, "strict が断る": 0, "断る": 0}
+for name, t in ns["CASES"]:
+    t2 = fix(t)
+    try: sv = strict_val(t2)
+    except Exception: tally["strict が断る"] += 1; continue
+    tree, rest = sign_asm.strict_rewrite(S.parse_source(t2))
+    try: got = ns["run_asm"](sign_asm.generate(tree)) if not rest else ("断り", rest[0][0])
+    except sign_asm.StrictRefusal: got = ("断り", 6)
+    except Exception as e: got = ("例外", str(e)[:50])
+    if got == sv: tally["一致"] += 1
+    elif got[0] == "断り": tally["断る"] += 1                      # 断りは合っていない答えより良い
+    elif got == ("trap", None) and sv[0] == "ok" and ("溢" in name or "罠" in name): tally["溢れ(仕様どうしの食い違い)"] += 1
+    else: bad += 1; print("NG", name, repr(t), "strict", sv, "asm", got)
+print("整数の表:", tally)
+if tally["一致"] < 150: bad += 1; print("NG 一致が少なすぎる", tally)
+
+# ---- test_asm.py の文字列・リストの表(STR_CASES、667 件)を strict の読みと突き合わせる ----
+# 全件は遅い(約 25 分)ので、strict と既定で値が違う物は全部、それ以外は 10 件に 1 件を走らせる。全件は /tmp/q の探索用の走らせ方で確かめた(IMPLEMENTATION_NOTES)。
+# 期待は strict の値(void は `__`)。asm が答えを出すなら、それと同じでなければならない。断るのは許す(断りは合っていない答えより良い)。
+import ast, io, signal
+_tree = ast.parse(src)
+def _upper(n):
+    t = n.targets[0] if isinstance(n, ast.Assign) else n.target
+    return isinstance(t, ast.Name) and t.id.isupper() or (isinstance(t, ast.Tuple) and all(isinstance(e, ast.Name) and e.id.isupper() for e in t.elts))
+_keep = [n for n in _tree.body if (isinstance(n, (ast.Assign, ast.AugAssign)) and _upper(n) and not any(isinstance(x, ast.Call) for x in ast.walk(n.value))) or (isinstance(n, ast.FunctionDef) and n.name == "interp_out")]
+exec(compile(ast.Module(body=_keep, type_ignores=[]), "t", "exec"), ns)
+class _TO(BaseException): pass
+def _h(sig, fr): raise _TO()
+signal.signal(signal.SIGALRM, _h)
+def _val(t, strict):
+    S.STRICT_GATES = strict
+    try:
+        S.MEMORY.clear(); S.WARNINGS.clear()
+        old = sys.stdout; sys.stdout = io.StringIO()
+        try: r = S.run(t)
+        finally: sys.stdout = old
+        return S.show(r[-1]) if r else "!_"
+    finally: S.STRICT_GATES = False
+KNOWN = {   # 出す答えが strict と違う、既知の物。規則 6(計算で `!_` になりうる実引数の呼びを断る)を足してから、どちらも断られるので今は空振り
+    "食う 文字列 逆順": "strict は `~` の付いた計算の void を空の流れにしないので、終わりの無い再帰が深さの上限で止まる(R83・R84)。asm は終わりで止まる",
+    "段54: 入れ子の要素の先頭 (m ' i) ' 0": "器の要素が void の積み上げ。strict は消え、asm は `__` の印を残す",
+}
+tally2 = {"一致": 0, "断る": 0, "strict が断る": 0, "既知の違い": 0}
+for idx, (name, t) in enumerate(ns["STR_CASES"]):
+    signal.alarm(40)
+    try:
+        t2 = fix(t)
+        try: vs = _val(t2, True)
+        except BaseException: tally2["strict が断る"] += 1; continue
+        try: vd = _val(t, False)
+        except BaseException: vd = None
+        nv = lambda v: "!_" if v in ("__", "!_") else v
+        if nv(vs) == nv(vd) and idx % 10: continue                      # 値が同じ物は 10 件に 1 件
+        tree, rest = sign_asm.strict_rewrite(S.parse_source(t2))
+        if rest: tally2["断る"] += 1; continue
+        try: got = ns["run_asm"](sign_asm.generate(tree, "linux"), linux=True)
+        except sign_asm.AsmError: tally2["断る"] += 1; continue
+        want = ("exit", ("__" if nv(vs) == "!_" else vs) + "\n")
+        if (got[0], got[1]) == want: tally2["一致"] += 1
+        elif name in KNOWN: tally2["既知の違い"] += 1
+        else: bad += 1; print("NG", name, repr(t)[:100], "strict", want[1][:40], "asm", repr(got[1])[:40])
+    except _TO: bad += 1; print("NG 時間切れ", name)
+    finally: signal.alarm(0)
+print("文字列・リストの表:", tally2)
+print("全部 ok" if not bad else "NG %d 件" % bad)
+sys.exit(1 if bad else 0)

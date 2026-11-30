@@ -1,0 +1,457 @@
+"""`gen_build_str`(文字列・文字・数・器を返す呼びの項の連結)が `sign_asm.py` の実際の出力(--no-peephole --no-opt)でどう並ぶかを、
+Lean の `buildCode`(formal/lean/SirZHeap.lean。`build_ok` が意味保存を示した命令列)と突き合わせる。
+読み込みの命令(`s.ptr`・`s.len` の `ldr`、文字の評価)は `LdOk` が抽象にしているので、同じ命令数の置き物 `movi` に替える
+(飛び先の距離は本物の命令数で数える)。残りの骨組み(初期化・数える段・入る個数の判定・書く段・結果・`b done`・`__`)は、
+1 命令ずつ `I3` に写して `buildCode` と `rfl` で比べる。
+使い方: SIRZ_LEAN=<lean の実行ファイル> python3 test_sirzbuild_lean.py   (lean が無ければ飛ばす)
+        SIRZ_OLEAN=<SirZAsm.olean と SirZHeap.olean のある場所> を渡すと、olean の作り直しを省く"""
+import contextlib, io, os, re, shutil, subprocess, sys, tempfile
+import sign_asm as A
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+LEAN = os.environ.get("SIRZ_LEAN") or shutil.which("lean")
+
+def compile_src(src, charset):
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "t.sn"); open(p, "w").write(src)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            A.main([p, "--no-peephole", "--no-opt", "--charset=" + charset])
+    return buf.getvalue().split("\n")
+
+def fn_lines(lines, fn):
+    """関数 `fn:` の本体の行(次の関数の前まで)。fn が None なら全体"""
+    if fn is None: return lines
+    st = next(i for i, l in enumerate(lines) if l.startswith(fn + ":"))
+    en = next((i for i in range(st + 1, len(lines))
+               if lines[i].lstrip().startswith(".global") or re.match(r"[A-Za-z_][A-Za-z0-9_.]*:", lines[i]) and not lines[i].startswith(".L")), len(lines))
+    return lines[st:en]
+
+def body_of(lines):
+    """関数 f の `mov x9, #0` + `str x9, [x29, #T] // 要る長さ` から、`ldp x29` の前(`done` の印の前)まで。(命令, 印)の並び"""
+    ls = [(re.sub(r"//.*", "", l).strip(), l) for l in lines]
+    ls = [(a, l) for a, l in ls if a]
+    st = next(i for i, (a, l) in enumerate(ls) if a == "mov x9, #0" and "要る長さ" in ls[i + 1][1])
+    en = next(i for i, (a, l) in enumerate(ls) if a.startswith("ldp x29, x30") and i > st)
+    return ls[st:en]
+
+def make_tr(ins, lab, ph):
+    def tr(j):
+        if j in ph: return "bb (I.movi 0 0)"
+        a, l = ins[j]
+        nxt = ins[j + 1][0] if j + 1 < len(ins) else ""
+        def reg(x): return int(x[1:])
+        if a == "movz x13, #0x8000, lsl #48": return "bb (I.movz 13)"
+        if a == "cmp x0, x13": return "bb (I.cmpR 0 13)"
+        m = re.fullmatch(r"b\.eq (\.L\d+)", a)
+        if m: return "bb (I.bc Cond.eq %d)" % (lab[m.group(1)] - j)
+        m = re.fullmatch(r"adrp x(\d+), [.\w]+", a)
+        if m: return "bb (I.movi %s 0)" % m.group(1)   # 番地 `a` はリンクで決まる値。2 命令(adrp・add :lo12)の和を `a` に取り、ここでは 0
+        m = re.fullmatch(r"add x(\d+), x(\d+), :lo12:[.\w]+", a)
+        if m: return "I3.addI %s %s 0" % m.groups()
+        m = re.fullmatch(r"add x(9|12), x29, #(\d+)", a)
+        if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"mov x(\d+), x(\d+)", a)
+        if m: return "bb (I.mov %s %s)" % m.groups()
+        m = re.fullmatch(r"mov [xw](\d+), #(-?\d+)", a)
+        if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"cmp x(\d+), #(\d+)", a)
+        if m: return "bb (I.cmpI %s %s)" % m.groups()
+        m = re.fullmatch(r"cneg x(\d+), x(\d+), lt", a)
+        if m: return "I3.cnegLt %s %s" % m.groups()
+        m = re.fullmatch(r"udiv x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.udiv %s %s %s" % m.groups()
+        m = re.fullmatch(r"msub x(\d+), x(\d+), x(\d+), x(\d+)", a)
+        if m: return "bb (I.msub %s %s %s %s)" % m.groups()
+        m = re.fullmatch(r"sub x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.subI %s %s %s" % m.groups()
+        m = re.fullmatch(r"cbnz x(\d+), (\.L\d+)", a)
+        if m: return "I3.cbnzB %s %d" % (m.group(1), j - lab[m.group(2)])
+        m = re.fullmatch(r"tbz x(\d+), #(\d+), (\.L\d+)", a)
+        if m: return "I3.tbzI %s %s %d" % (m.group(1), m.group(2), lab[m.group(3)] - j)
+        m = re.fullmatch(r"mov x(\d+), #(-?\d+)", a)
+        if m: return "bb (I.movi %s %s)" % m.groups()
+        m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", a)
+        if m: return "bb (I.str %s %s)" % m.groups()
+        m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
+        if m: return "bb (I.ldr %s %s)" % m.groups()
+        m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.addR %s %s %s" % m.groups()
+        m = re.fullmatch(r"add x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.addI %s %s %s" % m.groups()
+        m = re.fullmatch(r"sub x(\d+), x(\d+), x(\d+)", a)
+        if m: return "I3.subR %s %s %s" % m.groups()
+        m = re.fullmatch(r"lsr x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.lsrI %s %s %s" % m.groups()
+        m = re.fullmatch(r"cmp x(\d+), x(\d+)", a)
+        if m: return ("I3.cmpH %s %s" if nxt.startswith("b.hi") else "I3.cmpU %s %s") % m.groups()
+        m = re.fullmatch(r"(b\.hi|b\.hs|cbz x(\d+),|b) (\.L\d+)", a.replace("cbz x", "cbz x"))
+        m = re.fullmatch(r"(b\.hi|b\.hs|b) (\.L\d+)", a)
+        if m:
+            t = lab[m.group(2)] - j
+            if m.group(1) == "b.hi": return "I3.bhi %d" % t
+            if m.group(1) == "b.hs": return "I3.bhs %d" % t
+            return "bb (I.b %d)" % t if t > 0 else "I3.base (I2.bk %d)" % (-t)
+        m = re.fullmatch(r"cbz x(\d+), (\.L\d+)", a)
+        if m: return "I3.cbzI %s %d" % (m.group(1), lab[m.group(2)] - j)
+        m = re.fullmatch(r"ldr(b)? w(\d+), \[x(\d+), x(\d+)(, lsl #2)?\]", a)
+        if m: return "I3.ldrS %d %s %s %s" % (2 if m.group(5) else 0, m.group(2), m.group(3), m.group(4))
+        m = re.fullmatch(r"str(b)? w(\d+), \[x(\d+), x(\d+)(, lsl #2)?\]", a)
+        if m: return "I3.strS %d %s %s %s" % (2 if m.group(5) else 0, m.group(2), m.group(3), m.group(4))
+        m = re.fullmatch(r"str(b)? w(\d+), \[x(\d+)\]", a)
+        if m: return "I3.strC %d %s %s" % (0 if m.group(1) else 2, m.group(2), m.group(3))
+        m = re.fullmatch(r"add x(\d+), x(\d+), x(\d+), lsl #(\d)", a)
+        if m: return "I3.addL %s %s %s %s" % m.groups()
+        m = re.fullmatch(r"mul x(\d+), x(\d+), x(\d+)", a)
+        if m: return "bb (I.mul %s %s %s)" % m.groups()
+        m = re.fullmatch(r"ldr x(\d+), \[x29, #(\d+)\]", a)
+        if m: return "bb (I.ldr %s %s)" % m.groups()
+        if a == "mov x8, sp": return "I3.spAdd 8 0"
+        if a == "mov sp, x29": return "I3.spMov 29"
+        m = re.fullmatch(r"sub sp, sp, x(\d+)", a)
+        if m: return "I3.subSp %s" % m.group(1)
+        m = re.fullmatch(r"and x(\d+), x(\d+), #0xfffffffffffffff0", a)
+        if m: return "I3.alnC %s %s" % m.groups()
+        m = re.fullmatch(r"lsl x(\d+), x(\d+), #(\d+)", a)
+        if m: return "I3.lslI %s %s %s" % m.groups()
+        if re.fullmatch(r"bl \w+", a): return "I3.base (I2.bl 0)"
+        raise SystemExit("写せない命令: " + a)
+    return tr
+
+def lean_text(lines, kinds, fn=None):
+    ls = body_of(fn_lines(lines, fn))
+    ins = []; lab = {}                       # ins: (text, comment, 行きたい印 or None)
+    for a, l in ls:
+        if a.endswith(":") : lab[a[:-1]] = len(ins)
+        else: ins.append((a, l))
+    pos = 0
+    tot = int(re.search(r"#(\d+)\]", ins[1][0]).group(1))
+    def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
+    def find(pred, s):
+        for i in range(s, len(ins)):
+            if pred(i): return i
+        raise SystemExit("骨組みが見つからない: %d から" % s)
+    out = ["bb (I.movi 9 0)", "bb (I.str 9 %d)" % tot]
+    # 位置 → 出力する文字(置き物は 'PH')。まず骨組みの印を付ける
+    kind = {}     # 命令の添字 → ('ld', 項番号, 段) など
+    i = 2; items = []; cc = {}; ic = {}
+    lds = {}
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % tot and ins[j + 1][0] == "add x9, x9, x12", i)
+            lds[(k, 0)] = (i, e); i = e + 3
+        elif kd == "int":
+            e = find(lambda j: re.fullmatch(r"add x9, x29, #\d+", ins[j][0]) and "綴りの終わり" in ins[j][1], i)
+            lds[(k, 0)] = (i, e)
+            mu = ins[e + 1][0].startswith("movz x13")
+            sz = 23 if mu else 20
+            ic[k] = (off(ins[e + sz][0]), off(ins[e + sz + 1][0]), int(re.search(r"#(\d+)", ins[e][0]).group(1)), "true" if mu else "false")
+            i = e + sz + 5
+        elif kd == "call":
+            pass                                  # 数える段では何もしない(直に書かせる呼びは数に入らない)
+        else:
+            e = find(lambda j: ins[j][0].startswith("str x0, [x29, #") and "1 度だけ" in ins[j][1], i)
+            lds[(k, 0)] = (i, e); cc[k] = off(ins[e][0]); i = e + 5
+    fit = i
+    hc = "call" in kinds
+    slim = off(ins[fit + 1][0])
+    if hc: cap = off(ins[fit + 5][0])
+    ex = 2 if hc else 0
+    sdest = off(ins[fit + 4 + ex][0]); scur = off(ins[fit + 5 + ex][0])
+    i = fit + 6 + ex
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0] == "mov x14, #0", i)
+            lds[(k, 1)] = (i, e); i = e + 10
+        elif kd == "int": i += 12
+        elif kd == "call":
+            e = find(lambda j: ins[j][0] == "ldr x9, [x29, #%d]" % scur and ins[j + 1][0].startswith("add x9, x9, x1, lsl"), i)
+            lds[(k, 1)] = (i, e); i = e + 3
+        else: i += 6
+    res = i
+    ph = {}                                   # 添字 → 置き物
+    for (s, e) in lds.values():
+        for j in range(s, e): ph[j] = True
+    tr = make_tr(ins, lab, ph)
+    got = [tr(j) for j in range(len(ins))]
+    sh = 2 if any(a == "lsr x1, x1, #2" for a, _ in ins) else 0
+    def phs(k, ph_):
+        s, e = lds[(k, ph_)]; return "(Array.replicate %d (bb (I.movi 0 0)))" % (e - s)
+    its = []
+    for k, kd in enumerate(kinds):
+        if kd == "str":
+            if (lds[(k, 0)][1] - lds[(k, 0)][0]) != (lds[(k, 1)][1] - lds[(k, 1)][0]): raise SystemExit("読み込みの長さが段で違う")
+            its.append("BIt.str %s 0 0" % phs(k, 0))
+        elif kd == "int": its.append("BIt.int %s %d %d %d ⟨0, %s⟩" % ((phs(k, 0),) + ic[k]))
+        elif kd == "call": its.append("BIt.call %s 0 [] (fun _ => none)" % phs(k, 1))
+        else: its.append("BIt.chr %s %d 0" % (phs(k, 0), cc[k]))
+    return sh, tot, scur, sdest, slim, (cap if hc else tot), "[" + ", ".join(its) + "]", "#[" + ", ".join(got) + "]"
+
+def frame_text(lines, fn, kinds, nlv=False):
+    """呼ばれる関数 `fn` の枠全体(`fnFrame`): `enter`(`stp x29,x30` + `mov x29,sp`)・仮引数の `str`・`str x8`・`str x15`・本体・`leave`(`ldp`)・`ret`。
+`fnFrame ev' body = #[enter] ++ (ev' ++ (body ++ #[leave, ret]))` を本物の並びと比べる"""
+    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
+    ls = [(re.sub(r"//.*", "", l).strip()) for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    assert re.fullmatch(r"stp x29, x30, \[sp, #-\d+\]!", ls[1]) and ls[2] == "mov x29, sp", ls[:4]
+    j = 3; ev = []
+    while True:
+        m = re.fullmatch(r"str x(\d+), \[x29, #(\d+)\]", ls[j])
+        if not m or m.group(1) in ("8", "15"): break
+        ev.append("bb (I.str %s %s)" % m.groups()); j += 1
+    assert ls[j] == "str x8, [x29, #%d]" % sdest and ls[j + 1] == "str x15, [x29, #%d]" % slim, ls[j:j + 2]
+    assert ls[-2].startswith("ldp x29, x30, [sp], #") and ls[-1] == "ret", ls[-2:]
+    ex = "fnFrame (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) (buildCode %d %d %d %d %d %d %s) = #[I3.base I2.enter] ++ (#[%s] ++ #[bb (I.str 8 %d), bb (I.str 15 %d)]) ++ %s ++ #[I3.base I2.leave, I3.base I2.ret]" % (
+        ", ".join(ev), sdest, slim, sh, tot, scur, sdest, slim, cap, its, ", ".join(ev), sdest, slim, got)
+    if nlv:
+        # 呼び先の鎖の 1 段 `NLv`(`stkFn_ok` の `c.G`)の枠 `fnFrame G.pre (G.body sh)` が実 asm の呼ばれる関数の全体と一致する
+        assert len(ev) == 2 and ev[0].startswith("bb (I.str 0 ") and ev[1].startswith("bb (I.str 1 "), ev
+        a_c, l_c = int(ev[0].split()[-1].rstrip(")")), int(ev[1].split()[-1].rstrip(")"))
+        G = "(⟨%d, %d, %d, %d, %d, %d, %d, 0, 0, 0, 0, %s⟩ : NLv)" % (tot, scur, sdest, slim, cap, a_c, l_c, its)
+        rhs = ex.split(" = ", 1)[1]
+        ex = "fnFrame (NLv.pre %s) (NLv.body %d %s) = %s" % (G, sh, G, rhs)
+    return ex
+
+def call_site_check(lines, fn, kinds):
+    """呼び元 `fn` の呼びの末尾が `callSite` の `ldr x8,[scur]`・`ldr x15,[cap]`・`bl` であること"""
+    sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds, fn)
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    k = [i for i, a in enumerate(ls) if a.startswith("bl ")]
+    assert k, "bl が無い"
+    for i in k:
+        assert ls[i - 2] == "ldr x8, [x29, #%d]" % scur and ls[i - 1] == "ldr x15, [x29, #%d]" % cap, ls[i - 2:i + 1]
+        # 実引数列は Lean の `argsCode p q u v`(`ldr x0,[p]; ldr x1,[q]; str x0,[u]; str x1,[v]; ldr x0,[u]; ldr x1,[v]`)そのもの
+        m = [re.fullmatch(r"(ldr|str) x([01]), \[x29, #(\d+)\]", a) for a in ls[i - 8:i - 2]]
+        assert all(m), ls[i - 8:i - 2]
+        ops = [(g.group(1), g.group(2)) for g in m]
+        assert ops == [("ldr", "0"), ("ldr", "1"), ("str", "0"), ("str", "1"), ("ldr", "0"), ("ldr", "1")], ops
+        cp, cq, cu, cv, cu2, cv2 = [int(g.group(3)) for g in m]
+        assert cu == cu2 and cv == cv2 and cu != cv and cp != cq, (cp, cq, cu, cv)
+    return len(k)
+
+def layout_check(lines):
+    """全体の並び(`FnEnv_of_layout`・`FnEnvOn_of_layout`): プログラム全体の命令列で、各 `bl X` の相対距離 `t` が `X` の実際の置き場 `g` から
+`t = g - (b0 + 6 + 2)`(`b0` は呼び元の命令列の先頭)になっていること、`g` が関数の入り(`stp x29, x30`)であること、
+`bl` の相対距離まで込めた呼び元の 9 命令の並びが、その呼び元の関数の範囲の中でただ 1 つ(`FnEnvOn_of_layout` の `huniq`)であることを確かめ、
+Lean の等式の例を返す。別の関数に同じ並びがあってもよい(`FnEnv` は呼びの位置ごと)"""
+    ins = []; lab = {}; fn_of = []; cur = None
+    for l in lines:
+        a = re.sub(r"//.*", "", l).strip()
+        if not a: continue
+        if a.endswith(":"):
+            lab[a[:-1]] = len(ins)
+            if not a.startswith(".L") and not a.startswith("."): cur = a[:-1]
+            continue
+        if a.startswith("."): continue
+        ins.append(a); fn_of.append(cur)
+    rel = []
+    for i, a in enumerate(ins):
+        m = re.fullmatch(r"bl (\S+)", a)
+        if not m: continue
+        g = lab[m.group(1)]
+        assert ins[g].startswith("stp x29, x30, [sp, #-") and ins[g + 1] == "mov x29, sp", (m.group(1), ins[g:g + 2])
+        rel.append((i - 8, i, g, g - i))
+    wins = [(fn_of[i], tuple(ins[b0:i]) + ("bl %+d" % t,)) for b0, i, g, t in rel]
+    out = []
+    for (b0, i, g, t), w in zip(rel, wins):
+        assert wins.count(w) == 1, "呼び元の並びが同じ関数の中で重複: " + repr(w)
+        out.append("example : (%d : Int) = (%d : Int) - ((%d + 6 + 2 : Nat) : Int) := by decide\n" % (t, g, b0))
+    return out
+
+def multi_call_shape(lines, fn="f"):
+    """1 つの関数に呼びが 2 つ以上あるとき、`sign_asm.py` は `buildCode`(`gen_build_str`)でなく、呼びごとに `sub sp`・`mov x8, sp` で
+置き場をスタックに取る別の道を通る。`buildMixedCalls_ok` が扱う形(置き場は `[scur]` から読む)とは違うので、いまは実 asm と照合できない。
+その違い(`bl` の前が `mov x8, sp`)を確かめて、限界として固定する"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    k = [i for i, a in enumerate(ls) if a.startswith("bl ") and a != "bl " + fn]
+    assert len(k) >= 2
+    for i in k:
+        assert ls[i - 2] == "mov x8, sp" and ls[i - 1].startswith("mov x15, "), ls[i - 3:i + 1]
+        assert not any(a.startswith("ldr x8, [x29") for a in ls[i - 3:i]), ls[i - 3:i + 1]
+    return len(k)
+
+def stk_whole_check(lines, sh, fn="f"):
+    """スタックに置き場を取る道の関数全体(`stkBuildCode`・`stkCntBlk`・`stkWrBlk`): 呼びが 2 つの関数 `fn` の `mov x9, #0` から `.L3` の前までの
+実 asm の全命令が、`stkBuildCode` に呼びごとの `stkCntBlk`(実引数の列は実 asm のまま)・`stkWrBlk` を渡したものと `rfl` で一致する例を返す。
+`bl` の距離は `layout_check` の領分なので、ここでは 0 に揃える"""
+    ls = body_of(fn_lines(lines, fn))
+    ins = []; lab = {}
+    for a, l in ls:
+        if a.endswith(":"): lab[a[:-1]] = len(ins)
+        else: ins.append((a, l))
+    tr = make_tr(ins, lab, set())
+    def off(a): return int(re.search(r"#(\d+)\]", a).group(1))
+    tot = off(ins[1][0])
+    cnts = []; rps = []; i0 = 2; extra = []; scs = []; ncall = 0
+    GG = "G := ⟨0,0,0,0,0,0,0,0,0,0,0,[]⟩, R := [], ob := [], sr := fun _ => none"
+    while not ins[i0][0].startswith("ldr x9,"):
+        if ins[i0][0].startswith("ldr x11,") and ins[i0 + 1][0].startswith("ldr x12,"):
+            # 変数の文字列の項(`varBlk`): `ldr x11,[rp]; ldr x12,[rl]` + 長さを足す 3 命令
+            rp, rl = off(ins[i0][0]), off(ins[i0 + 1][0]); rps.append((rp, rl))
+            assert [ins[i0 + k][0].split()[0] for k in range(2, 5)] == ["ldr", "add", "str"]
+            scs.append("{ isVar := true, lit := false, la := 0, ll := 0, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := %d, rl := %d, t := 0, g := 0, %s }" % (rp, rl, GG))
+            cnts.append("varBlk %d %d %d" % (tot, rp, rl))
+            i0 += 5
+            continue
+        if ins[i0][0].startswith("adrp x11,"):
+            # 定数の文字列の項(`litBlk`): `adrp x11; add x11,:lo12; mov x12,#l` + 長さを足す 3 命令
+            assert ins[i0 + 1][0].startswith("add x11, x11, :lo12:") and ins[i0 + 2][0].startswith("mov x12, #")
+            assert [ins[i0 + k][0].split()[0] for k in range(3, 6)] == ["ldr", "add", "str"]
+            ll = int(ins[i0 + 2][0].split("#")[1])
+            scs.append("{ isVar := true, lit := true, la := 0, ll := %d, p := 0, q := 0, u := 0, v := 0, d := 0, els := [], rp := 0, rl := 0, t := 0, g := 0, %s }" % (ll, GG))
+            cnts.append("litBlk %d 0 %d" % (tot, ll))
+            rps.append(("lit", ll))
+            i0 += 6
+            continue
+        b = next(i for i in range(i0, len(ins)) if ins[i][0].startswith("bl "))
+        ncall += 1
+        a_ = ", ".join(tr(j) for j in range(i0, b - 6))
+        # 実引数の列(argsCode)+ 上界(boundL)と一致する例
+        cells = [off(ins[i0 + k][0]) for k in range(6)]
+        assert [ins[i0 + k][0].split()[0] for k in range(6)] == ["ldr", "ldr", "str", "str", "ldr", "ldr"]
+        assert ins[i0 + 6][0] == "mov x11, #0"
+        els_ = []; dd = None; j = i0 + 7
+        while j < b - 6:
+            els_.append(off(ins[j][0])); dd = int(ins[j + 1][0].split("#")[1])
+            assert ins[j + 2][0] == "mul x9, x9, x10" and ins[j + 3][0] == "add x11, x11, x9"; j += 4
+        extra.append("example : (argsCode %d %d %d %d ++ (boundL %d [%s]).toArray) = #[%s] := by rfl\n" % (
+            cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), a_))
+        rp, rl = off(ins[b + 3][0]), off(ins[b + 4][0]); rps.append((rp, rl))
+        scs.append("{ isVar := false, lit := false, la := 0, ll := 0, p := %d, q := %d, u := %d, v := %d, d := %d, els := [%s], rp := %d, rl := %d, t := 0, g := 0, %s }" % (
+            cells[0], cells[1], cells[2], cells[3], dd, ", ".join(map(str, els_)), rp, rl, GG))
+        cnts.append("stkCntBlk %d %d %d %d 0 #[%s]" % (sh, tot, rp, rl, a_))
+        i0 = b + 8
+    assert ncall >= 2
+    fit = i0
+    slim = off(ins[fit + 1][0]); sdest = off(ins[fit + 4][0]); scur = off(ins[fit + 5][0])
+    wrs = [("SItem.wblk %d %d ⟨#[], 0, 0, 0, true, true, 0, %d⟩" % (sh, scur, rl)) if rp == "lit" else ("stkWrBlk %d %d %d %d" % (sh, scur, rp, rl)) for rp, rl in rps]
+    end = lab[".L3"]
+    got = ", ".join(tr(j) for j in range(0, end))
+    # エピローグ: `.L3` の先頭が `mov sp, x29`(`stkBuildEpi_ok` の `spMov 29`)で、本体は `x29` を書かない(`mov x29, sp` は入りだけ)
+    full = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    full = [a for a in full if a]
+    assert full[-4] == ".L3:" and full[-3] == "mov sp, x29" and full[-2].startswith("ldp x29, x30, [sp], #") and full[-1] == "ret", full[-4:]
+    for a, _ in ins:
+        if a in ("mov x29, sp",) or a.startswith("stp x29") or a.startswith("ldp x29"): continue
+        assert not re.match(r"(mov|add|sub|ldr|and|lsl|lsr|mul|udiv|movz|movk|mvn|neg|csel|cneg) x29\b", a), "x29 を書く命令: " + a
+    return "example : stkBuildCode %d %d %d %d %d (%s) (%s) = #[%s] := by rfl\n" % (
+        sh, tot, scur, sdest, slim, " ++ ".join(cnts), " ++ ".join(wrs), got) + "example : %s = I3.spMov 29 := rfl\n" % tr(end) + (
+        # `stkFn_ok` の呼びの列 `cs`(`SCall`)から組んだ `stkBuildCode`(`cs.map SCall.item`)が、実 asm の全命令と `rfl` で一致する
+        "example : stkBuildCode %d %d %d %d %d (stkCntCode %d %d (([%s] : List SCall).map SCall.item)) (stkWrCode %d %d (([%s] : List SCall).map SCall.item)) = #[%s] := by rfl\n" % (
+            sh, tot, scur, sdest, slim, sh, tot, ", ".join(scs), sh, scur, ", ".join(scs), got)) + "".join(extra)
+
+def stk_block_check(lines, sh, fn="f"):
+    """スタック置き場の道(`stkPreL`・`stkPostL`・`stkCall_ok`): 各 `bl` の前 6 命令と後 4 命令を I3 の語へ写し、
+Lean の `stkPreL sh` / `stkPostL rp rl` と一致することの例を返す(写せない命令があれば失敗)"""
+    ls = [re.sub(r"//.*", "", l).strip() for l in fn_lines(lines, fn)]
+    ls = [a for a in ls if a]
+    k = [i for i, a in enumerate(ls) if a.startswith("bl ") and a != "bl " + fn]
+    def reg(a): return int(a.strip().lstrip("x"))
+    def num(a): return int(a.strip().lstrip("#"))
+    def cell(a): return int(re.search(r"#(\d+)", a).group(1))
+    def tr(a):
+        if a == "mov x8, sp": return "I3.spAdd 8 0"
+        m = re.match(r"(\w+) (.*)", a); op, r = m.group(1), [t.strip() for t in m.group(2).split(",", 2)]
+        if op == "mov": return "bb (I.mov %d %d)" % (reg(r[0]), reg(r[1]))
+        if op == "lsl": return "I3.lslI %d %d %d" % (reg(r[0]), reg(r[1]), num(r[2]))
+        if op == "add": return "I3.addI %d %d %d" % (reg(r[0]), reg(r[1]), num(r[2]))
+        if op == "and": assert r[2] == "#0xfffffffffffffff0", a; return "I3.alnC %d %d" % (reg(r[0]), reg(r[1]))
+        if op == "sub" and r[0] == "sp": return "I3.subSp %d" % reg(r[2])
+        if op == "str": return "bb (I.str %d %d)" % (reg(r[0]), cell(r[2]))
+        raise AssertionError(a)
+    out = []
+    for i in k:
+        out.append("example : stkPreL %d = [%s] := by rfl\n" % (sh, ", ".join(tr(a) for a in ls[i - 6:i])))
+        post = ls[i + 1:i + 5]
+        out.append("example : stkPostL %d %d = [%s] := by rfl\n" % (cell(post[2]), cell(post[3]), ", ".join(tr(a) for a in post)))
+    return out
+
+CASES = [
+    ("f : s t ? s t\nf `ab` `cd`\n", ["str", "str"]),
+    ("f : s t ? s (t ' 0) s\nf `ab` `cd`\n", ["str", "chr", "str"]),
+    ("f : s t ? (t ' 0) (t ' 1) s\nf `ab` `cd`\n", ["chr", "chr", "str"]),
+    ("f : s t u ? s t u\nf `ab` `cd` `e`\n", ["str", "str", "str"]),
+    ("f : s i ? (s ' i) s\nf `ab` 1\n", ["chr", "str"]),
+    ("f : s n ? s n\nf `ab` 7\n", ["str", "int"]),
+    ("f : n s ? n s\nf 7 `ab`\n", ["int", "str"]),
+    ("f : s n t ? s n t\nf `ab` 7 `c`\n", ["str", "int", "str"]),
+    ("f : s n m ? s n s m\nf `ab` 7 8\n", ["str", "int", "str", "int"]),
+    ("f : s n ? s (n + 1)\nf `ab` 7\n", ["str", "int"]),
+    ("f : n s ? (n + 1) s\nf 7 `ab`\n", ["int", "str"]),
+    ("f : s n m ? s (n + 1) s m\nf `ab` 7 8\n", ["str", "int", "str", "int"]),
+    ("f : s n ? s (s ' 0) n\nf `ab` 7\n", ["str", "chr", "int"]),
+    ("f : s t ? (g s) t\ng : s ? s s\nf `ab` `cd`\n", ["call", "str"]),
+    ("f : s t ? s (g t)\ng : s ? s s\nf `ab` `cd`\n", ["str", "call"]),
+    ("f : s t ? s (g t) s\ng : s ? s s\nf `ab` `cd`\n", ["str", "call", "str"]),
+    ("f : s t i ? (g s) (t ' 0) i\ng : s ? s s\nf `ab` `cd` 5\n", ["call", "chr", "int"]),
+]
+
+# 2 段の呼び f→g→h: 呼ぶ側 f・g の呼びの前の実引数列と、呼ばれる側 g・h の枠を、実 asm と照合する
+NEST_CASES = [
+    ("f : s t ? (g s) t\ng : s ? (h s) s\nh : s ? s s\nf `ab` `cd`\n",
+     [("f", ["call", "str"]), ("g", ["call", "str"])], [("g", ["call", "str"]), ("h", ["str", "str"])]),
+    # 3 段(f→g→h→k): 呼ぶ側 f・g・h の実引数列と、呼ばれる側 g・h・k の枠(`callChain_ok`・`buildChainCalls_ok` の実コードの形)。
+    # g→h と h→k の呼びは枠の並びも `bl` の距離も同じで、全体では並びが重複する(呼びの位置ごとの `FnEnv` なので、各関数の中で 1 つならよい)
+    ("f : s t ? (g s) t\ng : s ? (h s) s\nh : s ? (k s) s\nk : s ? s s\nf `ab` `cd`\n",
+     [("f", ["call", "str"]), ("g", ["call", "str"]), ("h", ["call", "str"])], [("g", ["call", "str"]), ("h", ["call", "str"]), ("k", ["str", "str"])]),
+]
+
+FRAME_CASES = [
+    ("f : s t ? (g s) t\ng : s ? s s\nf `ab` `cd`\n", "f", ["call", "str"], "g", ["str", "str"]),
+    ("f : s t ? s (g t)\ng : s ? s s\nf `ab` `cd`\n", "f", ["str", "call"], "g", ["str", "str"]),
+]
+
+def main():
+    if not LEAN: print("lean が無いので飛ばす"); return 0
+    rows = []
+    for src, kinds in CASES:
+        for cs in ("ascii", "utf32"):
+            try: lines = compile_src(src, cs)
+            except Exception as e: print("コンパイルできない:", repr(src), cs, e); continue
+            sh, tot, scur, sdest, slim, cap, its, got = lean_text(lines, kinds)
+            rows.append((src, cs, "example : buildCode %d %d %d %d %d %d %s = %s := by rfl\n" % (sh, tot, scur, sdest, slim, cap, its, got)))
+    for src, fk, fkinds, gn, gkinds in FRAME_CASES:
+        for cs in ("ascii", "utf32"):
+            lines = compile_src(src, cs)
+            call_site_check(lines, fk, fkinds)
+            for ex in layout_check(lines): rows.append((src, cs, ex))
+            rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
+    for src, callers, frames in NEST_CASES:
+        for cs in ("ascii", "utf32"):
+            lines = compile_src(src, cs)
+            for ex in layout_check(lines): rows.append((src, cs, ex))
+            for fk, fkinds in callers:
+                assert call_site_check(lines, fk, fkinds) == 1, (fk, cs)
+            for gn, gkinds in frames:
+                rows.append((src, cs, "example : " + frame_text(lines, gn, gkinds) + " := by rfl\n"))
+    for cs in ("ascii", "utf32"):
+        for ex in stk_block_check(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs), 0 if cs == "ascii" else 2):
+            rows.append(("stkblock", cs, ex))
+        sl = compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkwhole", cs, stk_whole_check(sl, 0 if cs == "ascii" else 2)))
+        # 呼びと変数の文字列の項の混在(`varBlk`): `(g s) t (h t)`
+        sv = compile_src("f : s t ? (g s) t (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkwholevar", cs, stk_whole_check(sv, 0 if cs == "ascii" else 2)))
+        # 定数の文字列の項の混在(`litBlk`・`SItem.wblk`): `(g s) `ab` (h t)`
+        sl2 = compile_src("f : s t ? (g s) `ab` (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)
+        rows.append(("stkwholelit", cs, stk_whole_check(sl2, 0 if cs == "ascii" else 2)))
+        for gn in ("g", "h"):
+            rows.append(("stkwhole", cs, "example : " + frame_text(sl, gn, ["str", "str"], nlv=True) + " := by rfl\n"))
+        assert multi_call_shape(compile_src("f : s t ? (g s) (h t)\ng : s ? s s\nh : s ? s s\nf `ab` `cd`\n", cs)) == 2, cs
+    with tempfile.TemporaryDirectory() as d:
+        env = dict(os.environ, LEAN_PATH=os.environ.get("SIRZ_OLEAN") or d)
+        if not os.environ.get("SIRZ_OLEAN"):
+            for n in ("SirZAsm", "SirZHeap"):
+                subprocess.run([LEAN, "-o", os.path.join(d, n + ".olean"), os.path.join(HERE, "formal/lean/%s.lean" % n)], check=True, capture_output=True, env=env)
+        bad = 0
+        for src, cs, ex in rows:
+            f = os.path.join(d, "T.lean")
+            open(f, "w").write("import SirZAsm\nimport SirZHeap\nopen SirZAsm SirZH\nset_option maxRecDepth 100000\nset_option maxHeartbeats 2000000\n" + ex)
+            r = subprocess.run([LEAN, f], capture_output=True, text=True, env=env)
+            if r.returncode != 0 or "error" in r.stdout:
+                bad += 1; print("食い違い:", repr(src), cs, "\n", (r.stdout + r.stderr)[:600])
+    print("連結 %d 個(ascii・utf32)、食い違い %d" % (len(rows), bad)); return 1 if bad else 0
+
+if __name__ == "__main__": sys.exit(main())
