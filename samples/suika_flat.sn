@@ -1,5 +1,5 @@
-`suika.sn — スイカゲーム。矢印の左右で位置を決め、スペースで落とす。同じ果物が触れると1つ大きくなる。q か 閉じる で終わる`
-`実行: python3 sign_interp.py suika.sn --display=window:5:80x104 --timer  (窓なしの確認: --display=png:f{n}.png:80x104 --timer=virtual --input=...)`
+`suika_flat.sn — スイカゲーム。矢印の左右で位置を決め、スペースで落とす。同じ果物が触れると1つ大きくなる。q か 閉じる で終わる`
+`実行: python3 sign_interp.py suika_flat.sn --display=window:5:80x104 --timer  (窓なしの確認: --display=png:f{n}.png:80x104 --timer=virtual --input=...)`
 `ループは末尾再帰(インタープリタが入れ子を作らない)なので、遊ぶ長さに上限は無い`
 `果物が上の線(TOP)より上に 45 こま続けて出ていると終わり。終わったら q か 閉じる で閉じる。得点は下に 7 セグ風の数字で出る`
 
