@@ -58,7 +58,7 @@ claude.ai の文書（2026-11-30 に書き出し）を Markdown にしたもの�
 | --- | --- |
 | [`docs/spec_lag_list.md`](docs/spec_lag_list.md) | 仕様の文書で遅れている所の一覧（documents/・alpha1/docs・実装） |
 | [`docs/interp_vs_compiler.md`](docs/interp_vs_compiler.md) | インタープリタとコンパイラの違い（答えの表示・値の表し方・メモリ・走らせ方） |
-| [`docs/designer_questions.md`](docs/designer_questions.md) | 実装から設計者への問い（N11〜N14 を含む） |
+| [`docs/designer_questions.md`](docs/designer_questions.md) | 実装から設計者への問い（N11〜N19 を含む） |
 | [`docs/discussions_check.md`](docs/discussions_check.md) | 設計者の例（Discussions）とインタープリタの照合（2026-11-30 17:19 の版で再照合。試しは `tests/discussions/`） |
 
 ## 関係するリポジトリ
