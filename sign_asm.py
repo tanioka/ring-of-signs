@@ -230,8 +230,50 @@ def expand_aliases(nodes):
             return None
         x, y = li(a[2]), li(a[3])
         return None if x is None or y is None else (x, y)
+    def chain(op, args):
+        e = args[0]
+        for x in args[1:]: e = ("bin", op, e, x)
+        return e
+    nsec = [0]
+    def is_simple_arg(a):
+        while a[0] == "block" and len(a) == 2: a = a[1]
+        return a[0] == "lit" or (a[0] == "neg" and a[1][0] == "lit") or (a[0] == "id" and isinstance(a[1], str))
+    def map_apply(kind, op, v, args):
+        """写像の点なし `[op v,] a b …`・`[v op,] a b …`(R137・R95、sign_interp.map_args)を、要素を並べた器に書き直す。
+        `!_` の実引数は消える(器を組む時に消える)。比べは選択写像で、成り立った実引数を残す。`|` は `!_` を捕まえる(`[| 0,]`)。
+        実引数は書いた順に1回ずつ評価する(2回読む所は共通部分式のスロットに預ける)。相手 v は字面か名前だけ(当てるたびに読む)"""
+        if not is_simple_arg(v) or not args: return None
+        if op not in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "<", "<=", ">", ">=", "=", "!=", "&", "|"): return None
+        if len(args) < 2: return None                 # 実引数1つの写像(器1つを写す形と、要素1つの器を作る形)は、まだ
+        if any(a[0] in ("post", "sec") for a in args): return None
+        def two(x):                                   # x を2回読むなら、1回目で預けて2回目は読む
+            if is_simple_arg(x): return x, x
+            nsec[0] += 1; key = ("secmap", nsec[0])
+            return ("block", x, "sh", key), ("block", x, "ref", key)
+        elems = []
+        for x in args:
+            if op in ("<", "<=", ">", ">=", "=", "!="):          # 選択写像: 成り立てば実引数を残す
+                a1, a2 = two(x)
+                c = ("cmp", [a1, v], [op]) if kind == "right" else ("cmp", [v, a1], [op])
+                e = ("bin", "&", ("block", c), a2)
+            elif op == "|":
+                if kind != "right" and not is_simple_arg(x): return None
+                e = ("bin", "|", x, v) if kind == "right" else ("bin", "|", v, x)
+            elif op == "&" and kind == "right":
+                e = ("bin", "&", x, v)
+            else:
+                if op == "&": return None
+                e = ("bin", op, x, v) if kind == "right" else ("bin", op, v, x)      # 写した答えの `!_`(0 で割る・溢れ)は器に残す(map_args)
+            elems.append(("block", e, "secelem", op))
+        return ("block", ("seq", elems), "secmap", op)
     def sec_apply(sec, args):
         kind, op, opd = sec[1], sec[2], sec[3]
+        if kind in ("right", "left") and opd is not None and len(sec) > 4 and sec[4]: return map_apply(kind, op, opd, args)
+        # 畳む点なしの比べ・`!=`・`[&]`・`[|]`(R31): 書いた実引数を書いた順に1回ずつ評価してから畳む(短絡しない)。比べは min・max・全部等しい(fold_cmp)で、
+        # 中置の連鎖比較とは違う。コード生成(gen_secfold)が実引数を預けてから畳む。中の木は解析(`!_` になりうるか・域・種類)のための形
+        if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and len(args) >= 2 and op in ("<", "<=", ">", ">=", "=", "==", "!=", "&", "|"):
+            inner = ("cmp", list(args), [op] * (len(args) - 1)) if op not in ("&", "|") else chain(op, args)
+            return ("block", inner, "secfold", op)
         if op not in secops or (len(sec) > 4 and sec[4]): return None
         if kind == "fold" and opd is None:
             if len(args) == 1:
@@ -246,6 +288,7 @@ def expand_aliases(nodes):
                     return ("seq", [("id", "_rfoldD_" + OPNAME[op]), ("lit", a - 1), ("lit", b), ("lit", a)])
                 # 器 1 個の畳みは中身を畳む(`[+] xs` は合計、空は `__`)。補助の関数 `_foldS_<op>`(添字で回す末尾再帰)を呼ぶ
                 used.add(op); return ("seq", [("id", "_foldS_" + OPNAME[op]), args[0]])
+            if op in ("<", "<=", ">", ">=", "=", "!="): return None            # 畳む比べは上(1つだけの器の畳みは、まだ出せない)
             e = args[0]
             for x in args[1:]: e = mk(op, e, x)
             return e
@@ -260,8 +303,8 @@ def expand_aliases(nodes):
                 if items[0][:1] == ("sec",):
                     r = sec_apply(items[0], items[1:])
                     if r is not None:
-                        k = items[0][1]                       # 右・左の節は先頭の実引数だけに掛かる。残りは並べる
-                        rest = items[2:] if k in ("right", "left") else []
+                        k = items[0][1]                       # 右・左の節は先頭の実引数だけに掛かる。残りは並べる(写像の点なしは全部を受ける)
+                        rest = items[2:] if k in ("right", "left") and not (len(items[0]) > 4 and items[0][4]) else []
                         return r if not rest else ("seq", [r] + rest) + tuple(rw(y) for y in t[2:])
                 return ("seq", items) + tuple(rw(y) for y in t[2:])
             return tuple(rw(x) for x in t)
@@ -539,6 +582,10 @@ class FnGen:
                     self.gen(n[1]); self.emit("str x0, [x29, #%d]" % off, "共通部分式の値を置く(あとの枝が読む)"); self.cse_def.add(n[3]); return
                 if n[3] in self.cse_def:
                     self.emit("ldr x0, [x29, #%d]" % off, "共通部分式の値を読む(同じ式を再計算しない)"); return
+            if len(n) > 3 and n[2] == "secfold": return self.gen_secfold(n)
+            if len(n) > 3 and n[2] == "secelem":
+                self.secelem_check(n)
+                return self.gen(n[1], tail)
             if len(n) == 2 and self.faware(): self._freq = True        # 括りは印をそのまま中へ頼む
             return self.gen(n[1], tail)
         if k == "cases":
@@ -1477,6 +1524,79 @@ class FnGen:
         try: self.load_list(n[1], "x9", "x0")
         finally: self.ext_ok = o
 
+    def secelem_check(self, n):
+        """写像の点なしの要素(map_apply): 実引数は Int、写した答えは `!_` にならない(インタープリタは答えの `!_` を器に残すが、器の要素は `!_` を持てない)"""
+        e, op = n[1], n[3]
+        def leaves(t):
+            while t[0] == "block" and len(t) > 1 and isinstance(t[1], tuple) and t[2:3] in ((), ("sh",), ("ref",)): t = t[1]
+            return t
+        for x in ([e[2], e[3]] if e[0] == "bin" else []):
+            y = leaves(x)
+            if self.prog.kind(y, self.kinds) != "I" or self.prog.dom(y, self.name) not in ("I", None):
+                raise AsmError("写像の点なし `[%s …,]` の実引数に、Int でない物(器・文字列・UInt・番地)が来る形はまだ出せません" % op)
+        if op not in ("<", "<=", ">", ">=", "=", "!=", "|", "&"):
+            if any(self.mu(leaves(y)) for y in (e[2], e[3])):
+                raise AsmError("算術の写像の点なし `[%s …,]` の実引数か相手が実行時に `!_` になりうる形はまだ出せません(`!_` の実引数は消え、写した答えの `!_` は残ります)" % op)
+
+    def gen_secfold(self, n):
+        """畳む点なし `[op] a b …`(op は比べ・`!=`・`&`・`|`)の値を x0 へ(R31、sign_interp.fold_args と同じ)。実引数は書いた順に1回ずつ評価してフレームに預け、
+        それから畳む(短絡しない)。`[<]`・`[<=]` は min、`[>]`・`[>=]` は max、`[=]`・`[==]` は全部等しければ一番左、`!=` は左から2つずつ(左が残る)、
+        `[&]` は途中に `!_` があれば `!_` で無ければ一番右、`[|]` は一番左の `!_` でない実引数。比べの点なしの `!_` は単位で消える"""
+        op, t = n[3], n[1]
+        if t[0] == "cmp": args = list(t[1])
+        else:
+            args = []; x = t
+            while x[0] == "bin" and x[1] == op: args.insert(0, x[3]); x = x[2]
+            args.insert(0, x)
+        for a in args:
+            if self.prog.kind(a, self.kinds) != "I" or self.prog.dom(a, self.name) not in ("I", None):
+                raise AsmError("畳む点なし `[%s]` の実引数に、Int でない物(器・文字列・UInt・番地)が来る形はまだ出せません" % op)
+        ts = []
+        for a in args:
+            self.gen(a); ti = self.tmp(); ts.append(ti)
+            self.emit("str x0, [x29, #%d]" % self.off(ti), "畳む点なしの実引数(書いた順に1回ずつ評価する)")
+        done = self.prog.label()
+        self.niche()
+        ld = lambda reg, i: self.emit("ldr %s, [x29, #%d]" % (reg, self.off(ts[i])))
+        if op == "|":
+            for i in range(len(ts)):
+                ld("x0", i); self.emit("cmp x0, x13"); self.emit("b.ne %s" % done, "一番左の `!_` でない実引数")
+        elif op == "&":
+            for i in range(len(ts) - 1):
+                ld("x0", i); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "途中に `!_` があれば `!_`")
+            ld("x0", len(ts) - 1)
+        elif op in ("<", "<=", ">", ">="):
+            cond = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge"}[op]
+            self.emit("mov x0, x13", "`!_` から始める(`!_` の実引数は単位で消える)")
+            for i in range(len(ts)):
+                sk, take = self.prog.label(), self.prog.label()
+                ld("x10", i); self.emit("cmp x10, x13"); self.emit("b.eq %s" % sk)
+                self.emit("cmp x0, x13"); self.emit("b.eq %s" % take)
+                self.emit("cmp x0, x10"); self.emit("b.%s %s" % (cond, sk), "成り立てば左が残る(%s)" % ("min" if op[0] == "<" else "max"))
+                self.lines.append("%s:" % take); self.emit("mov x0, x10")
+                self.lines.append("%s:" % sk)
+        elif op in ("=", "=="):
+            self.emit("mov x0, x13")
+            fail = self.prog.label()
+            for i in range(len(ts)):
+                sk, take = self.prog.label(), self.prog.label()
+                ld("x10", i); self.emit("cmp x10, x13"); self.emit("b.eq %s" % sk)
+                self.emit("cmp x0, x13"); self.emit("b.eq %s" % take)
+                self.emit("cmp x0, x10"); self.emit("b.ne %s" % fail, "違えば `!_`"); self.emit("b %s" % sk)
+                self.lines.append("%s:" % take); self.emit("mov x0, x10", "一番左の `!_` でない実引数")
+                self.lines.append("%s:" % sk)
+            self.emit("b %s" % done); self.lines.append("%s:" % fail); self.emit("mov x0, x13")
+        elif op == "!=":
+            fail = self.prog.label()
+            ld("x0", 0); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done)
+            for i in range(1, len(ts)):
+                ld("x10", i); self.emit("cmp x10, x13"); self.emit("b.eq %s" % fail, "`!_` との比べは `!_`")
+                self.emit("cmp x0, x10"); self.emit("b.eq %s" % fail, "等しければ `!_`")
+            self.emit("b %s" % done); self.lines.append("%s:" % fail); self.emit("mov x0, x13")
+        else: raise AsmError("畳む点なし `[%s]` はまだ出せません" % op)
+        self.lines.append("%s:" % done)
+        for _ in ts: self.free()
+
     def gen_index(self, l, r):
         """`l ' i`: i が -長さ 〜 長さ-1 なら要素(負は後ろから)、外れれば `__`。範囲の外は読まない。"""
         if getattr(self.prog, "uint_on", False) and self.prog.dom(l, self.name) == "U" and self.mu(("bin", "'", l, r)):
@@ -2295,7 +2415,9 @@ class FnGen:
         bcalls = [i for i in calls if self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == "L"]
         inpl = bcalls[0] if len(bcalls) == 1 else None
         # `__` になりうる要素(`xs ' 5` が範囲の外、など)は並びから消える: 個数が実行時に決まる。値は 1 度だけ評価してセルに預け、数える・書くで使う
-        mscalar = [i for i, (t, x) in enumerate(infos) if t == "scalar" and self.mu(x)]
+        def keep(x):                                   # 算術の写像の点なしの要素: 写した答えの `!_` も器に残す(sign_interp.map_args)
+            return x[0] == "block" and len(x) > 3 and x[2] == "secelem" and x[3] not in ("<", "<=", ">", ">=", "=", "!=", "|", "&")
+        mscalar = [i for i, (t, x) in enumerate(infos) if t == "scalar" and self.mu(x) and not keep(x)]
         nscalar = sum(1 for i, (t, _) in enumerate(infos) if t == "scalar" and i not in mscalar)
         fail, done = self.prog.label(), self.prog.label()
         tot, cap = self.tmp(), self.tmp()
@@ -6754,6 +6876,7 @@ class Program:
             mbn = (K, ceil(M))
         g = FnGen(self, "_.main", [], force_sret=mb is not None or mbn is not None or mbs is not None, force_nest=mbn is not None)
         top = "I"
+        g.reserve_shared(exprs)                              # 最上位の式の共通部分式(写像の点なしの実引数を預ける所も)
         g.gen_dyn_init(dynn)
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
