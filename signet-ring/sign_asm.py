@@ -2454,7 +2454,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] == "cases":
+        if not (ll[0] == "id" or self.prog.range_values(ll) is not None):      # 規則の式の計算(積の x11・x12 など)が添字の x11 を壊す。名前・字面の範囲のほかは預ける(countersign 2a68059)
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_rule(l, "x9", "x10", "x12")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
