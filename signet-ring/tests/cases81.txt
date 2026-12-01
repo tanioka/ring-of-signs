@@ -28,3 +28,15 @@ d27§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) , 7⏎⏎(q 3) + 1
 d28§inc : x ? x + 1⏎(inc , (3 < 2)) 5
 d29§5 , (3 < 2)
 d30§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎⏎q 3
+d31§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎(q 3) + 1
+d32§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎(q 7) + 1
+d33§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎2 - (q 3)
+d34§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎(q 3) < 8
+d35§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎(q 9) = 7
+d36§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎-(q 3)
+d37§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎h : x ?⏎⇥(q x) < 8 : 1⏎⇥0⏎⏎h 3
+d38§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2) 4⏎⏎f 0 10
+d39§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2) 4⏎⏎(f 0 10) + 1
+d40§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2) 4⏎⏎(f [0 10]) + 1
+d41§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2) 4⏎⏎f [0 10]
+d42§xs : 10 20⏎(xs ' 1~) + 1

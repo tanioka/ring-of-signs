@@ -135,6 +135,12 @@ def main_():                                                  # CLI と同じ大
                 a2 = asm(s2, strict)
                 return a2 == "!_" or unitok(s2, "!_", a2, strict)          # 範囲の外の器の要素は、出す側では長さ 0 の器(器の `!_`)
             return walk(v, "")
+        def collok(src, iv, sa, strict):
+            """答えが Int で、出す側が器の番地を返した: 書いた並びで `!_` が消えて1つ残った答え(仕様では値、operator_table 10.0)を、
+            出す側は長さ1の器で持つ。値として使う所(算術)で同じ値になるかを `(行) + 0` で見る(本当の器なら `!_` になるので見逃さない)"""
+            if not re.fullmatch(r"-?\d+", iv) or sa.startswith(("ASMERR", "EMU", "END")) or sa == iv: return False
+            ls = src.rstrip('\n').split('\n')
+            return asm('\n'.join(ls[:-1] + ['(%s) + 0' % ls[-1]]) + '\n', strict) == iv
         def str1ok(iv, sa): return len(iv) == 3 and iv[0] == iv[2] == '`' and sa == str(ord(iv[1]))      # 1 文字の文字列は、その文字(R24: `[x] ≅ x`)
         def deflast(src, iv, sa):
             """ファイルの最後の行が関数の定義(`double : x ? …`)で、インタープリタの答えがその関数: 最後の行の値は出さない(V9)ので比べない。
@@ -145,13 +151,13 @@ def main_():                                                  # CLI と同じ大
         if mode == "default":
             sa = asm(src, False)
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
-            if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or deepchk(src, di, sa, False): sa = di
+            if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  <<<"
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
-            if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or deepchk(src, si, sa, True): sa = si
+            if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  <<<"
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")

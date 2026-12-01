@@ -27,4 +27,16 @@ d26: strict=!_           default=!_           sasm=!_
 d27: strict=!_           default=!_           sasm=!_            
 d28: strict=6            default=6            sasm=6             
 d29: strict=[5]          default=[5]          sasm=LIST[0]=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途 want 5  <<<
-d30: strict=7            default=7            sasm=2130706384      <<<
+d30: strict=7            default=7            sasm=7             
+d31: strict=8            default=8            sasm=8             
+d32: strict=!_           default=!_           sasm=!_            
+d33: strict=-5           default=-5           sasm=-5            
+d34: strict=7            default=7            sasm=7             
+d35: strict=!_           default=!_           sasm=!_            
+d36: strict=-7           default=-7           sasm=-7            
+d37: strict=1            default=1            sasm=1             
+d38: strict=10           default=10           sasm=10            
+d39: strict=11           default=11           sasm=11            
+d40: strict=!_           default=!_           sasm=!_            
+d41: strict=[10]         default=[10]         sasm=[10]          
+d42: strict=!_           default=!_           sasm=!_            
