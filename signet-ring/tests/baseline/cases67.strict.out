@@ -1,5 +1,5 @@
 p01: strict=1            default=1            sasm=1             
-p02: strict=[[1, 2]]     default=[[1, 2]]     sasm=1048592         <<<
+p02: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
 p03: strict=5            default=5            sasm=5             
 p04: strict=5            default=5            sasm=5             
 p05: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=[$inc, 3]    sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  <<<
