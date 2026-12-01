@@ -400,7 +400,7 @@ k399: strict=!_           default=!_           sasm=!_
 k400: strict=[0, 1, 5]    default=[0, 1, 5]    sasm=ASMERR t.sn: 出せません: f は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せません)  <<<
 k401: strict=7            default=7            sasm=7             
 k402: strict=[3, 5, 5]    default=[3, 5, 5]    sasm=ASMERR t.sn: 出せません: f は引数 2 個の関数ですが、4 個で呼ばれています(部分適用・余った引数はまだ出せません)  <<<
-k403: strict=24           default=24           sasm=ASMERR t.sn: 出せません: まだ出せない形です(opdef)   <<<
+k403: strict=24           default=24           sasm=24            
 k404: strict=6            default=6            sasm=6             
 k405: strict=2            default=2            sasm=2             
 k406: strict=1275         default=1275         sasm=1275          
@@ -524,7 +524,7 @@ k524: strict=!_           default=!_           sasm=!_
 k525: strict=!_           default=!_           sasm=!_            
 k526: strict=!_           default=!_           sasm=!_            
 k527: strict=!_           default=!_           sasm=!_            
-k528: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(bnot)   <<<
+k528: strict=!_           default=!_           sasm=!_            
 k529: strict=303600       default=303600       sasm=303600        
 k530: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 default=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  <<<
 k531: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 default=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  <<<
@@ -534,8 +534,8 @@ k534: strict=9223372036854775807 default=9223372036854775807 sasm=92233720368547
 k535: strict=[0.30000000000000004 0.6000000000000001 0.8999999999999999 1.2000000000000002] default=[0.30000000000000004 0.6000000000000001 0.8999999999999999 1.2000000000000002] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
 k536: strict=[16777217.0 2.0 3.0 4.0] default=[16777217.0 2.0 3.0 4.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
 k537: strict=0.1          default=0.1          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
-k538: strict=5            default=5            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i)   <<<
-k539: strict=5            default=5            sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   <<<
+k538: strict=5            default=5            sasm=5             
+k539: strict=5            default=5            sasm=5             
 k540: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   <<<
 k541: strict=10           default=10           sasm=10            
 k542: strict=13           default=13           sasm=13            
@@ -566,7 +566,7 @@ k566: strict=6            default=6            sasm=ASMERR t.sn: 出せません
 k567: strict=1            default=1            sasm=1             
 k568: strict=7            default=7            sasm=7             
 k569: strict=8            default=8            sasm=8             
-k570: strict=12           default=12           sasm=ASMERR t.sn: 出せません: まだ出せない形です(opdef)   <<<
+k570: strict=12           default=12           sasm=12            
 k571: strict=!_           default=!_           sasm=!_            
 k572: strict=`abab`       default=`abab`       sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 k573: strict=[2.0 4.0 6.0 8.0] default=[2.0 4.0 6.0 8.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
@@ -658,7 +658,7 @@ k658: strict=!_           default=!_           sasm=!_
 k659: strict=3            default=3            sasm=3             
 k660: strict=64           default=64           sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
 k661: strict=[10]         default=[10]         sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
-k662: strict=6            default=6            sasm=2130706384      <<<
+k662: strict=6            default=6            sasm=6             
 k663: strict=<fn/1>       default=<fn/1>       sasm=0               <<<
 k664: strict=!_           default=!_           sasm=!_            
 k665: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr) [関数 fq の中]   <<<
@@ -675,8 +675,8 @@ k675: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません
 k676: strict=3            default=3            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 f の中]   <<<
 k677: strict=9            default=9            sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 k678: strict=9            default=9            sasm=9             
-k679: strict=$f           default=$f           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k680: strict=$h           default=$h           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
+k679: strict=$f           default=$f           sasm=$f            
+k680: strict=$h           default=$h           sasm=$h            
 k681: strict=ERR G22: 本体の枝の値が `!_` と分かる値です(`typo`)。呼ばない定義でも断ります(§4  default=1            sasm=1             
 k682: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R1 default=2            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(y) [関数 pr の中]   <<<
 k683: strict=ERR G22: 本体の枝の値が `!_` と分かる値です。呼ばない定義でも断ります(§4 R128・R21 default=1            sasm=1             
