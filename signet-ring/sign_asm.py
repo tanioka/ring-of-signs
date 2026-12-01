@@ -7705,7 +7705,8 @@ class Program:
         top = "I"
         g.reserve_shared(exprs)                              # 最上位の式の共通部分式(写像の点なしの実引数を預ける所も)
         g.gen_dyn_init(dynn)
-        cut_ = bool(getattr(self, "count_est", None))          # 行の打ち切り(V10)を受ける所を、行ごとに置く
+        cut_ = bool(getattr(self, "count_est", None)) or bool(self.deep_check)          # 行の打ち切り(V10)を受ける所を、行ごとに置く(見積もりの外れと、深さの上限)
+        if self.deep_check: self.row_cut = True
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
             if cut_:
@@ -7769,7 +7770,7 @@ class Program:
                 out += ["\tadrp x11, _sign_cut_told", "\tadd x11, x11, :lo12:_sign_cut_told", "\tldrb w12, [x11]", "\tcbnz w12, 1f", "\tmov w12, #1", "\tstrb w12, [x11]",
                         "\tmov x0, #2", "\tadrp x1, _sign_cut_msg", "\tadd x1, x1, :lo12:_sign_cut_msg", "\tmov x2, #%d" % m_, "\tmov x8, #64", "\tsvc #0",
                         "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "1:"]
-            out += ["\tldp x11, x29, [x9]", "\tmov sp, x11", "\tldp x19, x20, [x9, #16]", "\tldp x21, x22, [x9, #32]", "\tldp x23, x24, [x9, #48]",
+            out += ["_sign_rowjump:  // x9 = _sign_rowjb、x10 = 行の打ち切りの所(_sign_deep からも来る)", "\tldp x11, x29, [x9]", "\tmov sp, x11", "\tldp x19, x20, [x9, #16]", "\tldp x21, x22, [x9, #32]", "\tldp x23, x24, [x9, #48]",
                     "\tldp x25, x26, [x9, #64]", "\tldp x27, x28, [x9, #80]", "\tstr xzr, [x9, #96]", "\tbr x10", ""]
             if self.target == "linux":
                 out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
@@ -8322,7 +8323,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
 
 
 _CUT_MSG = "information resource-work: a recursion that grows its returned container did not reach its base within the estimated number of steps, so this line is !_ (value_spec V10, V11)\n".encode("ascii")
-_DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this call is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
+_DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this line is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
 
 
@@ -8357,7 +8358,11 @@ def generate(nodes, target="bare", *a, **k):
                  "\tstp x29, x30, [sp, #-16]!", "\tadrp x9, _sign_deep_told", "\tadd x9, x9, :lo12:_sign_deep_told", "\tldrb w10, [x9]", "\tcbnz w10, .Ldeep_done",
                  "\tmov w10, #1", "\tstrb w10, [x9]", "\tmov x0, #2", "\tadrp x1, _sign_deep_msg", "\tadd x1, x1, :lo12:_sign_deep_msg",
                  "\tmov x2, #%d" % m, "\tmov x8, #64  // write", "\tsvc #0",
-                 ".Ldeep_done:", "\tldp x29, x30, [sp], #16", "\tmovz x0, #0x8000, lsl #48  // !_", "\tret", "",
+                 ".Ldeep_done:", "\tldp x29, x30, [sp], #16"]
+        if "\n_sign_rowjump:" in text:
+            code += ["\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]",
+                     "\tcbnz x10, _sign_rowjump  // 行の中: 走っている行まで抜けて、その行の答えを `!_` にする(V10)"]
+        code += ["\tmovz x0, #0x8000, lsl #48  // !_(行の外: この呼びの答え)", "\tret", "",
                  "\t.section .rodata", "_sign_deep_msg:", "\t.byte " + ", ".join(str(b) for b in _DEEP_MSG), "\t.text", "",
                  "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "_sign_deep_told:", "\t.skip 8", ""]
         text = text.replace("\n_start:\n", "\n_start:\n\tbl _sign_depth_init\n", 1)

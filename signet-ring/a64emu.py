@@ -315,6 +315,9 @@ class Emu:
                     (self.out if self.r[0] == 1 else self.err).extend(bs); self.r[0] = self.r[2]
                 elif n8 in (93, 94): return "exit"
                 elif n8 in (132, 134, 135): self.r[0] = 0          # sigaltstack・rt_sigaction・rt_sigprocmask(--target=linux の起動の受け皿)は何もしない
+                elif n8 == 163:                                     # getrlimit: スタックの上限は 1 MiB と答える(深さの上限の検査を小さく試す)
+                    for i in range(8): self.mem[self.r[1] + i] = (0x100000 >> (8 * i)) & 0xff
+                    self.r[0] = 0
                 else: raise RuntimeError(f"知らない svc: {n8}")
             else: raise RuntimeError(f"知らない命令: {raw.strip()}")
 
