@@ -3,7 +3,7 @@ x02: strict=4            default=4            sasm=4
 x03: strict=!_           default=!_           sasm=!_            
 x04: strict=2            default=2            sasm=2             
 x05: strict=7            default=7            sasm=7             
-x06: strict=[x: 3, y: 4] default=[x: 3, y: 4] sasm=1048576         <<<
+x06: strict=[x: 3, y: 4] default=[x: 3, y: 4] sasm=[x: 3, y: 4]  
 x07: strict=4            default=4            sasm=4             
 x08: strict=5            default=5            sasm=5             
 x09: strict=9            default=9            sasm=9             

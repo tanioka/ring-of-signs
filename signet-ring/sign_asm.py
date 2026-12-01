@@ -2609,6 +2609,40 @@ class FnGen:
             return x[0] == "block" and len(x) > 3 and x[2] == "secelem" and x[3] not in ("<", "<=", ">", ">=", "=", "!=", "|", "&")
         mscalar = [i for i, (t, x) in enumerate(infos) if t == "scalar" and self.mu(x) and not keep(x)]
         nscalar = sum(1 for i, (t, _) in enumerate(infos) if t == "scalar" and i not in mscalar)
+        # R24(`[x] ≅ x`): `!_` の要素が消えて 1 つだけ残れば、答えは器でなくその値(`(p x) 7` は 7)。出す側は種類を実行時に変えられないので、
+        # 実行時に 1 つだけ残ったら罠(原因の印 6)で止める(誤った答えを出さない)。0 個は器の `!_`(長さ 0)で、処理系の `!_` と同じ
+        # 1 つだけ残った時に器か値かは、処理系でも並びの出どころで変わる: 書いた並び(`(p x) 7`)は値、撒いた余りの積み(出す側の mkrowN_q)は器(`[6]`)
+        # 出どころで分けても、関数の返す並び(`f : x ? … [x (3 < 2)]`)の多くは器のまま読まれ、罠は正しい答えも止めた(2026-12-01)。まだ見ない
+        kind_chk = False
+        v3chk = []                                     # (要素の番号, 確かめる実引数): `!_` になりうる実引数を持つ呼びの後ろに要素が続く
+        def light(a):
+            if isinstance(a, list): return all(light(b) for b in a)
+            if not isinstance(a, tuple) or not a: return True
+            if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
+            return all(light(b) for b in a[1:] if isinstance(b, (tuple, list)))
+        for i, (t, x) in enumerate(infos[:-1]):
+            if t != "scalar" or not self.is_call(x): continue
+            c_ = self.prog.strip(x)
+            ms_ = [a for a in c_[1][1:] if self.mu(a)]
+            if not ms_: continue
+            if not all(light(a) and self.prog.kind(a, self.kinds) == "I" for a in ms_):
+                # V3: 実引数の `!_` は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。出す側は呼びごと `!_` にするので食い違う
+                raise AsmError("`!_` になりうる実引数(軽い式でない物)を持つ呼びの後ろに要素が続く並び(`!_` の実引数は消えて、関数が後ろの要素を取る。V3)はまだ出せません")
+            v3chk.append((i, ms_))
+        if kind_chk or v3chk: self.prog.trap_used = True; self.prog.kind_trap = True
+        for i, ms_ in v3chk:
+            # 実引数が実行時に `!_` で、後ろに `!_` でない要素があれば罠(原因の印 6。関数が後ろの要素を取る V3 を、出す側は表せない)。
+            # 後ろが全部 `!_` なら、関数は何も取らずに裸で残って消え、出す側の答えと同じ。実引数・後ろの要素は副作用の無い軽い Int の式だけ先に見る
+            rest_ = [x for _, x in infos[i + 1:]]
+            seen_ = all(t == "scalar" and light(x) and self.prog.kind(x, self.kinds) == "I" for t, x in infos[i + 1:])
+            for a in ms_:
+                ok_ = self.prog.label()
+                self.gen(a); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
+                if seen_:
+                    for x in rest_:
+                        self.gen(x); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne .Ltrap_kind", "`!_` の実引数は消えて、関数が後ろの要素を取る(V3)。出す側は表せないので罠")
+                else: self.emit("b .Ltrap_kind", "`!_` の実引数は消えて、関数が後ろの要素を取る(V3)。後ろの要素を先に見られないので罠")
+                self.lines.append("%s:" % ok_)
         fail, done = self.prog.label(), self.prog.label()
         tot, cap = self.tmp(), self.tmp()
         cells = {i: (self.tmp(), self.tmp()) for i in calls if i != inpl}
@@ -2630,6 +2664,9 @@ class FnGen:
             unit_skip(i, sk)
             self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(tot))
             self.lines.append("%s:" % sk)
+        if kind_chk:
+            self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("cmp x9, #1")
+            self.emit("b.eq .Ltrap_kind", "`!_` が消えて 1 つだけ残った: 答えは器でなく値(R24)。出す側は種類を変えられないので罠")
         for i, (ty, x) in enumerate(infos):
             if ty != "spread" or i == inpl: continue
             if i in cells:
@@ -4398,13 +4435,13 @@ class Program:
         return self._eaten_q
 
     def tail_of(self, n):
-        """n が末尾の切り出し `器 ' a~`(か `器 ' [a ~]`。a は非負の定数)なら (器, a)、でなければ None。
+        """n が末尾の切り出し `器 ' a~`(a は非負の定数)なら (器, a)、でなければ None。`器 ' [a ~]` は出す側が作った時だけ(利用者が書けば `~` の点なしの席が鍵で `!_`。key_lower が直す)。
         a 番目から終わりまで(コピーしない視点)。a 個以下しか無ければ `__`(設計者の『器を食う』再帰が毎段で使う形)。"""
         while n[0] == "block": n = n[1]
         if n[0] != "bin" or n[1] != "'": return None
         idx = n[3]   # 括弧で包んだ `(a~)` は処理系で別の意味(`__`)になるので剥がさない
         if idx[0] == "post" and idx[1] == "~": a = idx[2]
-        elif idx[0] == "sec" and idx[1] == "left" and idx[2] == "~" and not idx[4]: a = idx[3]
+        elif idx[0] == "sec" and idx[1] == "left" and idx[2] == "~" and not idx[4]: a = idx[3]       # 出す側が作る形(括りの仮引数 `[~r]` を開く所)。利用者が書いた `' [a ~]` は key_lower が先に `!_` の鍵へ直す
         else: return None
         v = self.const_int(a)
         if v is None: raise AsmError("末尾の切り出し `p ' a~` は a が定数のときだけ出せます")
@@ -7281,6 +7318,7 @@ class Program:
             if self.work_trap: out += [".Ltrap_work:", "\tmov x16, #2  // 作業領域に入らない伸び(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "loop_trap", False): out += [".Ltrap_loop:", "\tmov x16, #4  // 止まらない再帰(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "uint_trap", False): out += [".Ltrap_uint:", "\tmov x16, #5  // UInt の値 2^63 を印を読まない所へ出した(niche と同じビット列)", "\tb .Ltrap_halt", ""]
+            if getattr(self, "kind_trap", False): out += [".Ltrap_kind:", "\tmov x16, #6  // 並びの `!_` が消えて、答えの種類(器か値か・関数が後ろを取るか)が実行時に変わる(R24・V3)", "\tb .Ltrap_halt", ""]
             if getattr(self, "spread_trap", False): out += [".Ltrap_spread:", "\tmov x16, #3  // 器の長さが、前から要素を取る口の数と合わない(原因の印)", "\tb .Ltrap_halt", ""]
             out += [".Ltrap:", "\tmov x16, #1  // Int の溢れなど(原因の印)", ".Ltrap_halt:", "\twfi  // Int の溢れ(罠)。integer_overflow.md §1", "\tb .Ltrap_halt", ""]
         if self.mixed_nest and False in self.nest_emit_seen: raise AsmError("内部の誤り: 入れ子の取り出しを出したあとで、印のある入れ子が見つかりました(印を外す命令が抜けた取り出しがあります)")
@@ -8004,6 +8042,27 @@ def key_lower(nodes):
             if opt_: continue
             if sp_[0] == "name" or (sp_[0] == "destr" and k_ < len(ps_) - 1): SPREAD_POS.add((f_, k_))     # 器が来ると前から要素を取る口
     busy = set()
+    def lit_unit(y):
+        """字面(数・字面の器の定義の名前)だけでできた比べ・引き(`(3 < 2)`・`xs ' [5 ~ 6]`)で、値が `!_` の物"""
+        y = unb(y)
+        names = set()
+        def lo(z):
+            if isinstance(z, list): return all(lo(w) for w in z)
+            if not isinstance(z, tuple) or not z: return True
+            if z[0] == "id":
+                if z[1] in ldefs and litv(z) is not None: names.add(z[1]); return True
+                return False
+            if z[0] == "seq" and z[1] and unb(z[1][0])[0] == "id": return False      # 関数の呼び
+            if z[0] not in ("lit", "neg", "cmp", "block", "bin", "seq", "range"): return False
+            if z[0] == "lit" and not (isinstance(z[1], int) and not isinstance(z[1], bool)): return False
+            if z[0] == "bin" and z[1] not in ("'", "~"): return False
+            return all(lo(w) for w in z[1:] if isinstance(w, (tuple, list)))
+        if not (isinstance(y, tuple) and y and (y[0] == "cmp" or (y[0] == "bin" and y[1] == "'")) and lo(y)): return False
+        try:
+            env = sign_interp.Env()
+            for nm in names: env.set(nm, litv(("id", nm)))
+            return sign_interp.is_unit(sign_interp.quiet_ev(y, env))
+        except Exception: return False
     def litv(x, bound=frozenset()):
         x = unb(x)
         if not isinstance(x, tuple) or not x: return None
@@ -8017,7 +8076,9 @@ def key_lower(nodes):
         if x[0] == "neg":
             v = litv(x[1]); return -v if isinstance(v, int) else None
         if x[0] == "seq" and x[1] and unb(x[1][0])[0] != "id":
-            vs = [litv(y, bound) for y in x[1]]
+            its_ = [y for y in x[1] if not lit_unit(y)]                    # 字面で `!_` の要素(`(3 < 2)`)は並びから消える(V3。`(3 < 2) (4 5) (6 7)` は `[4, 5, 6, 7]`)
+            if not its_: return None
+            vs = [litv(y, bound) for y in its_]
             return None if any(v is None for v in vs) else sign_interp.stack(vs)
         if x[0] == "prod" and x[1]:
             vs = [litv(y, bound) for y in x[1]]
@@ -8079,6 +8140,13 @@ def key_lower(nodes):
         if x[0] == "lam" and x[1] is not None:
             b2 = bound | set(q[1] for q in x[1] if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str))
             return (x[0], x[1], low(x[2], b2)) + tuple(x[3:])
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and x[3][:2] == ("post", "~") and scal(x[3][2]):
+            return (x[0], x[1], low(x[2], bound), x[3])                   # 鍵の `a~` は末尾の切り出し(`xs ' 1~` は 1 番目から終わりまで)。下の `5~` は 5 の畳みに掛けない
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and x[3] and (
+                (x[3][0] == "sec" and len(x[3]) > 2 and x[3][2] == "~")
+                or (x[3][0] == "block" and isinstance(x[3][1], tuple) and x[3][1][:2] == ("post", "~"))):
+            # 括った鍵 `xs ' (1~)` と、切り出しの鍵 `xs ' [1 ~]`(`~` の点なしの席 = 関数)は末尾の切り出しでない。処理系は鍵が関数・撒いた数で `!_`
+            return (x[0], x[1], low(x[2], bound), ("id", "__"))
         x = tuple(low(y, bound) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "seq" and x[1] and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fparams and unb(x[1][0])[1] not in bound:
             f_ = unb(x[1][0])[1]; its = list(x[1])
@@ -8116,7 +8184,8 @@ def key_lower(nodes):
                 return (x[0], x[1], x[2], ("post", "~", ("block", k[2][1])))
             return x
         if x[0] == "seq" and len(x[1]) >= 2:                      # 字面だけの並置は、同じ階に積んだ値に畳む(list_model.md §2.2、2026-11-20)
-            vs = [litv(y, bound) for y in x[1]]
+            its_ = [y for y in x[1] if not lit_unit(y)]                # 字面で `!_` の要素は消える(V3)
+            vs = [litv(y, bound) for y in its_] if its_ else [None]
             if all(v is not None for v in vs) and any(isinstance(v, list) for v in vs):
                 r = sign_interp.stack(vs)
                 nd = tonode(r)
@@ -8519,6 +8588,12 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         if not isinstance(x, tuple) or not x: return x
         fs = fields_of(x)
         if fs is not None:
+            if not flat:
+                for nm_, v_ in fs:
+                    u_ = unb(v_)
+                    if stype(v_, env) is not None and fields_of(u_) is None and u_[0] != "id":
+                        # 平らにしない読みは欄を空白の並びに置くので、呼びの答えの構造体(器)は同じ階に潰れる(`pt ' q ' y` が `!_` になっていた)
+                        raise AsmError("構造体の欄 %s に、式(関数の呼びなど)の答えの構造体を置く形はまだ出せません" % nm_)
             vs = flat_leaves(fs, env, bound) if flat else [low(v, bound, env) for _, v in fs]
             return ("block", vs[0]) if len(vs) == 1 else ("block", ("seq", [("block", v) for v in vs]))
         if x[0] == "lam":
@@ -8541,7 +8616,21 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             if isinstance(key, tuple) and key and key[0] == "id":
                 kp = key_pos(box, key[1], bound, env)
                 if kp is UNIT_NODE_S: return UNIT_NODE_S
-                if kp is not None: return ("bin", "'", low(box, bound, env), kp)       # `k @ x` は `x ' k`(R26)
+                if kp is not None:
+                    r_ = ("bin", "'", low(box, bound, env), kp)       # `k @ x` は `x ' k`(R26)
+                    # 欄にリストのある構造体は、数の欄と混ざる入れ子になる(数の欄は印つきの要素)。字面の構造体の名前の数の欄は `' 0` まで引いて値にする
+                    b_ = unb(box)
+                    if not flat and b_[0] == "id" and b_[1] not in bound and b_[1] in defs and kp[0] == "lit":
+                        fs_ = fields_of(unb(defs[b_[1]]))
+                        if fs_ is not None and 0 <= kp[1] < len(fs_):
+                            def scal_(v):
+                                v = unb(v)
+                                return v[0] == "lit" and isinstance(v[1], int) and not isinstance(v[1], bool) or (v[0] == "neg" and scal_(v[1]))
+                            def lst_(v):
+                                v = unb(v)
+                                return v[0] in ("seq", "prod") and fields_of(v) is None
+                            if scal_(fs_[kp[1]][1]) and any(lst_(v) for _, v in fs_): r_ = ("bin", "'", ("block", r_), ("lit", 0))
+                    return r_
         if x[0] == "seq" and x[1] and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] not in bound:
             f_ = unb(x[1][0])[1]
             if any((f_, k_) in SPREAD_POS and stype(a_, env) is not None for k_, a_ in enumerate(x[1][1:])):
@@ -9224,6 +9313,7 @@ def pre_lower(nodes, layer=None):
             return v
         for k, _ in fields: get(k)
         return [(k, U_NODE if k in cyc else done[k]) for k, _ in fields]
+    FNS_PL = {(nd[1] if nd[0] == "export" else nd)[1] for nd in nodes if (nd[1] if nd[0] == "export" else nd)[0] == "def" and isinstance((nd[1] if nd[0] == "export" else nd)[2], tuple) and (nd[1] if nd[0] == "export" else nd)[2][:1] == ("lam",)}
     def low(x, ps=frozenset()):
         if isinstance(x, list): return [low(y, ps) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -9232,6 +9322,10 @@ def pre_lower(nodes, layer=None):
             return (x[0], x[1], low(x[2], ps2)) + tuple(x[3:])
         if x[0] == "rows":
             its = [low(y, ps) for y in x[1]]
+            for y in its:                                            # 行に書いた関数は要素のまま(処理系の rows: R61 の `,` の積と違い、関数を `!_` にしない)。出す側は関数を要素に持つ器を作れない
+                u_ = unb(y)
+                if isinstance(u_, tuple) and u_ and ((u_[0] == "id" and u_[1] in FNS_PL and u_[1] not in ps) or u_[0] == "lam"):
+                    raise AsmError("行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません")
             if len(its) >= 2 and all(isinstance(y, tuple) and len(y) == 2 and y[0] == "id" and y[1] in ps for y in its) and len({y[1] for y in its}) == len(its):
                 return ("struct", [(y[1], y) for y in its])
             return ("prod", [("block", y) for y in its])              # 1行が1要素(行の器)の並び。`,` の積と同じ形
@@ -9399,16 +9493,26 @@ def pre_lower(nodes, layer=None):
     # 番地の算術(R62。処理系の値の段と同じ表): 番地と数を混ぜた + - と比べ、数 * 番地・番地 * 番地・番地 / 数・番地 % 数・符号の反転は `!_` で、算術を通って吸う
     anames, inames = set(), set()
     SHADOW = [frozenset()]
-    def atype(x):
+    afns = {nd[1]: nd[2] for nd in out if nd[0] == "def" and isinstance(nd[1], str) and nd[2][0] == "lam" and isinstance(nd[2][1], list)
+            and nd[2][1] and all(isinstance(q, tuple) and q and q[0] == "name" and (len(q) < 3 or q[2] is None) for q in nd[2][1])}
+    def atype(x, env=None, depth=0):
         u = unb(x)
         if not isinstance(u, tuple) or not u: return None
         if u[0] == "lit" and isinstance(u[1], int) and not isinstance(u[1], bool): return "A" if len(u) > 2 and u[2] == "Address" else "I"
         if u[0] == "id":
+            if env is not None: return env.get(u[1])             # 呼んだ関数の本体: 仮引数は実引数の種類、ほかの名前は分からない
             if u[1] in SHADOW[0]: return None                    # 仮引数が同じ名前を隠している
             return "A" if u[1] in anames else "I" if u[1] in inames else None
-        if u[0] == "neg": t = atype(u[1]); return "X" if t in ("A", "X") else t
+        if u[0] == "seq" and len(u[1]) >= 2 and depth < 8:      # 関数の呼び(`sq 0x4`): 本体を実引数の種類で読む。本体が字面・仮引数・算術・比べ・呼びだけの時だけ(純粋)
+            h = unb(u[1][0])
+            if h[0] == "id" and h[1] in afns and (env is not None or h[1] not in SHADOW[0]) and len(afns[h[1]][1]) == len(u[1]) - 1:
+                ts = [atype(a, env, depth) for a in u[1][1:]]
+                if None in ts: return None
+                return atype(afns[h[1]][2], {q[1]: t for q, t in zip(afns[h[1]][1], ts)}, depth + 1)
+            return None
+        if u[0] == "neg": t = atype(u[1], env, depth); return "X" if t in ("A", "X") else t
         if u[0] == "bin" and len(u) == 4 and u[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
-            a, b = atype(u[2]), atype(u[3])
+            a, b = atype(u[2], env, depth), atype(u[3], env, depth)
             if "X" in (a, b): return "X"
             if layer == 4 and "A" in (a, b): return "X"           # layer 4(アプリ)は番地を作る射を持たない: 番地の算術・ビットは `!_`(R62)
             if a is None or b is None: return None
@@ -9421,7 +9525,7 @@ def pre_lower(nodes, layer=None):
             if op == "<<": return "A" if (a, b) == ("A", "I") else "X"
             return "X"                                                  # R98: `番地 >> 数` は `番地 / 数` と同じ混ぜ
         if u[0] == "cmp":
-            ts = [atype(y) for y in u[1]]
+            ts = [atype(y, env, depth) for y in u[1]]
             if "X" in ts: return "X"
             if layer == 4 and "A" in ts and any(o not in ("=", "==", "!=", "!==") for o in u[2]): return "X"      # layer 4: 番地の順序は `!_`
             if None in ts: return None
@@ -9449,7 +9553,7 @@ def pre_lower(nodes, layer=None):
             sv = SHADOW[0]; SHADOW[0] = sv | pnames(x[1])
             try: return (x[0], x[1], akill(x[2])) + tuple(x[3:])
             finally: SHADOW[0] = sv
-        if x[0] in ("bin", "cmp", "neg") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X": return U_NODE
+        if x[0] in ("bin", "cmp", "neg", "seq") and (x[0] != "bin" or (len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"))) and atype(x) == "X": return U_NODE
         return tuple(akill(y) if isinstance(y, (tuple, list)) else y for y in x)
     if anames or any("Address" in repr(nd) for nd in out):
         out = [(nd[0], nd[1], akill(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else akill(nd) for nd in out]
@@ -10042,6 +10146,12 @@ def strict_lower(nodes, comp_only=False):
     nodes = [unlam(nd) for nd in nodes]
     nodes = merge_default_partials(nodes)
     idn, arity = set(), {}
+    dfl_fns = set()                                    # 既定値の口を持つ関数(仮引数が全部名前)
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and d[2][1] and all(isinstance(sp, tuple) and sp and sp[0] == "name" for sp in d[2][1]) \
+                and any(len(sp) > 2 and sp[2] is not None for sp in d[2][1]):
+            dfl_fns.add(d[1])
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] != "def": continue
@@ -10235,8 +10345,8 @@ def strict_lower(nodes, comp_only=False):
             if len(items) >= 2:
                 fc = fn_chain(items[0])                                  # `(inc | double) 5`・`(inc , _) 5`・`(inc , (3 < 2)) 5`
                 if fc is not None: items = ([fc[1]] if fc[0] == "f" else []) + items[1:]
-            if items and items[0][0] == "id" and items[0][1] in arity:
-                items = [items[0]] + [x for x in items[1:] if not const_unit(x)]   # V3: 値の口に来た `!_` は消える(`inc (3 < 2) 5` は `inc 5`)
+            if items and items[0][0] == "id" and (items[0][1] in arity or items[0][1] in dfl_fns):
+                items = [items[0]] + [x for x in items[1:] if not const_unit(x)]   # V3: 値の口に来た `!_` は消える(`inc (3 < 2) 5` は `inc 5`。既定値の口の関数も `gd 7 (3 < 2)` は `gd 7`)
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
             if items and items[0][0] == "id" and items[0][1] in arity:
                 k, got, out = arity[items[0][1]], 0, [items[0]]
@@ -10434,6 +10544,7 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
         nodes_ = sign_interp.parse_source(src)
         nodes_ = dedup_defs(nodes_, path)
+        nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)

@@ -1,0 +1,24 @@
+d01§add : a b ? a + b⏎mov : a ? add a 1⏎ret : a ? mov a * 2⏎b : a ? ret a⏎b 4
+d02§sq : x ? x * x⏎f : sq ? sq + 1⏎f 5
+d03§sq : x ? x * x⏎(sq 0x4) + 5
+d04§k : 0x4⏎sq : x ? x * x⏎f : n ? (sq k) + n⏎f 5
+d05§sq : x ? x * x⏎(sq 4) + 5
+d06§xs : 1 2 3⏎(xs ' [5 ~ 6]) (4 5) (6 7)
+d07§(3 < 2) (4 5) (6 7)
+d08§(4 5) (3 < 2) (6 7)
+d09§xs : 4 5 6⏎(xs ' 1~) ' 1
+d10§xs : 4 5 6 7⏎(xs ' 0~) ' 3
+d11§xs : 4 5 6⏎xs ' [1 ~]
+d12§xs : 4 5 6⏎xs ' (1~)
+d13§inc : x ? x + 1⏎fs3 : [⏎⇥inc⏎⇥3⏎]⏎⏎fs3 ' 1
+d14§g : x ? x + 1⏎f : x ? 1 (g (x > 5)) 7 8⏎⏎f 3
+d15§g : x ? x + 1⏎f : x ? 1 (g (x > 5)) 7 8⏎⏎f 9
+d16§g : x ? x + 1⏎f : x ? 1 (x > 5) 7 8⏎⏎f 3
+d17§gd :⏎⇥⇥x⏎⇥⇥p : 7⏎⇥? x + p⏎⏎gd 1 (3 < 2)
+d18§gd :⏎⇥⇥x⏎⇥⇥p : 7⏎⇥? ((x = p = 7) % (3 < 2))⏎⏎gd 7 (3 < 2)
+d19§pt :⏎⇥x : 1 2⏎⇥y : 4⏎⏎pt ' y
+d20§pt :⏎⇥x : 1 2⏎⇥y : 4⏎⏎(pt ' y) + 1
+d21§pt :⏎⇥x : 1 2⏎⇥y : 4⏎⏎pt
+d22§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : mk 1 2⏎⏎pt ' q ' y
+d23§inc : x ? x + 1⏎⏎(inc , double) 5⏎double : x ? x * 2
+d24§1 2 , (3 < 2)

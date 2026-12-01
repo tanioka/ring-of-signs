@@ -87,17 +87,71 @@ def main_():                                                  # CLI と同じ大
             ls = src.rstrip('\n').split('\n')
             return asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) == "!_"
         def addrok(iv, sa): return iv.startswith("0x") and sa.lstrip("-").isdigit() and int(iv, 16) == int(sa)
+        def parse_show(t):
+            """インタープリタの表示(`[x: 3, y: [a: 7]]`・`[[1, 2], 3]`・数・`!_`)を読む。読めなければ None"""
+            t = t.strip(); i = [0]
+            def val():
+                while i[0] < len(t) and t[i[0]] == ' ': i[0] += 1
+                if t.startswith('!_', i[0]): i[0] += 2; return ('u',)
+                m = re.match(r'-?\d+', t[i[0]:])
+                if m: i[0] += len(m.group(0)); return int(m.group(0))
+                if t[i[0]:i[0] + 1] != '[': raise ValueError
+                i[0] += 1; items = []; keys = []
+                if t[i[0]:i[0] + 1] == ']': i[0] += 1; return []
+                while True:
+                    while t[i[0]] == ' ': i[0] += 1
+                    m = re.match(r'([A-Za-z_]\w*): ', t[i[0]:])
+                    if m: keys.append(m.group(1)); i[0] += len(m.group(0))
+                    items.append(val())
+                    if t[i[0]] == ',': i[0] += 1; continue
+                    if t[i[0]] == ']': i[0] += 1; break
+                    raise ValueError
+                if keys:
+                    if len(keys) != len(items): raise ValueError
+                    return dict(zip(keys, items))
+                return items
+            try:
+                v = val()
+                return v if i[0] == len(t) else None
+            except (ValueError, IndexError): return None
+        def deepchk(src, iv, sa, strict):
+            """構造体と入れ子のリスト: 出す側は置き場の番地を返すので、欄(`' 名前`)・要素(`' k`)を1つずつ引いて比べる(2026-12-01)。
+            数の葉だけ比べ、長さは1つ先が `!_` かで見る(構造体は欄の名前で引くので長さを見ない)"""
+            if not (iv.startswith('[') and ('[' in iv[1:] or ':' in iv)): return False
+            if sa.startswith(("ASMERR", "EMU", "END")): return False
+            v = parse_show(iv)
+            if v is None: return False
+            ls = src.rstrip('\n').split('\n'); last = ls[-1]; n_ = [0]
+            def walk(v, path):
+                if n_[0] > 40: return False
+                if isinstance(v, int) or v == ('u',):
+                    n_[0] += 1
+                    want = "!_" if v == ('u',) else str(v)
+                    return asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict) == want
+                if isinstance(v, dict): return all(walk(x, path + " ' " + k) for k, x in v.items())
+                if not all(walk(x, path + " ' %d" % k) for k, x in enumerate(v)): return False
+                n_[0] += 1
+                s2 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path + " ' %d" % len(v))]) + '\n'
+                a2 = asm(s2, strict)
+                return a2 == "!_" or unitok(s2, "!_", a2, strict)          # 範囲の外の器の要素は、出す側では長さ 0 の器(器の `!_`)
+            return walk(v, "")
+        def str1ok(iv, sa): return len(iv) == 3 and iv[0] == iv[2] == '`' and sa == str(ord(iv[1]))      # 1 文字の文字列は、その文字(R24: `[x] ≅ x`)
+        def deflast(src, iv, sa):
+            """ファイルの最後の行が関数の定義(`double : x ? …`)で、インタープリタの答えがその関数: 最後の行の値は出さない(V9)ので比べない。
+            コンパイラは前の式の値を x0 に残す(2026-12-01)"""
+            last = src.rstrip('\n').split('\n')[-1]
+            return iv.startswith("<fn") and re.match(r"[A-Za-z_][\w$]* :", last) is not None and not sa.startswith(("ASMERR", "EMU", "END"))
         def uintok(iv, sa): return iv.isdigit() and sa.lstrip("-").isdigit() and (1 << 63) <= int(iv) < (1 << 64) and int(iv) - (1 << 64) == int(sa)    # UInt の 2^63 以上は、x0 の 64 ビットを符号つきで読むと負
         if mode == "default":
             sa = asm(src, False)
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
-            if uintok(di, sa): sa = di
+            if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or deepchk(src, di, sa, False): sa = di
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  <<<"
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
-            if uintok(si, sa): sa = si
+            if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or deepchk(src, si, sa, True): sa = si
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  <<<"
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")
