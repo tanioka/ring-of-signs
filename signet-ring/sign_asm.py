@@ -7483,6 +7483,25 @@ class Program:
             return self.static_len(b, dict(zip(self.fns[g], self.pkind.get(g, []))), depth + 1)
         return None
 
+    def head_items_len(self, g, site, a, env):
+        """要素を書き並べた器(`[x (x + 1) 3]`)を前から取る口へ撒く形で、口に入る前の m 個が `!_` にならない Int で、余りに `!_` にならない要素が
+        1 つはあれば、書いた要素の数(余りの `!_` は並びから消えるだけで、口の埋まり方も、答えが器であることも変わらない。R142・V3)。分からなければ None"""
+        _, q, t = site; n = len(self.fns.get(g, ()))
+        m = n - q - t
+        if t != 0 or m < 1 or (g, n - 1) not in SPREAD_POS: return None
+        x = self.strip(a)
+        while x[0] == "block" and len(x) > 3 and x[2] == "spid": x = self.strip(x[1])
+        its = self.builds(x)
+        if not its or len(its) < m: return None
+        try:
+            for i_, it in enumerate(its):
+                it_ = self.strip(it)
+                if it_[0] == "post" or self.kind(it, env) != "I": return None
+                if i_ < m and self.maybe(it): return None
+            if len(its) > m and all(self.maybe(it) for it in its[m:]): return None
+        except AsmError: return None
+        return len(its)
+
     def self_spread_len(self, f, q, a):
         """自分への呼びの第 q 引数に、その口の仮引数 p を撒いて要素を足した並び(`bd (n - 1) (acc~ n)`)を渡す形で、ほかの所からの呼びが
         その口へ必ず Int を渡すなら、帰納法で p はいつも Int(撒いた器の要素が口に入る、R142)なので、`p~` は 1 個。並びの長さを返す(分からなければ None)"""
@@ -7559,6 +7578,7 @@ class Program:
                                 if not later:
                                     L_ = self.static_len(a, env)                 # 長さが出す時に分かれば、合わない形はここで断る(実行時の罠にしない)
                                     if L_ is None and h[1] == f: L_ = self.self_spread_len(f, SPREAD_SITES[a[3]][1], a)
+                                    if L_ is None: L_ = self.head_items_len(h[1], SPREAD_SITES[a[3]], a, env)
                                     if L_ is not None:
                                         _, k0_, t_ = SPREAD_SITES[a[3]]; n0_ = len(self.fns[h[1]]); m_ = n0_ - k0_ - t_
                                         lastd_ = t_ == 0 and (h[1], n0_ - 1) not in SPREAD_POS
@@ -8610,6 +8630,9 @@ def key_lower(nodes):
             ua = unb(a)
             elems = None
             if not whole_ and q < n_ and (f_, q) in SPREAD_POS:
+                if ua[0] == "id" and ua[1] in ldefs and ua[1] not in bound:          # 文字列の字面の定義の名前(`s : \`abc\`` の s)も、字面と同じく撒く
+                    ud = unb(ldefs[ua[1]])
+                    if ud[0] == "lit" and isinstance(ud[1], str) and not isinstance(ud[1], sign_interp.Char) and len(ud[1]) >= 1: ua = ud
                 if ua[0] == "lit" and isinstance(ua[1], str) and not isinstance(ua[1], sign_interp.Char) and len(ua[1]) >= 1:
                     elems = ("s", ua[1])
                 else:
