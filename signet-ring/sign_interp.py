@@ -925,6 +925,8 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         b = _coerce(b[0], b[1], "x" if b[1] in _WIDE else "?")
         if b is None: return None
         return ("_pswrx(%s, %s)" % (a, b), "i")
+    if k == "bin" and len(n) == 4 and n[1] == "'" and n[3][0] == "id" and STRICT_GATES and not (n[2][0] == "bin" and n[2][1] == "'"):      # R26: 裸の名前の鍵は欄の名前(名前の表から引かない)。普通の道へ
+        return None
     if k == "bin" and len(n) == 4 and n[1] == "'" and n[2][0] == "id" and n[2][1] in nd["offrest"] and n[2][1] not in nd["vars"] and nd["sg"][nd["offrest"][n[2][1]][0]] == "s":      # String の残りを位置で読む: 切り出さずに添字で引く
         pi, nb = nd["offrest"][n[2][1]]
         kn = n[3]; rest = kn[0] == "post" and kn[1] == "~" and len(kn) == 3
@@ -1026,6 +1028,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         a = _pure_expr(n[2], nd, nodes, index, depth, "i")
         b = _pure_expr(n[3], nd, nodes, index, depth, "i")
         if a is None or b is None: return None
+        if a[1] in ("a", "X") or b[1] in ("a", "X"): return None      # R62・R98: 番地の算術は域の規則(番地と数の混ぜは `!_`、layer 4 は番地の算術を持たない、答えの種類)を普通の道が持つ
         if "X" in (a[1], b[1]):                                          # 番地か整数か実行時に決まる値との足し引き掛け: 実行時に型で域を選ぶ(結果もまた X)
             if op not in ("+", "-", "*") or a[1] not in ("i", "a", "X") or b[1] not in ("i", "a", "X"): return None
             ca = "_Addr(%s)" % a[0] if a[1] == "a" else a[0]; cb = "_Addr(%s)" % b[0] if b[1] == "a" else b[0]
@@ -1062,6 +1065,9 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
                 x = _pure_expr(a, nd, nodes, index, depth)
                 if x is None: return None
                 args.append(x)
+            if SPREAD_ARGS[0]:                                            # 器が裸の口(と最後でない括りの口)に来れば、口へ撒いて余りを積む(spread_ok。速い道はこれを持たない)
+                for k_, (sp_, (_, t_)) in enumerate(zip(f.params, args)):
+                    if t_ in ("l", "M", "s", "z", "S", "Z", "?", "x", "y") and (sp_[0] == "name" or k_ < len(f.params) - 1): return None
             def _do_call(args):                                          # 実引数(コード, 型)の並びから呼びを作る((コード, 答えの型) か None)
                 sig = "".join(t if t in ("i", "l", "d", "M", "s", "S", "a") else "s" if t == "z" else "S" if t == "Z" else "x" if t in ("x", "y") else "?" for _, t in args)
                 call = _pure_build(f, sig, nodes, index, depth + 1)
@@ -1795,6 +1801,7 @@ def list_plan(g):
     return plan
 
 def run_list_loop(g):
+    if SPREAD_ARGS[0]: return None, None          # 足した器は次の呼びで裸の口へ撒かれ、余りが答えの後ろに積まれる(spread_ok)。この輪はそれを持たない
     plan = list_plan(g)
     if not plan: return None, None
     ps, me, table, ai = plan

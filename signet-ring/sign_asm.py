@@ -4662,6 +4662,15 @@ class Program:
             self._eaten_q = out
         return self._eaten_q
 
+    def tail_nonempty(self, x):
+        """末尾の切り出し `p ' a~`(p は名前)が、枝の条件(`||p|| > a` など)から必ず 1 個以上の要素を持つか。"""
+        c_, a_ = self.tail_of(x); c_ = self.strip(c_)
+        if c_[0] != "id": return False
+        if getattr(self, "_lbmap", None) is None:
+            if any(f not in getattr(self, "pkind", {}) for f in self.fns): return False
+            self._lbmap = self.build_lbmap()
+        while x[0] == "block": x = x[1]
+        return self._lbmap.get(id(x), {}).get(c_[1], 0) > a_
     def tail_of(self, n):
         """n が末尾の切り出し `器 ' a~`(a は非負の定数)なら (器, a)、でなければ None。`器 ' [a ~]` は出す側が作った時だけ(利用者が書けば `~` の点なしの席が鍵で `!_`。key_lower が直す)。
         a 番目から終わりまで(コピーしない視点)。a 個以下しか無ければ `__`(設計者の『器を食う』再帰が毎段で使う形)。"""
@@ -5366,6 +5375,7 @@ class Program:
         実行時に変わる(スカラー 3 か、展開前の並び `~[4, 5]` になる。list_model.md「後置 ~ は値を返す」)。静的な種類では持てない。"""
         while x[0] == "block": x = x[1]
         if items is not None and self.items_ok(items): return
+        if x[0] == "bin" and self.tail_of(x) is not None and self.tail_nonempty(x): return       # 枝の条件から空でないと分かる末尾(撒いた器の余り、R142)
         if x[0] == "bin" and self.tail_of(x) is not None:
             raise AsmError("範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__` の展開は何も足さず、残りが 1 項だけになると結果の種類が実行時に変わるため)")
         sl = self.slice_of(x) if x[0] == "bin" else None
@@ -7344,6 +7354,7 @@ class Program:
         本体がそういう式だけの関数(枝の無い本体)の呼び"""
         if depth > 8: return None
         e = self.strip(e)
+        while e[0] == "block" and len(e) > 3 and e[2] == "spid": e = self.strip(e[1])      # 撒く器の印(spread_check)の包み
         try:
             sv = self.str_value(e)
             if sv is not None: return len(sv)
@@ -8078,10 +8089,15 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
             return text
     if real_dev: nodes = add_console_driver(nodes, fps)
     done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
+    nodes0_ = nodes; SPREAD_REST[0] = os.environ.get("SIGN_SPREAD_REST") == "1"; REST_USED[0] = False      # まだ既定では切る(伸びる器の上界が出せるまで、通る形が無い)
     while True:
         try:
             p = Program(nodes); text = p.generate(target, source); break
         except AsmError as e:
+            if REST_USED[0] and SPREAD_REST[0] and not isinstance(e, SpreadRewrite):
+                # 余りを積む包み(R142)で出せなかった: 包みを使わない形(長さが合わなければ実行時の罠)で最初からやり直す
+                SPREAD_REST[0] = False; REST_USED[0] = False; nodes = nodes0_; done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
+                continue
             if isinstance(e, SpreadRewrite) and len(done_) < 64:
                 nn_ = spread_rewrite(nodes, e.ns)
                 if nn_ is not None: done_.add("spread%d" % len(done_)); nodes = nn_; SPREAD_DONE[0] = False; continue
@@ -8168,6 +8184,8 @@ def generate(nodes, target="bare", *a, **k):
 
 
 R143_UNIT = ("block", ("id", "__"), "r143")
+SPREAD_REST = [True]        # 長さが実行で決まる器を口へ撒く包みで、余りを答えのあとに積む(R142)。出せなければ False で罠の形へやり直す
+REST_USED = [False]
 def spread_rewrite(nodes, ns):
     """印を付けた呼び `f a … X`(X は実行時の器)を、包み `__spr_f_k a … X` に直す。包みは X を最後の括りの口 `[~xs]` で丸ごと受け、
     長さを確かめてから要素を f の口へ並べる(`f a … (xs ' 0) (xs ' 1) …`。f の最後が括りの口なら残り `xs ' [m-1 ~]`)。
@@ -8213,6 +8231,12 @@ def spread_rewrite(nodes, ns):
         elif L and L > m and not lastd and t == 0:
             # 余りの要素を答えのあとに積む(`f [1 2 3]` は `(f 1 2) 3`)。長さは L ちょうどを確かめる
             body = ("block", ("seq", [("block", call)] + [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(m, L)]), "lenchk", L, xs, True)
+        elif L is None and not lastd and t == 0 and m >= 1 and SPREAD_REST[0]:
+            # 長さが実行で決まる器: 口より長ければ、余り(m 番目から後ろ)を答えのあとに積む(R142。インタープリタの apply_spread)。
+            # ちょうどなら答えそのもの。短い(部分適用)は種類が変わるので罠のまま
+            rest_ = ("post", "~", ("block", ("bin", "'", xs, ("sec", "left", "~", ("lit", m), False))))
+            more_ = ("cmp", [("norm", xs), ("lit", m)], [">"])
+            body = ("block", ("cases", [(more_, ("seq", [("post", "~", ("block", call)), rest_])), (None, call)]), "lenchk", m, xs, False); REST_USED[0] = True
         else:
             body = ("block", call, "lenchk", m, xs, not lastd)       # 器の名前は節で持つ(名前の付け替え・器の分解が素通しにしない)
         xp = [("destr", [], "__spxs", {}, [])] if t == 0 else [("name", "__spxs", None)]   # 後ろに実引数が続くときは、器を受ける口も裸(包みは前から要素を取る口の表に載らない)
