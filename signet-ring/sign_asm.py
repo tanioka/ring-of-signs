@@ -2660,6 +2660,42 @@ class FnGen:
             else:
                 if kx not in ("L", "N"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
             infos.append((ty, x))
+        # V3: 呼びの実引数が実行時に `!_` なら、その実引数は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。
+        # 実引数が副作用の無い軽い Int の式なら、実行時に見て、書いたとおりの並びと、関数が後ろを取った並びを組み分ける
+        v3ok = self.__dict__.setdefault("_v3ok", set())
+        def light0(a):
+            if isinstance(a, list): return all(light0(b) for b in a)
+            if not isinstance(a, tuple) or not a: return True
+            if a[0] == "bin" and len(a) == 4 and a[1] == "'": return light0(a[2]) and (not isinstance(a[3], tuple) or a[3][:2] == ("post", "~") or light0(a[3]))     # 引く(鍵の `a~` は末尾の切り出し)は読むだけ
+            if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
+            return all(light0(b) for b in a[1:] if isinstance(b, (tuple, list)))
+        for i, (t, x) in enumerate(infos[:-1]):
+            if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok or infos[i + 1][0] != "scalar": continue
+            if infos[i + 1][1] == ("id", "__") or self.__dict__.get("_v3depth", 0) >= 6: continue      # 後ろが `!_`(取っても消える)・組み分けの深さの上限
+            c_ = self.prog.strip(x); f_ = c_[1][0][1]; args_ = list(c_[1][1:])
+            if len(self.prog.fns.get(f_, [])) != len(args_): continue
+            j = next((j for j, a in enumerate(args_) if self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L")), None)
+            if j is None: continue
+            alt_call = ("seq", [c_[1][0]] + args_[:j] + args_[j + 1:] + [items[i + 1]])
+            alt_items = list(items[:i]) + [("block", alt_call)] + list(items[i + 2:])
+            if len(alt_items) == 1: alt_items.append(("id", "__"))           # 1 つだけ残る並び: 長さ1の器(値として使う所は Program.collapsible が見る)
+            alab, dlab = self.prog.label(), self.prog.label()
+            if self.prog.kind(args_[j], self.kinds) == "L":                 # 器の `!_` は長さ 0(value_representation)
+                o_, self.ext_ok = self.ext_ok, True
+                try: self.load_list(args_[j], "x9", "x10")
+                finally: self.ext_ok = o_
+                self.emit("cbz x10, %s" % alab, "実引数が `!_`(長さ 0 の器): 関数は後ろの要素を取る(V3)")
+            else:
+                self.gen(args_[j]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % alab, "実引数が `!_`: 関数は後ろの要素を取る(V3)")
+            v3ok.add((id(n), i))
+            self._v3depth = self.__dict__.get("_v3depth", 0) + 1
+            try:
+                self.gen_build(n); self.emit("b %s" % dlab)
+                self.lines.append("%s:" % alab)
+                self.gen_build(("seq", alt_items))
+            finally: self._v3depth -= 1
+            self.lines.append("%s:" % dlab)
+            return
         hoisted = self.build_hoist(infos)            # --par: 要素の中の独立な純粋な呼び出しは、先に並列で評価して名前に置く
         calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.is_call(x)]
         bcalls = [i for i in calls if self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == "L"]
@@ -2678,10 +2714,11 @@ class FnGen:
         def light(a):
             if isinstance(a, list): return all(light(b) for b in a)
             if not isinstance(a, tuple) or not a: return True
+            if a[0] == "bin" and len(a) == 4 and a[1] == "'": return light(a[2]) and (not isinstance(a[3], tuple) or a[3][:2] == ("post", "~") or light(a[3]))     # 引く(鍵の `a~` は末尾の切り出し)は読むだけ
             if a[0] in ("seq", "input", "addr", "lam", "post", "lift") or (a[0] == "bin" and len(a) > 1 and a[1] in ("#", "@")): return False
             return all(light(b) for b in a[1:] if isinstance(b, (tuple, list)))
         for i, (t, x) in enumerate(infos[:-1]):
-            if t != "scalar" or not self.is_call(x): continue
+            if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok: continue
             c_ = self.prog.strip(x)
             ms_ = [a for a in c_[1][1:] if self.mu(a)]
             if not ms_: continue

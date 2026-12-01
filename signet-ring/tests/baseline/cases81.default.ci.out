@@ -11,7 +11,7 @@ d10: strict=7            default=7            sasm=7
 d11: strict=!_           default=!_           sasm=!_            
 d12: strict=!_           default=!_           sasm=!_            
 d13: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません   <<<
-d14: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=END trap        <<<
+d14: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=[1, 8, 8]     
 d15: strict=[1, 10, 7, 8] default=[1, 10, 7, 8] sasm=[1, 10, 7, 8] 
 d16: strict=[1, 7, 8]    default=[1, 7, 8]    sasm=[1, 7, 8]     
 d17: strict=8            default=8            sasm=8             
@@ -40,3 +40,7 @@ d39: strict=11           default=11           sasm=11
 d40: strict=!_           default=!_           sasm=!_            
 d41: strict=[10]         default=[10]         sasm=[10]          
 d42: strict=!_           default=!_           sasm=!_            
+d43: strict=[1, 11, 8]   default=[1, 11, 8]   sasm=[1, 11, 8]    
+d44: strict=9            default=9            sasm=9             
+d45: strict=[1, 1, 8]    default=[1, 1, 8]    sasm=[1, 1, 8]     
+d46: strict=[1, 9]       default=[1, 9]       sasm=[1, 9]        

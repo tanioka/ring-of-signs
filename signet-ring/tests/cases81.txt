@@ -40,3 +40,7 @@ d39§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2)
 d40§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2) 4⏎⏎(f [0 10]) + 1
 d41§add : a b ? a + b⏎f : x ?⏎⇥x > 100 : add 1 2⏎⇥x = 5 : add (3 < 2) 4⏎⏎f [0 10]
 d42§xs : 10 20⏎(xs ' 1~) + 1
+d43§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : x ? 1 (k 4 (x > 5)) 7 8⏎⏎f 3
+d44§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : x ? (g (x > 5)) 7⏎⏎(f 3) + 1
+d45§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : xs ? 1 (n (xs ' 1~)) 7 8⏎⏎f [4]
+d46§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : x ? 1 (g (x > 5)) (x > 6) 8⏎⏎f 3

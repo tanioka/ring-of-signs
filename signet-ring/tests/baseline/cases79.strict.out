@@ -356,15 +356,15 @@ k355: strict=5            default=5            sasm=5
 k356: strict=2            default=2            sasm=2             
 k357: strict=9            default=9            sasm=9             
 k358: strict=2            default=2            sasm=2             
-k359: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=END trap        <<<
+k359: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=[1, 8, 8]     
 k360: strict=[1, 10, 7, 8] default=[1, 10, 7, 8] sasm=[1, 10, 7, 8] 
-k361: strict=[1, 11, 8]   default=[1, 11, 8]   sasm=END trap        <<<
+k361: strict=[1, 11, 8]   default=[1, 11, 8]   sasm=[1, 11, 8]    
 k362: strict=[1, 13, 7, 8] default=[1, 13, 7, 8] sasm=[1, 13, 7, 8] 
 k363: strict=`azzb`       default=`azzb`       sasm=ASMERR t.sn: 出せません: 末尾の切り出しができるのはリストと文字列だけです   <<<
 k364: strict=`azzbyz`     default=`azzbyz`     sasm=ASMERR t.sn: 出せません: 末尾の切り出しができるのはリストと文字列だけです   <<<
 k365: strict=`azzby`      default=`azzby`      sasm=ASMERR t.sn: 出せません: 末尾の切り出しができるのはリストと文字列だけです   <<<
 k366: strict=`azzbyz`     default=`azzbyz`     sasm=ASMERR t.sn: 出せません: 末尾の切り出しができるのはリストと文字列だけです   <<<
-k367: strict=[1, 1, 8, 5, 6] default=[1, 1, 8, 5, 6] sasm=ASMERR t.sn: 出せません: `!_` になりうる実引数(軽い式でない物)を持つ呼びの後ろに要素が続く並び(`!_` の実引  <<<
+k367: strict=[1, 1, 8, 5, 6] default=[1, 1, 8, 5, 6] sasm=[1, 1, 8, 5, 6]
 k368: strict=7            default=7            sasm=7             
 k369: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
 k370: strict=4            default=4            sasm=4             
@@ -376,7 +376,7 @@ k375: strict=0            default=0            sasm=0
 k376: strict=!_           default=!_           sasm=!_            
 k377: strict=[1, 9, 2, 3] default=[1, 9, 2, 3] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
 k378: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k379: strict=8            default=8            sasm=END trap        <<<
+k379: strict=8            default=8            sasm=8             
 k380: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
 k381: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=3            sasm=ASMERR t.sn: 出せません: 展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの  <<<
 k382: strict=!_           default=!_           sasm=!_            
