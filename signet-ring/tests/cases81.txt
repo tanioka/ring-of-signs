@@ -58,3 +58,10 @@ d57§f : t ?⏎⇥(t ' 0) != \l : 1⏎⇥0⏎⏎(f \h) + (f \l) * 10
 d58§\a == 97
 d59§f : t i ? t ' i⏎f `hello` 1
 d60§add : a b ? a + b⏎ap : f x ? @f x⏎g : k ? ap $(add k _) 5⏎g 7
+e01§f : xs ? 0 xs~⏎f (1 2 3)
+e02§f : a ? a⏎f (5 + f) 20
+e03§g : a b ? a + b⏎g 0 5 + g 1 5
+e04§h : x y ? x * y⏎t : z ? h z 2 3⏎t 4
+e05§f : a ? a⏎l : 1 2⏎f l + f 3
+e06§add : a b ? a + b⏎add (1 2) 9
+e07§l : 1 2⏎k : l + l⏎k 3

@@ -44,6 +44,8 @@ def asm(src, strict):
     if not m: return "EMU " + (e.stdout + e.stderr)[-60:].replace("\n", " ")
     if m.group(1) != "ret": return "END " + m.group(1)
     x = int(m.group(2))
+    mf = re.search(r" x1=(\d+) m0=(-?\d+)", e.stdout)
+    if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
     return "!_" if x == -(1 << 63) else str(x)
 mode = sys.argv[2] if len(sys.argv) > 2 else "all"
