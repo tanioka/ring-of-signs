@@ -7472,6 +7472,52 @@ class Program:
             return self.static_len(b, dict(zip(self.fns[g], self.pkind.get(g, []))), depth + 1)
         return None
 
+    def self_spread_len(self, f, q, a):
+        """自分への呼びの第 q 引数に、その口の仮引数 p を撒いて要素を足した並び(`bd (n - 1) (acc~ n)`)を渡す形で、ほかの所からの呼びが
+        その口へ必ず Int を渡すなら、帰納法で p はいつも Int(撒いた器の要素が口に入る、R142)なので、`p~` は 1 個。並びの長さを返す(分からなければ None)"""
+        if q >= len(self.fns.get(f, ())): return None
+        pn = self.fns[f][q]
+        x = self.strip(a)
+        while x[0] == "block" and len(x) > 3 and x[2] == "spid": x = self.strip(x[1])
+        its = self.builds(x)
+        if not its: return None
+        env = dict(zip(self.fns[f], self.pkind.get(f, [])))
+        n_self = 0; m_ = len(self.fns[f]) - q                  # 口の数(後ろに実引数の無い呼び)。口に入る要素は `!_` になってはいけない(V3 で口がずれる)。余りは並びから消えてよい
+        for i_, it in enumerate(its):
+            it_ = self.strip(it)
+            if it_[0] == "post" and it_[1] == "~" and self.strip(it_[2]) == ("id", pn): n_self += 1; continue
+            if it_[0] == "post": return None
+            try:
+                if self.kind(it, env) != "I" or (i_ < m_ and self.maybe(it)): return None
+            except AsmError: return None
+        if n_self != 1 or self.strip(its[0]) != ("post", "~", ("id", pn)): return None
+        ok = [True]
+        def walk(y, caller, cenv):
+            if not ok[0]: return
+            if isinstance(y, list):
+                for z in y: walk(z, caller, cenv)
+                return
+            if not isinstance(y, tuple) or not y: return
+            if y[0] == "seq" and y[1] and self.strip(y[1][0]) == ("id", f) and caller != f:
+                if len(y[1]) - 1 <= q: ok[0] = False; return
+                try:
+                    if self.kind(y[1][1 + q], cenv) != "I": ok[0] = False; return
+                except AsmError: ok[0] = False; return
+            for z in y[1:]:
+                if isinstance(z, (tuple, list)): walk(z, caller, cenv)
+        for g, b in self.bodies.items():
+            if g in self.live: walk(b, g, dict(zip(self.fns.get(g, []), self.pkind.get(g, []))))
+        for n in self.nodes:
+            if n[0] not in ("def", "dyn"): walk(n, None, {})
+        def addr_of_f(y):                                     # 関数を値として持ち回る(`$f`)なら、呼ぶ所を数えきれない
+            if isinstance(y, tuple) and y:
+                if y[0] == "addr" and self.strip(y[1]) == ("id", f): return True
+                return any(addr_of_f(z) for z in y[1:] if isinstance(z, (tuple, list)))
+            if isinstance(y, list): return any(addr_of_f(z) for z in y)
+            return False
+        if not ok[0] or any(addr_of_f(n) for n in self.nodes): return None
+        return len(its)
+
     def spread_check(self):
         """器(List・文字列・入れ子)を、前から要素を取る口(裸の口・最後でない括りの口。list_cheat_sheet・operator_table 2026-11-21)へ渡す
         呼びは、まだ出せない(出す側は器を丸ごと渡すので、答えが変わる)。構造体を受ける口は前から要素を取らない"""
@@ -7501,6 +7547,7 @@ class Program:
                                     rw.add((a[3], "r143")); continue        # R143(alpha1 0114ac8a): 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
                                 if not later:
                                     L_ = self.static_len(a, env)                 # 長さが出す時に分かれば、合わない形はここで断る(実行時の罠にしない)
+                                    if L_ is None and h[1] == f: L_ = self.self_spread_len(f, SPREAD_SITES[a[3]][1], a)
                                     if L_ is not None:
                                         _, k0_, t_ = SPREAD_SITES[a[3]]; n0_ = len(self.fns[h[1]]); m_ = n0_ - k0_ - t_
                                         lastd_ = t_ == 0 and (h[1], n0_ - 1) not in SPREAD_POS
@@ -8341,6 +8388,15 @@ def spread_rewrite(nodes, ns):
         helpers[nm] = ("def", nm, ("lam", pre + xp + post, body))
         return nm
     hit = [False]; cut = [0]; cutonly = [False]; cutlit = set()
+    def direct_bad(items, m):
+        """要素を書き並べた器を包みなしで撒けないか: 展開(`x~`)を含む、または余り(口の後ろの要素)に関数の呼び・入力がある(評価の順が変わる)"""
+        def has_call(z):
+            if isinstance(z, list): return any(has_call(w) for w in z)
+            if not isinstance(z, tuple) or not z: return False
+            if z[0] in ("seq", "input", "lam", "addr"): return True
+            return any(has_call(w) for w in z[1:] if isinstance(w, (tuple, list)))
+        if any(isinstance(y, tuple) and unb_(y)[0] == "post" and unb_(y)[1] == "~" for y in items[1:]): return True
+        return any(has_call(y) for y in items[m:])
     def unb_(y):
         while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
         return y
@@ -8396,6 +8452,19 @@ def spread_rewrite(nodes, ns):
                     hit[0] = True
                     untag = lambda y: y[1] if isinstance(y, tuple) and y[0] == "block" and len(y) > 3 and y[2] == "spid" else y   # 同じ呼びのほかの印は外す(後ろの印は包みの中へ移す)
                     if isinstance(ns[a[3]], tuple) or ns[a[3]] == "r143": continue
+                    L_ = ns[a[3]]; n_ = len(fparams[f]); m_ = n_ - k - t
+                    xs_ = unb_(a[1])
+                    it0_ = unb_(xs_[1][0]) if xs_[0] == "seq" and xs_[1] else None
+                    selfp_ = it0_ is not None and it0_[0] == "post" and it0_[1] == "~" and unb_(it0_[2])[0] == "id" and fparams[f][k][0] == "name" and unb_(it0_[2])[1] == fparams[f][k][1]
+                    if it0_ is not None and it0_[0] == "post" and not selfp_: it0_ = None
+                    if isinstance(L_, int) and t == 0 and L_ >= m_ >= 1 and it0_ is not None and len(xs_[1]) == L_ and not direct_bad(xs_[1], m_) \
+                            and not (fparams[f][-1][0] == "destr" and (f, n_ - 1) not in SPREAD_POS):
+                        if selfp_: xs_ = ("seq", [it0_[2]] + list(xs_[1][1:]))      # 帰納法で Int の仮引数の撒き `p~` は p そのもの(self_spread_len)
+                        # 長さが出す時に分かる、要素を書き並べた器(`acc n`): 包みを通さず、口の数だけ要素を並べて呼び、余りを答えのあとに積む(R142)。
+                        # 包みを通すと自分への呼びが包みとの相互再帰になり、返す器の上界(数え下げの見積もり)に乗らない
+                        call_ = ("seq", [x[1][0]] + [untag(y) for y in x[1][1:j]] + list(xs_[1][:m_]))
+                        if L_ == m_: return call_ + tuple(x[2:])
+                        return ("seq", [("post", "~", ("block", call_))] + list(xs_[1][m_:])) + tuple(x[2:])
                     return ("seq", [("id", helper(f, k, t, ns[a[3]]))] + [untag(y) for y in x[1][1:j]] + [a[1]] + [untag(y) for y in x[1][j + 1:]]) + tuple(x[2:])
         return x
     out = [low(n) for n in nodes]
@@ -8503,7 +8572,7 @@ def key_lower(nodes):
                     elems = ("s", ua[1])
                 else:
                     v = litv(a, bound)
-                    if isinstance(v, list) and len(v) >= 2 and all(isinstance(e, int) for e in v): elems = ("l", v)
+                    if isinstance(v, list) and len(v) >= 1 and all(isinstance(e, int) for e in v): elems = ("l", v)      # 長さ1の `[0]` も口へ撒く(処理系は 0 を受ける。R142・R24)
             if elems is None:
                 out.append(a); q += 1; continue
             kind_, v = elems; vals = list(v); i = 0; new = []; ok = True; extra = None
