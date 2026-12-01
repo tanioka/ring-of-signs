@@ -7272,6 +7272,61 @@ class Program:
         for n in self.nodes:                     # 節の本体と bodies は同じ物でなければならない(lift_args などが同一性で見る)
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam": self.bodies[n[1]] = n[2][2]
 
+    def fold_int_len(self):
+        """Int の仮引数 x(裸の口)の長さ `||x||` は 1(R24: `x ≅ [x]`。`!_` の実引数は口に入らず消える、V3)。長さで枝を分ける関数が
+        Int だけを受けるとき(器を撒いて呼ばれた `a (9 4 5)` の a 9 など)、枝の条件を畳み、通らない枝(その再帰)を落とす。
+        種類が決まったあとに呼ぶ。直す所が無ければ何もしない。"""
+        def cfold(c):
+            c = self.strip(c) if isinstance(c, tuple) else c
+            if isinstance(c, tuple) and c[0] == "cmp" and len(c[1]) == 2 and len(c[2]) == 1:
+                a, b = (self.const_int(y) for y in c[1])
+                if a is not None and b is not None:
+                    op = c[2][0]
+                    return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b, "==": a == b, "!=": a != b}.get(op)
+            return None
+        def walk(x, ps):
+            if isinstance(x, tuple) and x:
+                if x[0] == "norm" and isinstance(x[1], tuple) and self.strip(x[1])[:1] == ("id",) and self.strip(x[1])[1] in ps: return ("lit", 1)
+                t = tuple(walk(y, ps) if isinstance(y, (tuple, list)) else y for y in x)
+                if t[0] == "cases" and isinstance(t[1], list) and all(isinstance(r, tuple) and len(r) == 2 for r in t[1]):
+                    rows = []; folded = False
+                    for g, v in t[1]:
+                        if g is None: rows.append((g, v)); break
+                        cv = cfold(g)
+                        if cv is False: folded = True; continue
+                        if cv is True: rows.append((None, v)); folded = True; break
+                        rows.append((g, v))
+                    if not folded or not rows or rows[-1][0] is not None: return t
+                    if not any(cfold(g) is True for g, _ in t[1] if g is not None): return t       # 必ず通る枝が分かった時だけ畳む(全部の枝が外れる形は、そのまま種類に任せる)
+                    if rows and rows[0][0] is None: return rows[0][1]
+                    if rows and rows != t[1] and rows[-1][0] is None: return ("cases", rows) + t[2:]
+                    return t
+                return t
+            if isinstance(x, list): return [walk(y, ps) if isinstance(y, (tuple, list)) else y for y in x]
+            return x
+        def locals_(x, out):
+            if isinstance(x, tuple) and x:
+                if x[0] == "def" and isinstance(x[1], str): out.add(x[1])
+                for y in x[1:]:
+                    if isinstance(y, (tuple, list)): locals_(y, out)
+            elif isinstance(x, list):
+                for y in x: locals_(y, out)
+            return out
+        changed = False; out = []
+        for n in self.nodes:
+            if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and n[1] in self.pkind and n[2][1] is not None:
+                ps = {sp[1] for sp, k in zip(n[2][1], self.pkind[n[1]]) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k == "I"} - locals_(n[2][2], set())
+                if ps:
+                    b2 = walk(n[2][2], ps)
+                    if b2 != n[2][2]:
+                        n = (n[0], n[1], (n[2][0], n[2][1], b2) + tuple(n[2][3:])) + tuple(n[3:]); changed = True
+            out.append(n)
+        if not changed: return
+        self.nodes = out
+        for n in self.nodes:
+            if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam": self.bodies[n[1]] = n[2][2]
+        self.find_live()
+
     def fold_nest_pick(self):
         """`((x 2) 3) ' 0` のように、中身が全部 `__` にならない入れ子の並びの字面から、定数の添字で入れ子の並びを選ぶ形は、選んだ内側の並び `(x 2)` に
         置き換える(位置は実行時にずれないので静的に決まる)。結果は普通の並びの字面になり、返値の位置・引数の位置など、並びの字面が使える所で使える。
@@ -7452,6 +7507,7 @@ class Program:
             import copy as _cp
             _cp.deepcopy(self).spread_check()      # 種類を調べると覚え書き(返す種類など)が残るので、写しの上で調べる
             SPREAD_DONE[0] = True
+        self.fold_int_len()
         self.fold_nest_pick()
         nn = self.inline_wide_dyn()
         if nn is None: nn = self.lift_args()
