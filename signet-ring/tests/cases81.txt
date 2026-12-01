@@ -65,3 +65,6 @@ e04§h : x y ? x * y⏎t : z ? h z 2 3⏎t 4
 e05§f : a ? a⏎l : 1 2⏎f l + f 3
 e06§add : a b ? a + b⏎add (1 2) 9
 e07§l : 1 2⏎k : l + l⏎k 3
+e08§a : xs ?⏎⇥||xs|| < 2 : 7 8⏎⇥(xs ' 0) 7 (a (xs ' 1~))~⏎⏎a (9 4 5)
+e09§a : xs ?⏎⇥||xs|| = 1 : (xs ' 0) 9⏎⇥(xs ' 0) (a (xs ' 1~))~⏎⏎a (1 2 3)
+e10§f : xs ys ?⏎⇥||xs|| = 1 : ys~ (xs ' 0)⏎⇥f (xs ' 1~) ((xs ' 0) ys~)⏎⏎f (4 5 6) (1 2)

@@ -65,3 +65,6 @@ e04: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]
 e05: strict=3            default=3            sasm=3             
 e06: strict=[3, 9]       default=[3, 9]       sasm=[3, 9]        
 e07: strict=3            default=3            sasm=3             
+e08: strict=[7, 8, 4, 5] default=[7, 8, 4, 5] sasm=[7, 8, 4, 5]  
+e09: strict=[1, 9, 2, 3] default=[1, 9, 2, 3] sasm=[1, 9, 2, 3]  
+e10: strict=[5, 4, 6, 1, 2] default=[5, 4, 6, 1, 2] sasm=[5, 4, 6, 1, 2]
