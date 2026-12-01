@@ -491,7 +491,7 @@ def outer_self(node, name):
                 try: m = type(n)(m)
                 except Exception: return n
             p_ = POS.get(id(n))
-            if p_: POS[id(m)] = p_
+            if p_: POS[id(m)] = p_; POS_KEEP.append(m)      # 生かしておく(id の使い回しで別の節が古い行を拾わないように)
             return m
         if isinstance(n, list):
             m = [walk(x) for x in n]
@@ -2309,7 +2309,7 @@ def tail_ops(n, env):
         ent = _TAILPFX.get(id(n))
         if ent is None or ent[0] is not n:
             pre = ("seq", list(items[:p_]))
-            if id(n) in POS: POS[id(pre)] = POS[id(n)]
+            if id(n) in POS: POS[id(pre)] = POS[id(n)]; POS_KEEP.append(pre)
             ent = (n, pre); _TAILPFX[id(n)] = ent
         return ev_tail(ent[1], env)
     if k == "prod" and id(n) in EVAL_PRODS:
@@ -6264,7 +6264,7 @@ def build_block_def(text, children):           # name :  / 仮引数ブロック
             except SyntaxError as e_:                                    # 仮引数のブロックの行の断りは、その行を名指す(R131)
                 if getattr(e_, "loc", None) is None and getattr(row, "lineno", 0): e_.loc = (PARSE_FILE, row.lineno, ind + 1)
                 raise
-            if getattr(row, "lineno", 0) and isinstance(sp_, tuple): POS[id(sp_)] = (PARSE_FILE, row.lineno, ind + 1)
+            if getattr(row, "lineno", 0) and isinstance(sp_, tuple): POS[id(sp_)] = (PARSE_FILE, row.lineno, ind + 1); POS_KEEP.append(sp_)
             params.append(sp_)
         i = nxt
     inline, tail_rows = qrow[1:].strip(), children[q + 1:]

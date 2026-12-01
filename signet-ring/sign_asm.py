@@ -1133,15 +1133,33 @@ class FnGen:
         if op in ("+", "-", "/", "%", "^", "*"):
             try: kl_, kr_ = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
             except AsmError: kl_ = kr_ = None
-            if (kl_ in ("L", "N") or kr_ in ("L", "N")) and kl_ in ("I", "L", "N") and kr_ in ("I", "L", "N") and not (op == "*" and kl_ in ("L", "N")):
+            def rep_(y_):                                  # 器の繰り返し `s * 10` の項(種類は Int と読まれても、答えは器)
+                u_ = self.prog.strip(y_)
+                if not (u_[0] == "bin" and len(u_) == 4 and u_[1] == "*"): return False
+                try: return self.prog.kind(u_[2], self.kinds) in ("L", "S", "N")
+                except AsmError: return False
+            if rep_(l) and op != "*": kl_ = "S" if kl_ == "I" else kl_
+            if rep_(r): kr_ = "S" if kr_ == "I" else kr_
+            if (kl_ in ("L", "N", "S") or kr_ in ("L", "N", "S")) and kl_ in ("I", "L", "N", "S") and kr_ in ("I", "L", "N", "S") and not (op == "*" and kl_ in ("L", "N", "S")):
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
-                for x_, k_ in ((l, kl_), (r, kr_)):
+                def effect_(x_, k_):
+                    u_ = self.prog.strip(x_)
+                    def kk_(y_):
+                        try: return self.prog.kind(y_, self.kinds)
+                        except AsmError: return None
+                    if u_[0] == "bin" and len(u_) == 4 and u_[1] == "*" and (k_ in ("L", "S") or kk_(u_[2]) in ("L", "S", "N")):      # 器の繰り返し(`s * 10`)は作らず、両辺だけ評価する(答えは式ごと `!_`)
+                        for y_ in u_[2:]:
+                            try: ky_ = self.prog.kind(y_, self.kinds)
+                            except AsmError: ky_ = None
+                            effect_(y_, ky_)
+                        return
                     if k_ == "I": self.gen(x_)
                     else:
                         o_, self.ext_ok = self.ext_ok, True
                         try: self.load_list(x_, "x9", "x10")
                         finally: self.ext_ok = o_
+                for x_, k_ in ((l, kl_), (r, kr_)): effect_(x_, k_)
                 self.niche(); self.emit("mov x0, x13", "リストを算術に使う形は __"); return
         if op in ("==", "!=="):
             # 数と文字では `=`/`!=` と同じ意味(operator_table.md: 左が零射なら零射、`!==` は非 Unit 側の値)
@@ -3289,6 +3307,54 @@ class FnGen:
         if self.is_call(n): return self.gen_call(n)
         raise AsmError("この形の文字はまだ出せません(文字の字面・`s ' i`・比較だけ)")
 
+    def gen_strcmp(self, operands, op, kinds, false_label):
+        """条件の所の文字列の比べ(`s = `ab` : 1`)。文字は長さ1の文字列として比べる(`[x] ≅ x`)。先頭から文字の番号で辞書順に比べる
+        (処理系は Python の str の比べ)。`!_`(長さ 0 の文字列・文字の 0)が混ざれば、`!=`・`!==` は片方だけなら成り立ち、ほかは外れ(数の比べと同じ)。
+        成り立たなければ false_label へ"""
+        cells = []
+        for o_, k_ in zip(operands, kinds):
+            tp, tl = self.tmp(), self.tmp()
+            if k_ == "C":
+                self.gen_char_value(o_)
+                self.emit("str x0, [x29, #%d]" % self.off(tp), "文字を長さ1の文字列として置く(語の先頭の %d バイトが文字)" % CW)
+                self.emit("add x9, x29, #%d" % self.off(tp)); self.emit("cmp x0, #0"); self.emit("cset x10, ne", "文字の 0 は `!_`(長さ 0)")
+                t3 = self.tmp()
+                self.emit("str x9, [x29, #%d]" % self.off(tl), "番地"); self.emit("str x10, [x29, #%d]" % self.off(t3), "長さ")
+                cells.append((tl, t3, True))
+            else:
+                o2_, self.ext_ok = self.ext_ok, True
+                try: self.load_list(o_, "x9", "x10")
+                finally: self.ext_ok = o2_
+                self.emit("str x9, [x29, #%d]" % self.off(tp)); self.emit("str x10, [x29, #%d]" % self.off(tl))
+                cells.append((tp, tl, False))
+        self.emit("ldr x9, [x29, #%d]" % self.off(cells[0][0])); self.emit("ldr x10, [x29, #%d]" % self.off(cells[0][1]))
+        self.emit("ldr x11, [x29, #%d]" % self.off(cells[1][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[1][1]))
+        ok = self.prog.label()
+        one_u, lp, aend, bend, lt_, gt_, eq_ = [self.prog.label() for _ in range(7)]
+        # `!_`(長さ 0)の扱い
+        if op in ("!=", "!=="):
+            both = self.prog.label()
+            self.emit("cbz x10, %s" % both); self.emit("cbz x12, %s" % ok, "片方だけ `!_`: 成り立つ")
+            self.emit("b %s" % lp)
+            self.lines.append("%s:" % both); self.emit("cbz x12, %s" % false_label, "両方 `!_`: 外れ"); self.emit("b %s" % ok)
+        else:
+            self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
+        sh = 2 if CW == 4 else 0
+        ld = "ldr w15, [x9, x14, lsl #2]" if CW == 4 else "ldrb w15, [x9, x14]"
+        ld2 = "ldr w16, [x11, x14, lsl #2]" if CW == 4 else "ldrb w16, [x11, x14]"
+        self.lines.append("%s:" % lp); self.emit("mov x14, #0")
+        loop = self.prog.label(); self.lines.append("%s:" % loop)
+        self.emit("cmp x14, x10"); self.emit("b.eq %s" % aend)
+        self.emit("cmp x14, x12"); self.emit("b.eq %s" % gt_, "右が先に尽きた: 左が大きい")
+        self.emit(ld); self.emit(ld2); self.emit("cmp w15, w16")
+        self.emit("b.lo %s" % lt_); self.emit("b.hi %s" % gt_)
+        self.emit("add x14, x14, #1"); self.emit("b %s" % loop)
+        self.lines.append("%s:" % aend); self.emit("cmp x14, x12"); self.emit("b.eq %s" % eq_); self.emit("b %s" % lt_, "左が先に尽きた: 左が小さい")
+        holds = {"<": ("lt",), "<=": ("lt", "eq"), ">": ("gt",), ">=": ("gt", "eq"), "=": ("eq",), "==": ("eq",), "!=": ("lt", "gt"), "!==": ("lt", "gt")}[op]
+        for lab, nm in ((lt_, "lt"), (gt_, "gt"), (eq_, "eq")):
+            self.lines.append("%s:" % lab); self.emit("b %s" % (ok if nm in holds else false_label))
+        self.lines.append("%s:" % ok)
+
     def gen_cmp(self, c, false_label):
         """比較。false_label があれば条件として(外れたらそこへ飛ぶ)、無ければ値として
         (成り立てば最後の比較の左の項、外れれば `__`。処理系と同じ)。`__` の項があれば外れ。
@@ -3330,6 +3396,8 @@ class FnGen:
                     finally: self.ext_ok = sv_
             if false_label is not None: self.emit("b %s" % false_label, "リストの比べは外れ"); return
             self.niche(); self.emit("mov x0, x13", "リストの比べは __"); return
+        if false_label is not None and len(ops) == 1 and "S" in kinds and all(k in ("S", "C") for k in kinds):
+            return self.gen_strcmp(operands, ops[0], kinds, false_label)
         if ck not in ("I", "C") or any(k != ck for k in kinds):
             raise AsmError("比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはまだ出せません)")
         isc = ck == "C"
@@ -5898,7 +5966,10 @@ class Program:
                 M += 1
                 if not self.maybe(x): ndef_c += 1
                 continue
-            if kx == "I": M += 20; continue                   # 数の十進の綴り: 符号 + 19 桁まで
+            if kx == "I":                                    # 数の十進の綴り: 符号 + 19 桁まで
+                M += 20
+                if not self.maybe(x): ndef_c += 1             # `__` にならない数も、消えない部品(`0 \b` は `0b`)
+                continue
             if kx != "S": raise AsmError("文字列の連結で並べられるのは、文字列・文字・数だけです")
             if self.str_definite(x): definite = True
             g = self.builder_call(x)
@@ -6235,6 +6306,7 @@ class Program:
                     if "S" in sk and all(x in ("S", "C", "I", "?") for x in sk) and not pk_: return "S"
                     if "S" not in sk and "?" in sk and not pk_ and all(x in ("C", "I", "?") for x in sk): return "?"      # 相手の種類がまだ分からない(相互再帰)
                     if "S" not in sk and not pk_ and len(sk) >= 2 and all(x == "C" for x in sk): return "S"      # 文字だけの並置も連結した文字列(`__` にならない文字が 2 個以上は str_cost が確かめる)
+                    if "S" not in sk and not pk_ and len(sk) >= 2 and "C" in sk and all(x in ("C", "I") for x in sk): return "S"      # 文字と数の並置も連結した文字列(処理系の join: `0 \b` は `0b`。文字列の字面を口へ開いた余り、R142)
                     raise AsmError("文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1 つあるものです(リスト・入れ子との並置、文字だけの並置、展開はまだ)")
                 if "N" in sk: raise AsmError("入れ子の入れ子(3 段)はまだ出せません")
                 if "L" in sk:
@@ -8321,6 +8393,11 @@ def key_lower(nodes):
             if isinstance(k, tuple) and k and k[0] == "post" and k[1] == "~" and isinstance(k[2], tuple) and k[2][0] == "input":
                 return (x[0], x[1], x[2], ("post", "~", ("block", k[2][1])))
             return x
+        if x[0] == "seq" and len(x[1]) >= 2:                      # 字面の文字と数だけの並置は、連結した文字列の字面(処理系の join: `0 \b` は `0b`。文字が1つ以上)
+            us_ = [unb(y) for y in x[1]]
+            def chr_(y): return isinstance(y, tuple) and y and y[0] == "lit" and len(y) == 2 and isinstance(y[1], sign_interp.Char)
+            if any(chr_(y) for y in us_) and all(chr_(y) or scal(y) for y in us_):
+                return ("lit", "".join(str(y[1]) if chr_(y) else str(litv(y)) for y in us_))
         if x[0] == "seq" and len(x[1]) >= 2:                      # 字面だけの並置は、同じ階に積んだ値に畳む(list_model.md §2.2、2026-11-20)
             its_ = [y for y in x[1] if not lit_unit(y)]                # 字面で `!_` の要素は消える(V3)
             vs = [litv(y, bound) for y in its_] if its_ else [None]
