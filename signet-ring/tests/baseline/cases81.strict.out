@@ -71,8 +71,11 @@ e10: strict=[5, 4, 6, 1, 2] default=[5, 4, 6, 1, 2] sasm=[5, 4, 6, 1, 2]
 e11: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
 e12: strict=[7, 1, 2, 3, 8] default=[7, 1, 2, 3, 8] sasm=[7, 1, 2, 3, 8]
 e13: strict=[1, 1, 2, 3, 0] default=[1, 1, 2, 3, 0] sasm=[1, 1, 2, 3, 0]
-e14: strict=!_           default=!_           sasm=END trap        <<<
+e14: strict=!_           default=!_           sasm=!_            
 e15: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
 e16: strict=[4, 1, 2, 5] default=[4, 1, 2, 5] sasm=[4, 1, 2, 5]  
 e17: strict=0            default=0            sasm=0             
 e18: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=[0, 1, 2, 2, 4, 3, 6]
+e19: strict=!_           default=!_           sasm=!_            
+e20: strict=!_           default=!_           sasm=!_            
+e21: strict=4            default=4            sasm=4             
