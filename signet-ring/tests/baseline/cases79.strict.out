@@ -269,7 +269,7 @@ k268: strict=!_           default=!_           sasm=0               <<<
 k269: strict=!_           default=!_           sasm=0               <<<
 k270: strict=!_           default=!_           sasm=0               <<<
 k271: strict=`99cd10`     default=`99cd10`     sasm=ASMERR t.sn: 出せません: 整数でない字面('b')はまだ出せません   <<<
-k272: strict=`2bc`        default=`2bc`        sasm=END trap        <<<
+k272: strict=`2bc`        default=`2bc`        sasm=`2bc`         
 k273: strict=`1bcde`      default=`1bcde`      sasm=`1bcde`       
 k274: strict=`llo1`       default=`llo1`       sasm=`llo1`        
 k275: strict=[10, 20, 30] default=[10, 20, 30] sasm=[10, 20, 30]  
@@ -611,7 +611,7 @@ k611: strict=2            default=2            sasm=2
 k612: strict=3            default=3            sasm=3             
 k613: strict=11           default=11           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k614: strict=7            default=7            sasm=7             
-k615: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=END trap        <<<
+k615: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=[10, 6, 3]    
 k616: strict=3            default=3            sasm=3             
 k617: strict=17           default=17           sasm=17            
 k618: strict=7            default=7            sasm=7             

@@ -79,3 +79,7 @@ e18: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=[0, 1, 2, 2
 e19: strict=!_           default=!_           sasm=!_            
 e20: strict=!_           default=!_           sasm=!_            
 e21: strict=4            default=4            sasm=4             
+e22: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=[10, 6, 3]    
+e23: strict=`2bc`        default=`2bc`        sasm=`2bc`         
+e24: strict=`2yz`        default=`2yz`        sasm=`2yz`         
+e25: strict=2            default=2            sasm=2             
