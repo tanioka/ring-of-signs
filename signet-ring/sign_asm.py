@@ -332,6 +332,11 @@ def expand_aliases(nodes):
                 and not any(x[0] == "post" for x in args):                  # 撒く実引数を持つ比べ・論理の畳みは、まだ
             inner = ("cmp", list(args), [op] * (len(args) - 1)) if op not in ("&", "|") else chain(op, args)
             return ("block", inner, "secfold", op)
+        if kind == "fold" and opd is None and op in ("<<", ">>", "&&", "||", ";;") and not (len(sec) > 4 and sec[4]) and len(args) >= 2 \
+                and not any(x[0] in ("post", "sec") for x in args):
+            e = args[0]                                   # シフト・ビットの点なしの畳み(`[<<] 1 4 2` は (1 << 4) << 2)。書いた実引数を左から
+            for x in args[1:]: e = mk(op, e, x)
+            return e
         if op not in secops or (len(sec) > 4 and sec[4]): return None
         if kind == "fold" and opd is None:
             if len(args) == 1 and args[0][0] == "post" and args[0][1] == "~" and op in ("+", "-", "*", "/", "%"):
@@ -1708,6 +1713,8 @@ class FnGen:
                 lz = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("mov x0, #1"); self.emit("b.ne %s" % lz, "__ なら 0、そうでなければ 1"); self.emit("mov x0, #0"); self.lines.append("%s:" % lz)
             else: self.emit("mov x0, #1", "Int は長さ 1")
             return
+        if self.prog.kind(n[1], self.kinds) == "C":      # 文字は長さ 1(`__` = 0 なら 0)
+            self.gen_char_value(n[1]); self.emit("cmp x0, #0"); self.emit("cset x0, ne", "文字は長さ 1、`__` なら 0"); return
         if self.prog.kind(n[1], self.kinds) not in WIDE:
             raise AsmError("`||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ)")
         o, self.ext_ok = self.ext_ok, True
@@ -1813,6 +1820,20 @@ class FnGen:
             self.emit("add x12, x11, #1"); self.emit("cbnz x12, %s" % unit, "0 でも -1 でもなければ __")
             self.lines.append("%s:" % take); self.emit("ldr x0, [x29, #%d]" % self.off(t)); self.emit("b %s" % done)
             self.lines.append("%s:" % unit); self.niche("x0")
+            self.lines.append("%s:" % done); self.free(); return
+        if lk == "C":                                    # 文字は長さ1の器と読まれる(`[x] ≅ x`): 添字が 0 か -1 なら自分、ほかは `__`(文字の `__` は 0)
+            if self.prog.kind(r, self.kinds) == "C":     # 鍵が文字: 位置の鍵でないので `__`(項は評価する)
+                self.gen_char_value(l); self.gen_char_value(r); self.emit("mov x0, #0", "文字を文字で引く形は __"); return
+            if self.prog.kind(r, self.kinds) != "I": raise AsmError("添字は Int だけです")
+            t = self.tmp(); self.gen_char_value(l); self.emit("str x0, [x29, #%d]" % self.off(t), "文字を預ける")
+            self.gen(r); self.emit("mov x11, x0")
+            unit, done, take = self.prog.label(), self.prog.label(), self.prog.label()
+            if self.mu(r):
+                self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
+            self.emit("cmp x11, #0"); self.emit("b.eq %s" % take)
+            self.emit("add x12, x11, #1"); self.emit("cbnz x12, %s" % unit, "0 でも -1 でもなければ __")
+            self.lines.append("%s:" % take); self.emit("ldr x0, [x29, #%d]" % self.off(t)); self.emit("b %s" % done)
+            self.lines.append("%s:" % unit); self.emit("mov x0, #0", "文字の __")
             self.lines.append("%s:" % done); self.free(); return
         if lk not in WIDE:
             raise AsmError("`'` はリスト・文字列・規則の要素の取り出しだけ出せます(それ以外はまだ)")
@@ -3332,13 +3353,8 @@ class FnGen:
         ok = self.prog.label()
         one_u, lp, aend, bend, lt_, gt_, eq_ = [self.prog.label() for _ in range(7)]
         # `!_`(長さ 0)の扱い
-        if op in ("!=", "!=="):
-            both = self.prog.label()
-            self.emit("cbz x10, %s" % both); self.emit("cbz x12, %s" % ok, "片方だけ `!_`: 成り立つ")
-            self.emit("b %s" % lp)
-            self.lines.append("%s:" % both); self.emit("cbz x12, %s" % false_label, "両方 `!_`: 外れ"); self.emit("b %s" % ok)
-        else:
-            self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
+        # `!_` との比べは外れ(`!=` も。alpha1 coproduct_spec: 中置の比べは `!=` も `!_` が答えを `!_` にする所。数の比べ・処理系と同じ)
+        self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
         sh = 2 if CW == 4 else 0
         ld = "ldr w15, [x9, x14, lsl #2]" if CW == 4 else "ldrb w15, [x9, x14]"
         ld2 = "ldr w16, [x11, x14, lsl #2]" if CW == 4 else "ldrb w16, [x11, x14]"
@@ -3402,15 +3418,19 @@ class FnGen:
             # 数と文字・文字列の比べ(type_system: 種類の違う物の比べ): `=`・`<` ほかは外れ(`!_`)、`!=`・`!==` は成り立って左の値(処理系と同じ)
             op_ = ops[0]
             if op_ in ("!=", "!=="):
-                # 左右とも評価する(`!_` の側があれば、`!_` でない側。どちらも `!_` でない時は左)
+                # 種類が違うので等しくない: 成り立って左の値。ただし `!_` の項があれば外れ(`!=` も `!_` を吸う。数の比べ・処理系と同じ)
                 if false_label is not None:
                     for o_, k_ in zip(operands, kinds):
-                        if k_ == "I": self.gen(o_)
-                        elif k_ == "C": self.gen_char_value(o_)
+                        if k_ == "I":
+                            self.gen(o_)
+                            if self.mu(o_): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label, "`!_` との比べは外れ")
+                        elif k_ == "C":
+                            self.gen_char_value(o_); self.emit("cbz x0, %s" % false_label, "文字の `!_` との比べは外れ")
                         else:
                             sv_, self.ext_ok = self.ext_ok, True
                             try: self.load_list(o_, "x9", "x10")
                             finally: self.ext_ok = sv_
+                            self.emit("cbz x10, %s" % false_label, "文字列の `!_` との比べは外れ")
                     return
                 if self.mu(operands[0]) or self.mu(operands[1]): raise AsmError("`!_` になりうる数と文字の `!=` を値として使う形はまだ出せません")
                 (self.gen if kinds[1] == "I" else (self.gen_char_value if kinds[1] == "C" else (lambda o: self.load_list(o, "x9", "x10"))))(operands[1])
@@ -6269,7 +6289,7 @@ class Program:
                 if self.nest_ik == "X": raise AsmError("文字列とリストが混ざる入れ子の要素の取り出しはまだ出せません(要素が文字列かリストかで、その先の種類が変わる)")
                 if self.ndepth(n[2], env) > 1: return "N"      # 3 段以上の入れ子の途中の段: まだ入れ子
                 return "S" if self.nest_ik == "S" else "L"
-            return "C" if lk == "S" else "?" if lk == "?" else "I"
+            return "C" if lk in ("S", "C") else "?" if lk == "?" else "I"       # 文字は長さ1の器: 引いた答えも文字
         if k == "bin" and n[1] == "~":
             if self.range_values(n) is not None: return "L"
             lo, step, hi = self.rule_parts(n)
@@ -8423,9 +8443,9 @@ def key_lower(nodes):
                 return (x[0], x[1], x[2], ("post", "~", ("block", k[2][1])))
             return x
         if x[0] == "seq" and len(x[1]) >= 2:                      # 字面の文字と数だけの並置は、連結した文字列の字面(処理系の join: `0 \b` は `0b`。文字が1つ以上)
-            us_ = [unb(y) for y in x[1]]
+            us_ = [unb(y) for y in x[1] if not lit_unit(y)]                # 字面の `!_` の要素は消える(V3)
             def chr_(y): return isinstance(y, tuple) and y and y[0] == "lit" and len(y) == 2 and isinstance(y[1], sign_interp.Char)
-            if any(chr_(y) for y in us_) and all(chr_(y) or scal(y) for y in us_):
+            if len(us_) >= 2 and any(chr_(y) for y in us_) and all(chr_(y) or scal(y) for y in us_):
                 return ("lit", "".join(str(y[1]) if chr_(y) else str(litv(y)) for y in us_))
         if x[0] == "seq" and len(x[1]) >= 2:                      # 字面だけの並置は、同じ階に積んだ値に畳む(list_model.md §2.2、2026-11-20)
             its_ = [y for y in x[1] if not lit_unit(y)]                # 字面で `!_` の要素は消える(V3)
@@ -9831,6 +9851,8 @@ def pre_lower(nodes, layer=None):
         if t[0] == "lam": return t
         t = tuple(cfold_(y, depth) if isinstance(y, tuple) else ([cfold_(z, depth) for z in y] if isinstance(y, list) else y) for y in t)
         u = unb(t)
+        if u[0] == "bin" and len(u) == 4 and u[1] == "'" and chlit_(u[2]) and chlit_(u[3]): return U_NODE      # 文字を文字で引く: 位置の鍵でないので `!_`
+        if u[0] == "norm" and len(u) == 2 and chlit_(u[1]): return ("lit", 1)       # 字面の文字の長さは 1(`[x] ≅ x`)
         if u[0] == "bin" and len(u) == 4 and u[1] == "'" and chlit_(u[2]) and unb(u[3])[0] == "lit" and isinstance(unb(u[3])[1], int) and not isinstance(unb(u[3])[1], bool):
             return unb(u[2]) if unb(u[3])[1] in (0, -1) else U_NODE           # 文字は要素 1 つの器と同じ: 0 番(-1 番)はその文字、ほかは `!_`
         if u[0] == "cmp" and any(isU_(o) for o in u[1]) and all(o in ("<", "<=", ">", ">=", "=", "==") for o in u[2]): return U_NODE
@@ -9868,7 +9890,7 @@ def pre_lower(nodes, layer=None):
             try: return (x[0], x[1], spread_lit(x[2])) + tuple(x[3:])
             finally: SHL[0] = sv
         x = tuple(spread_lit(y) if isinstance(y, (tuple, list)) else y for y in x)
-        if x[0] == "seq" and len(x[1]) >= 2 and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2:
+        if x[0] == "seq" and len(x[1]) >= 2 and (unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2 or unb(x[1][0])[0] == "sec"):      # 関数の呼びと点なしの畳み・写像(`[<] 9 xs~`)
             its_ = [x[1][0]]
             for a_ in x[1][1:]:
                 u_ = unb(a_)

@@ -205,7 +205,7 @@ k204: strict=6            default=6            sasm=ASMERR t.sn: 出せません
 k205: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの  <<<
 k206: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
 k207: strict=12           default=12           sasm=12            
-k208: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 _fold  <<<
+k208: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: _fold_add$k2C$k2C$k2C の第 3 引数に、種類の違う物(Int・リスト・文  <<<
 k209: strict=[3, 0]       default=[3, 0]       sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を f の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(lis  <<<
 k210: strict=1            default=1            sasm=1             
 k211: strict=2            default=2            sasm=2             
@@ -248,7 +248,7 @@ k247: strict=[2, 0, 2, 2] default=[2, 0, 2, 2] sasm=[2, 0, 2, 2]
 k248: strict=!_           default=!_           sasm=!_            
 k249: strict=[\b, \a, \0, 1, 2] default=[\b, \a, \0, 1, 2] sasm=ASMERR t.sn: 出せません: f は引数 2 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せません)  <<<
 k250: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
-k251: strict=5            default=5            sasm=ASMERR t.sn: 出せません: `'` はリスト・文字列・規則の要素の取り出しだけ出せます(それ以外はまだ)   <<<
+k251: strict=5            default=5            sasm=5             
 k252: strict=`aab`        default=`aab`        sasm=ASMERR t.sn: 出せません: 文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1   <<<
 k253: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=ASMERR t.sn: 出せません: f は引数 2 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せません)  <<<
 k254: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: f$k0C$k0C$k0C の第 1 引数に、種類の違う物(Int・リスト・文字列・規則)が渡  <<<
@@ -268,10 +268,10 @@ k267: strict=!_           default=!_           sasm=0               <<<
 k268: strict=!_           default=!_           sasm=0               <<<
 k269: strict=!_           default=!_           sasm=0               <<<
 k270: strict=!_           default=!_           sasm=0               <<<
-k271: strict=`99cd10`     default=`99cd10`     sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ)   <<<
-k272: strict=`2bc`        default=`2bc`        sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 n の中]  <<<
-k273: strict=`1bcde`      default=`1bcde`      sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ)   <<<
-k274: strict=`llo1`       default=`llo1`       sasm=ASMERR t.sn: 出せません: `'` はリスト・文字列・規則の要素の取り出しだけ出せます(それ以外はまだ)   <<<
+k271: strict=`99cd10`     default=`99cd10`     sasm=ASMERR t.sn: 出せません: 整数でない字面('b')はまだ出せません   <<<
+k272: strict=`2bc`        default=`2bc`        sasm=END trap        <<<
+k273: strict=`1bcde`      default=`1bcde`      sasm=`1bcde`       
+k274: strict=`llo1`       default=`llo1`       sasm=`llo1`        
 k275: strict=[10, 20, 30] default=[10, 20, 30] sasm=[10, 20, 30]  
 k276: strict=[-5, 0, 7]   default=[-5, 0, 7]   sasm=[-5, 0, 7]    
 k277: strict=[10, 20, 30] default=[10, 20, 30] sasm=[10, 20, 30]  
@@ -293,8 +293,8 @@ k292: strict=`neg`        default=`neg`        sasm=`neg`
 k293: strict=`abc`        default=`abc`        sasm=`abc`         
 k294: strict=4            default=4            sasm=4             
 k295: strict=\c           default=\c           sasm=\c            
-k296: strict=`llo1`       default=`llo1`       sasm=ASMERR t.sn: 出せません: `'` はリスト・文字列・規則の要素の取り出しだけ出せます(それ以外はまだ)   <<<
-k297: strict=`llo9`       default=`llo9`       sasm=ASMERR t.sn: 出せません: `'` はリスト・文字列・規則の要素の取り出しだけ出せます(それ以外はまだ)   <<<
+k296: strict=`llo1`       default=`llo1`       sasm=`llo1`        
+k297: strict=`llo9`       default=`llo9`       sasm=`llo9`        
 k298: strict=\y           default=\y           sasm=\y            
 k299: strict=\n           default=\n           sasm=\n            
 k300: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
@@ -317,7 +317,7 @@ k316: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 k317: strict=[1, 1, 1]    default=[1, 1, 1]    sasm=[1, 1, 1]     
 k318: strict=!_           default=!_           sasm=!_            
 k319: strict=[\1, \c, 5, 6, 7] default=[\1, \c, 5, 6, 7] sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を h の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(lis  <<<
-k320: strict=`cdef0`      default=`cdef0`      sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
+k320: strict=`cdef0`      default=`cdef0`      sasm=`cdef0`       
 k321: strict=\a           default=\a           sasm=\a            
 k322: strict=`a`          default=`a`          sasm=`a`           
 k323: strict=\h           default=\h           sasm=\h            
@@ -340,10 +340,10 @@ k339: strict=!_           default=!_           sasm=0               <<<
 k340: strict=\h           default=\h           sasm=\h            
 k341: strict=!_           default=!_           sasm=0               <<<
 k342: strict=\e           default=\e           sasm=\e            
-k343: strict=`lo world00` default=`lo world00` sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
-k344: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=`lo world00` sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
-k345: strict=`lo00`       default=`lo00`       sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
-k346: strict=`lo00`       default=`lo00`       sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
+k343: strict=`lo world00` default=`lo world00` sasm=`lo world00`  
+k344: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=`lo world00` sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k345: strict=`lo00`       default=`lo00`       sasm=`lo00`        
+k346: strict=`lo00`       default=`lo00`       sasm=`lo00`        
 k347: strict=2            default=2            sasm=2             
 k348: strict=6            default=6            sasm=6             
 k349: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: --strict: 裸の名前 i を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器  <<<
@@ -447,8 +447,8 @@ k446: strict=!_           default=!_           sasm=!_
 k447: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k448: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k449: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k450: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
-k451: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 q$k0C  <<<
+k450: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: cnt$k0I は引数 2 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ  <<<
+k451: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: q は引数 2 個の関数ですが、3 個で呼ばれています(部分適用・余った引数はまだ出せません)  <<<
 k452: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k453: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k454: strict=8            default=8            sasm=8             
@@ -656,7 +656,7 @@ k656: strict=!_           default=!_           sasm=!_
 k657: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
 k658: strict=!_           default=!_           sasm=!_            
 k659: strict=3            default=3            sasm=3             
-k660: strict=64           default=64           sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+k660: strict=64           default=64           sasm=64            
 k661: strict=[10]         default=[10]         sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
 k662: strict=6            default=6            sasm=6             
 k663: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
@@ -686,7 +686,7 @@ k686: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右
 k687: strict=ERR operator-unknown: `!` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '!' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: '!'   (両方断る)
 k688: strict=ERR operator-unknown: `$` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '$' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: '$'   (両方断る)
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
-k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   (両方断る)
+k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  <<<
 k692: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: v: 値が字面でない定義はまだ出せません(右辺は、定数・先に書いた同じ種類の定義・純粋な整数関  <<<
 k693: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=!_              <<<
