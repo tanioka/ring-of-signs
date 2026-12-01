@@ -52,3 +52,7 @@ GPIO17(11 番ピン)── 330Ω ── LED の長い足、LED の短い足 ─�
 - `iot_demo.sn`・`mqtt_demo.sn`: 番地と数の両方が来うる仮引数に `+` を当てる形。設計者への問い N12 の答えを待ちます。
 
 **外した見本(2026-11-30)**: `suika.sn`・`suika_live.sn` は、果物1つを並びにしてメモリの1つの番地に丸ごと置く作りでした。メモリに並びを置けるのはインタープリタだけの動きで、仕様のメモリは幅のある数の置き場なので、コンパイルできません。また並びを関数へ渡す所が 2026-11-21 の決まり(器を裸の口へ渡すと前から要素を取る)の前の書き方で、インタープリタでも正しく動いていませんでした。スイカゲームは、果物の項目を番地に1つずつ並べる `suika_flat.sn`(インタープリタでもコンパイルでも動く)を使ってください。
+
+## 実機で確かめた見本(2026-12-01)
+
+Raspberry Pi 4(64 ビットの Raspberry Pi OS、カーネル 6.18.60+rpt-rpi-v8)で、`--target=linux --real-dev --charset=utf32 --elf` で作った静的な実行ファイルを走らせ、インタープリタ(既定のモード + `--check-int`)の標準出力と比べた。次の 13 本はすべて一致した: draw\_circle・fib\_bench・lt・mt・primes・robust\_csv・se・std\_demo・rot13・echo・robust\_csv\_stdin・wordfreq・sys\_demo(標準入力は UART の読み、標準出力は UART の書き、ファイルはシステムコール装置の中継)。配線の要る見本(led\_gpio・morse\_led・i2c\_scan・aht25\_demo・spi\_loopback)は、まだ実機で確かめていない。
