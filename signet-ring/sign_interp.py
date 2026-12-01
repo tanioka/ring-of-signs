@@ -2966,12 +2966,18 @@ class FnEdge:
     def __init__(self, v): self.v = v
 def drop_fn_edge(msg):
     warn("leftover-lambda", LEFTOVER_MSG + msg)
-def comma_edge(v, keep=False):
+class FillEdge:
+    """R124・R61 の 2: `,` の辺に残った、既定値の口だけが開いた部分適用(`gq 1`)。辺が2つ以上残るか評価する所なら既定値で埋め(filled)、
+    単位が消えて1つだけ残れば関数のまま(v)立つ(`(gq 1 , w) 5` は `(gq 1) 5` と同じ 6)。埋めるかは辺を数えてから決める"""
+    __slots__ = ("v", "filled")
+    def __init__(self, v, filled): self.v, self.filled = v, filled
+def comma_edge(v, keep=False, defer=False):
     """R121・R61・R124: `,` の辺に残った値。既定値の口だけが開いた部分適用は既定値で埋め、口の開いた関数が丸ごと残れば `_`(warning leftover-lambda)。
     keep なら、丸ごと残った関数は FnEdge で返す(知らせない。R137: 辺が1つだけ残るなら関数のまま)。"""
     if keep and v is ID and STRICT_GATES: return FnEdge(ID)                # R61 の 2: 恒等射も関数の因子(`,` が残れば一斉に `!_`、知らせない)
     if isinstance(v, Closure) and v is not ID and not v.dead:
         w = finalize(v)
+        if defer and STRICT_GATES and not (isinstance(w, Closure) and w is not ID and not w.dead) and w is not v: return FillEdge(v, w)
         if isinstance(w, Closure) and w is not ID and not w.dead:
             if keep: return FnEdge(w)
             warn("leftover-lambda", LEFTOVER_MSG + "(`,` の被演算子。関数を積の要素にするなら `$inc , 2`、当てるなら `(inc 1) , 2`。R61)")
@@ -3000,7 +3006,7 @@ def fn_tree_same(fa, fb):
     if fa.dead or fb.dead or fa.variadic != fb.variadic: return False
     if fa.native is not None or fb.native is not None:
         if fa.native is not fb.native: return False
-    elif fa.params != fb.params or fa.body != fb.body: return False
+    elif (fa.params != fb.params or fa.body != fb.body) and not (STRICT_GATES and _fn_bisim(fa, fb)): return False
     if len(fa.args) != len(fb.args): return False
     for x, y in zip(fa.args, fb.args):
         if isinstance(x, Closure) or isinstance(y, Closure):
@@ -3008,6 +3014,57 @@ def fn_tree_same(fa, fb):
         elif type(x) is not type(y) or x != y: return False
     def root(e): return e is None or e.parent is None
     return fa.env is fb.env or (root(fa.env) and root(fb.env)) or (const_closure(fa) and const_closure(fb))
+_BISIM = [None]
+def _param_pos(params):
+    """仮引数の名前を位置へ(束縛の名前は位置で読む、R62)。形の列も返す"""
+    pos, shape = {}, []
+    for i, p in enumerate(params or ()):
+        if p[0] == "name": pos[p[1]] = (i,); shape.append(("name",))
+        elif p[0] == "destr":
+            for j, nm in enumerate(p[1]): pos[nm] = (i, j)
+            if p[2]: pos[p[2]] = (i, "rest")
+            shape.append(("destr", len(p[1]), bool(p[2])))
+        else: return None, None
+    return pos, shape
+def _fn_bisim(fa, fb):
+    """R62(番地の同一性): 名前は定義の木まで見て(定義の名前は同一性に入れない)、束縛の名前は位置で読み、再帰の定義の輪は
+    同じと仮置きして一巡する双模倣で比べる(`f : x ? f x` と `g : x ? g x`、`h : x ? h (h x)` と `h2 : x ? h2 (h2 x)` は同じ)。
+    輪を何個の名前で切ったかは同一性に入れない。仮置きの組は比べの中だけで、値は変えない"""
+    top = _BISIM[0] is None
+    if top: _BISIM[0] = set()
+    try: return _clo_eq(fa, fb)
+    finally:
+        if top: _BISIM[0] = None
+def _clo_eq(fa, fb):
+    if fa is fb: return True
+    if not (isinstance(fa, Closure) and isinstance(fb, Closure)) or fa.native is not None or fb.native is not None: return fa is fb
+    if fa.dead or fb.dead or fa.variadic != fb.variadic or len(fa.args) != len(fb.args): return False
+    key = (id(fa), id(fb))
+    if key in _BISIM[0]: return True                                  # 仮置き(いちばん大きい不動点)
+    pa, sa = _param_pos(fa.params); pb, sb = _param_pos(fb.params)
+    if pa is None or pb is None or sa != sb: return False
+    _BISIM[0].add(key)
+    for pa_, pb_ in zip(fa.params or (), fb.params or ()):           # 既定値の木も比べる
+        if pa_[0] == "name" and not _ast_eq(pa_[2], pb_[2], pa, pb, fa.env, fb.env): return False
+    for x, y in zip(fa.args, fb.args):
+        if isinstance(x, Closure) or isinstance(y, Closure):
+            if not _clo_eq(x, y): return False
+        elif type(x) is not type(y) or x != y: return False
+    return _ast_eq(fa.body, fb.body, pa, pb, fa.env, fb.env)
+def _ast_eq(a, b, pa, pb, ea, eb):
+    if isinstance(a, tuple) and isinstance(b, tuple):
+        if a and b and a[0] == "id" and b[0] == "id" and len(a) == 2 and len(b) == 2:
+            ia, ib = a[1] in pa, b[1] in pb
+            if ia or ib: return ia and ib and pa[a[1]] == pb[b[1]]
+            if a[1] == b[1] and (ea is eb or ea is None or eb is None): return True
+            va = ea.get(a[1]) if ea is not None else None
+            vb = eb.get(b[1]) if eb is not None else None
+            if isinstance(va, Closure) and isinstance(vb, Closure): return _clo_eq(va, vb)
+            return a[1] == b[1] and va is vb
+        return len(a) == len(b) and all(_ast_eq(x, y, pa, pb, ea, eb) for x, y in zip(a, b))
+    if isinstance(a, list) and isinstance(b, list):
+        return len(a) == len(b) and all(_ast_eq(x, y, pa, pb, ea, eb) for x, y in zip(a, b))
+    return type(a) is type(b) and a == b
 def fn_addr_op(op, a, b, hex_a=False, hex_b=False):
     """R62: 関数を指す番地を被演算子に持つ演算(--strict)。`==`・`!==` は番地の比べ(番地どうしは木の同一性、`0x…` とは番地の比べ、証人は左)、
     数ほかと並べた `==`・`!==` は番地と数の混ぜ(address-number-mix)、ほかの値の演算子は level-mismatch。答えの `!_` は運ばれる(ABS)。"""
@@ -4896,6 +4953,7 @@ def apply_marks(f, items, vals, marks, holes):
                 r = fold_args(f.foldop, [UNIT if q in marks else vals[q] for q in rest])
                 for g in vals[1:c]: r = fold_couple([g, r])
                 return r
+        if STRICT_GATES: raise Gate("G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可変長・口の数の分からない段の穴は G7、R46。G5 は括りの関数の口)")
         raise Gate("G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)")
     remain = arity(f) - len(f.args)
     defaulted = has_defaults(f)
@@ -5224,18 +5282,28 @@ def _ev(n, env):
             if m[0] == "seq" and len(m[1]) >= 2 and not any(x in (MARK, HOLE) for x in m[1]):
                 vs = [ev(x, env) for x in m[1]]
                 if STRICT_GATES and any(isinstance(v, Closure) for v in vs):
-                    _e = comma_edge(fold_couple(vs), keep=True)                # R121: 辺の並びも左から畳む。口が足りた呼び出しは `,` と空白で同じ
+                    _nf_ = NOFILL[0]; NOFILL[0] = True                      # R124・R61 の 2: 辺の既定値は辺を数えてから埋める(FillEdge)
+                    try: _fv_ = fold_couple(vs)
+                    finally: NOFILL[0] = _nf_
+                    _e = comma_edge(_fv_, keep=True, defer=True)                # R121: 辺の並びも左から畳む。口が足りた呼び出しは `,` と空白で同じ
                     if _e is DROPPED: dropped = True
                     else: out.append(_e)
                 elif any(isinstance(v, Closure) for v in vs) and not (holes and sum(1 for q in n[1] if q != ("hole",) and not (pre_ids and q == ("not", ("hole",)))) == 1):
                     strict_gate("G3: 関数を含む括らない並びを , の直の被演算子にできません(括ります)")
                     out.append(fold_couple(vs))
                 else: out.append(fold_couple(vs))
+            elif STRICT_GATES and m[0] == "post" and m[1] == "~" and isinstance(_sv_ := ev(m[2], env), list) and not isinstance(_sv_, (Struct, dict, str)) \
+                    and not any(isinstance(e, Closure) for e in _sv_):
+                out.extend(e for e in _sv_ if not is_unit(e))         # 撒いた器は、その要素を並びの要素として揃いを見る(type_system.md §2「カンマの並び」の囲み。`1 , ys~ , 4` は `1 , 2 , 3 , 4`)
             elif STRICT_GATES:                                                     # R61・R124: 丸ごと残った関数は `_`(既定値の口だけが開いていれば埋める)
-                _e = comma_edge(ev(m, env), keep=True)
+                _e = comma_edge(ev(m, env), keep=True, defer=True)
                 if _e is DROPPED: dropped = True
                 else: out.append(_e)
             else: out.append(ev(m, env))
+        if STRICT_GATES and any(isinstance(v, FillEdge) for v in out):     # R124・R61 の 2: 既定値で埋まる辺は、辺を数えてから決める
+            _rest_ = [v for v in out if not is_unit(v)]
+            if len(_rest_) == 1 and id(n) not in EVAL_PRODS and not any(isinstance(v, FnEdge) for v in out): return _rest_[0].v      # 1つだけ残れば関数のまま
+            out = [v.filled if isinstance(v, FillEdge) else v for v in out]                  # 2つ以上残るか評価する所なら既定値で埋める(R107・R124)
         if STRICT_GATES and any(isinstance(v, FnEdge) for v in out):       # R137・V4 の 1〜3: `_` の辺は消え、1つだけ残れば `,` ごと消えてその辺のまま(括りの中・定義の右辺なら関数)。2つ以上なら関数の辺は `_`
             _others = [v for v in out if not is_unit(v)]
             if len(_others) == 1 and id(n) not in EVAL_PRODS: return _others[0].v
@@ -5305,7 +5373,7 @@ def _ev(n, env):
         if not isinstance(v, int): return UNIT
         if isinstance(v, UInt): return UInt(~v & UMASK)
         r = ~v
-        if INTCHK[0] and type(r) is int and (r > INT_MAX or r < -INT_MAX):
+        if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(r) is int and (r > INT_MAX or r < -INT_MAX):      # --strict も算術と同じに溢れを見る(V5)
             ovf_note(f"Int(64 bit)の溢れなので `!_` です: !!{v} の答え {r} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT
         return r
     if k == "abs":
@@ -5335,6 +5403,7 @@ def _ev(n, env):
             return native_var(lambda args: len(args))
         if n[1][0] == "addr" and n[1][1] in (("hole",), ("not", ("hole",))): return 1   # ||$_||・||$!_|| はどちらも1つの値
         v = ev(n[1], env)
+        if STRICT_GATES and v is ID: return UNIT          # R27: 括った `||(_)||` と `||i||`(恒等射)も囲みごと `!_`。恒等射は知らせない
         if isinstance(v, Closure) and not v.dead:
             if STRICT_GATES:                             # R27: `||f||` も関数に演算子を直接当てた解なし。囲みごと `!_`(leftover-lambda)
                 warn("leftover-lambda", LEFTOVER_MSG + "(`||f||` の中が関数。R27)"); return UNIT
@@ -6368,7 +6437,13 @@ def _r144_scan(text, ctx):
         if t.kind == "OPEN":
             stack.append({"ctx": "field", "colons": 0, "left": []}); continue
         if t.kind == "CLOSE":
-            if len(stack) > 1: stack.pop(); stack[-1]["left"].append(t)
+            if len(stack) > 1:
+                pop_ = stack.pop()
+                if ctx == "def" and len(stack) == 1 and not stack[0]["left"] and pop_["colons"] == 0 and len(pop_["left"]) == 1 and pop_["left"][0].kind == "OP" \
+                        and n_ + 1 < len(toks) and toks[n_ + 1].kind == "OP" and toks[n_ + 1].text == ":":
+                    nm_ = Tok.__new__(Tok); nm_.__dict__.update(t.__dict__); nm_.kind = "ID"; nm_.text = "[" + pop_["left"][0].text + "]"
+                    stack[-1]["left"].append(nm_); continue      # 演算子の上書き `[+] : a b ? …`(unit.md §0.3、利用者 2026-10-05): 括った演算子は上書きする名前
+                stack[-1]["left"].append(t)
             continue
         if t.kind == "OP" and t.text == ":":
             left = seg["left"]; q_ = any(x.kind == "OP" and x.text == "?" for x in left)
@@ -7111,7 +7186,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-11-30 23:55 JST"
+VERSION = "alpha1 実装 2026-12-01 10:10 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""
