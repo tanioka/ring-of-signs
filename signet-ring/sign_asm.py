@@ -625,6 +625,13 @@ class FnGen:
             emit_imm(self.lines, reg, NICHE_BITS if c is None else c, n[1]); return
         raise AsmError("内部の誤り: simple でない項")
 
+    def emit_fit_fail(self, fail):
+        """返す器が置き場に入らない時。段の数を見積もった関数(数え下げ)は、見積もりの外れなので罠(原因の印 2)で止める(途中まで伸ばした器を答えにしない)。
+        ほかは何も書かず、器は作らない(`__`。stack_abi.md §4.7)"""
+        if self.name in getattr(self.prog, "count_est", ()):
+            self.emit("b.hi .Ltrap_work", "入らない: 段の数の見積もりが外れた(罠)"); self.prog.work_trap = True; self.prog.trap_used = True
+        else: self.emit("b.hi %s" % fail, "入らなければ何も書かず、器は作らない(`__`)")
+
     def emit_lenchk(self, n):
         """器を前から要素を取る口へ渡す包み(spread_rewrite): 長さが口の数と合うときだけ要素を並べて呼ぶ。合わなければ罠(原因の印 3)"""
         o, self.ext_ok = self.ext_ok, True
@@ -2814,7 +2821,7 @@ class FnGen:
             self.emit("str x9, [x29, #%d]" % self.off(tot))
         self.emit("ldr x9, [x29, #%d]" % self.off(tot))
         self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る個数")
-        self.emit("cmp x9, x10"); self.emit("b.hi %s" % fail, "入らなければ何も書かず、器は作らない(`__`)")
+        self.emit("cmp x9, x10"); self.emit_fit_fail(fail)
         if inpl is not None:
             self.emit("sub x10, x10, x9"); self.emit("str x10, [x29, #%d]" % self.off(cap), "直に書かせる呼びに残す個数")
         self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest))
@@ -2972,7 +2979,7 @@ class FnGen:
                     self.emit("str x11, [x29, #%d]" % self.off(cells[i][0]), "結果の先頭(この関数の一時の置き場)"); self.emit("str x12, [x29, #%d]" % self.off(cells[i][1]))
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x12"); self.emit("str x9, [x29, #%d]" % self.off(tot))
         self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る長さ")
-        self.emit("cmp x9, x10"); self.emit("b.hi %s" % fail, "入らなければ何も書かず、器は作らない(`__`)")
+        self.emit("cmp x9, x10"); self.emit_fit_fail(fail)
         if inpl is not None: self.emit("sub x10, x10, x9"); self.emit("str x10, [x29, #%d]" % self.off(cap), "直に書かせる呼びに残す長さ")
         self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("str x9, [x29, #%d]" % self.off(self.scur), "書く位置")
         for i, (kd, d) in enumerate(plan):
@@ -4700,6 +4707,33 @@ class Program:
             return None
         return eaten
 
+    def count_base_ok(self, f, body):
+        """数え下げの見積もりを使ってよい関数か: 自分を呼ばない返す所(底)が `!_` にならない(底の `!_` を展開した並びは、器の長さでは表せない)。"""
+        def calls_f(x):
+            if isinstance(x, tuple) and x:
+                if x[0] == "id" and len(x) == 2 and x[1] == f: return True
+                return any(calls_f(y) for y in x[1:] if isinstance(y, (tuple, list)))
+            if isinstance(x, list): return any(calls_f(y) for y in x)
+            return False
+        try: return not any(self.maybe(v) for v in self.ret_nodes(body) if not calls_f(v))
+        except AsmError: return False
+    def count_index(self, x, f):
+        """x が f 自身の呼びで、Int の仮引数 n を `n - c`(c ≥ 1 の定数)にして渡し、器の仮引数は同じか短くして渡す形なら n の番号(数え下げ)。"""
+        x = self.strip(x)
+        if not (f in self.fns and x[0] == "seq" and x[1][0] == ("id", f) and len(x[1]) - 1 == len(self.fns[f])): return None
+        cnt = None
+        for j, a in enumerate(x[1][1:]):
+            kd = self.pkind[f][j] if j < len(self.pkind[f]) else None
+            if kd in WIDE:
+                if self.same_or_shrunk(a, f, j): continue
+                return None
+            if kd == "I" and cnt is None:
+                a_ = self.strip(a)
+                if a_[0] == "bin" and a_[1] == "-" and self.strip(a_[2]) == ("id", self.fns[f][j]):
+                    c_ = self.const_int(a_[3])
+                    if c_ is not None and c_ >= 1: cnt = j
+        return cnt
+
     def same_or_shrunk(self, a, f, j):
         """f の自分への呼びの第 j 引数 a が、仮引数のまま、か、その末尾切り出し(同じか短い)か。短くなる方向なら返る器の上界は変わらない。"""
         if self.strip(a) == ("id", self.fns[f][j]): return True
@@ -5695,6 +5729,7 @@ class Program:
                 hops = []                                       # 輪を 1 辺回る枝: (相手, その枝が足す個数, 辺で減る器の長さの和)(輪の関数だけ)
                 for v in self.ret_nodes(body):
                     k, t, rec, hop = 0, {}, None, False
+                    cnt_rec = False
                     heads = []                                  # 入れ子の仮引数の内側 `p ' i` の展開 [(p の番号, i)]
                     hop_x = hop_e = None
                     items = self.builds(v)
@@ -5713,6 +5748,11 @@ class Program:
                                 if xs_[0] == "seq" and xs_[1][0][0] == "id" and xs_[1][0][1] in rings[f]:
                                     raise AsmError("%s: 相互再帰の相手 %s を、器を食わずに呼んでいます(回る回数が測れない)" % (f, xs_[1][0][1]))
                             ej = self.eat_index(x, f)
+                            if ej is None and self.estimate and rec is None and self.count_base_ok(f, body):
+                                cj = self.count_index(x, f)              # Int を数え下げる自己呼びの展開(`(f (n - 1) …)~ m`): 段の数は max(n, 0) 以下と見積もる
+                                if cj is not None:
+                                    self.note_estimate(f, "自分への呼びを展開して返す器を伸ばす段の数を、数え下げる Int の仮引数 %s の値で見積もった" % self.fns[f][cj])
+                                    rec = cj; rec_seen = True; cnt_rec = True; self.__dict__.setdefault("count_est", set()).add(f); continue
                             if ej is not None:             # 器を食う自己呼びの展開: T(n) = k + T(n-1)。段ごとの定数 k が係数(設計者の selfConsumes)
                                 if rec is not None: raise AsmError("%s: 1 つの枝で自分を 2 回食う形はまだ出せません" % f)
                                 gj = self.grow_check(f, self.strip(x)[1][1:])
@@ -5734,7 +5774,7 @@ class Program:
                                         if t[("m", rec)] == 0: del t[("m", rec)]
                                         once[("m", rec)] = once.get(("m", rec), 0) + 1
                             if t: raise AsmError("%s: 食いながら別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % f)
-                            k, t = 0, ({rec: k} if k else {})              # 底 + k × ||食われる器||(k は 1 段で足す個数)
+                            k, t = (k if cnt_rec else 0), ({rec: k} if k else {})              # 底 + k × ||食われる器||(k は 1 段で足す個数)。数え下げは段の数を max(n, 0) + 1 と見る
                             for kk, cc in once.items(): t[kk] = t.get(kk, 0) + cc
                         if hop:
                             # 食われる入れ子の先頭の内側 `p ' i`(i < a)の展開は、輪を 1 辺回るごとに別の内側なので、全体で内側の長さの総和 1 回ぶん
@@ -7484,7 +7524,9 @@ class Program:
             walk(body, f, env)
         for n in self.nodes:
             if n[0] not in ("def", "dyn"): walk(n, None, {})
-        if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw))
+        if rw and SPREAD_REST[0] and any(v is not None for _, v in rw) and any(v is None for _, v in rw):
+            rw = {(i, v) for i, v in rw if v is not None}      # 長さの分かる呼びを先に直す: 直すと仮引数の種類が変わり(`bd 5 [0]` の acc は Int)、ほかの呼びの長さも分かりうる
+        if rw: raise SpreadRewrite("器を前から要素を取る口へ渡す呼びを、長さを確かめる包みに直します", sorted(rw, key=str))
 
     def generate(self, target="bare", source=None):
         self.target = target
@@ -8286,7 +8328,7 @@ def spread_rewrite(nodes, ns):
             body = ("block", ("seq", [("block", call)] + flat[n_ - k:]), "lenchk", L, xs, True)
         elif L and L > m and not lastd and t == 0:
             # 余りの要素を答えのあとに積む(`f [1 2 3]` は `(f 1 2) 3`)。長さは L ちょうどを確かめる
-            body = ("block", ("seq", [("block", call)] + [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(m, L)]), "lenchk", L, xs, True)
+            body = ("block", ("seq", [("post", "~", ("block", call)) if SPREAD_REST[0] else ("block", call)] + [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(m, L)]), "lenchk", L, xs, True)
         elif L is None and not lastd and t == 0 and m >= 1 and SPREAD_REST[0]:
             # 長さが実行で決まる器: 口より長ければ、余り(m 番目から後ろ)を答えのあとに積む(R142。インタープリタの apply_spread)。
             # ちょうどなら答えそのもの。短い(部分適用)は種類が変わるので罠のまま
