@@ -3395,6 +3395,8 @@ def _arith_core(op, a, b):
             return r if a >= 0 else -r
         return a % b
     if op == "^":
+        if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(a) is int and type(b) is int and b > 0 and abs(a) > 1 and (a.bit_length() - 1) * b >= 63:
+            ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} ^ {b} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT      # 計算せずに分かる溢れ(|a|^b ≥ 2^63)
         if isinstance(a, int) and isinstance(b, int) and b > 0 and abs(a) > 1 and b * a.bit_length() > BIT_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {BIT_LIMIT:,} ビット)")
         if isinstance(a, float) or isinstance(b, float): return f_pow(float(a), float(b))      # Float は IEEE 754: 桁あふれ ±∞・0.0 の負の冪 +∞・負の数の小数冪 NaN
         if STRICT_GATES and isinstance(a, int) and isinstance(b, int) and b < 0:      # V5・V11: 負の指数の冪は当たる演算が無く _
@@ -3409,6 +3411,8 @@ def _arith_core(op, a, b):
         if op == ";;": return a ^ b
         if op == "<<" or op == ">>":
             if b < 0: return UNIT                      # 負のシフト量: 仕様は未決(type_system.md「k が負の形は未決」)。Python の ValueError で落とさず、決まらない値 __ にする(判断。仕様で決まれば合わせる)
+            if op == "<<" and ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and type(a) is int and a != 0 and b >= 64:
+                ovf_note(f"Int(64 bit)の溢れなので `!_` です: {a} << {b} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)"); return UNIT    # 計算せずに分かる溢れ
             if op == "<<" and b > BIT_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {BIT_LIMIT:,} ビット)")
             return a << b if op == "<<" else a >> b
         raise KeyError(op)
@@ -7183,7 +7187,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-12-01 15:20 JST"
+VERSION = "alpha1 実装 2026-12-01 18:30 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""
