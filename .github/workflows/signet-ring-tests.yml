@@ -40,8 +40,10 @@ jobs:
           python-version: "3.13"
       - name: 速い試験
         run: |
-          set -e
-          for t in test_*.py; do echo "== $t"; python3 "$t" | tail -3; done
+          set -o pipefail
+          fail=0
+          for t in test_*.py; do echo "== $t"; python3 "$t" 2>&1 | tail -3 || { echo "失敗: $t"; fail=1; }; done
+          exit $fail
 
   list:
     runs-on: ubuntu-latest
