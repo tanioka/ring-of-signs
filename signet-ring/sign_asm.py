@@ -3398,6 +3398,35 @@ class FnGen:
             self.niche(); self.emit("mov x0, x13", "リストの比べは __"); return
         if false_label is not None and len(ops) == 1 and "S" in kinds and all(k in ("S", "C") for k in kinds):
             return self.gen_strcmp(operands, ops[0], kinds, false_label)
+        if len(ops) == 1 and "I" in kinds and any(k in ("C", "S") for k in kinds) and all(k in ("I", "C", "S") for k in kinds) and (false_label is not None or kinds[0] in ("I", "C")):
+            # 数と文字・文字列の比べ(type_system: 種類の違う物の比べ): `=`・`<` ほかは外れ(`!_`)、`!=`・`!==` は成り立って左の値(処理系と同じ)
+            op_ = ops[0]
+            if op_ in ("!=", "!=="):
+                # 左右とも評価する(`!_` の側があれば、`!_` でない側。どちらも `!_` でない時は左)
+                if false_label is not None:
+                    for o_, k_ in zip(operands, kinds):
+                        if k_ == "I": self.gen(o_)
+                        elif k_ == "C": self.gen_char_value(o_)
+                        else:
+                            sv_, self.ext_ok = self.ext_ok, True
+                            try: self.load_list(o_, "x9", "x10")
+                            finally: self.ext_ok = sv_
+                    return
+                if self.mu(operands[0]) or self.mu(operands[1]): raise AsmError("`!_` になりうる数と文字の `!=` を値として使う形はまだ出せません")
+                (self.gen if kinds[1] == "I" else (self.gen_char_value if kinds[1] == "C" else (lambda o: self.load_list(o, "x9", "x10"))))(operands[1])
+                (self.gen if kinds[0] == "I" else self.gen_char_value)(operands[0])
+                return
+            for o_, k_ in zip(operands, kinds):          # 項は左から評価する
+                if k_ == "I": self.gen(o_)
+                elif k_ == "C": self.gen_char_value(o_)
+                else:
+                    sv_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(o_, "x9", "x10")
+                    finally: self.ext_ok = sv_
+            if false_label is not None: self.emit("b %s" % false_label, "数と文字の比べは外れ"); return
+            if kinds[0] == "C": self.emit("mov x0, #0", "文字の `!_` は 0")
+            else: self.niche(); self.emit("mov x0, x13", "数と文字の比べは `!_`")
+            return
         if ck not in ("I", "C") or any(k != ck for k in kinds):
             raise AsmError("比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはまだ出せません)")
         isc = ck == "C"
@@ -9976,6 +10005,7 @@ def pre_lower(nodes, layer=None):
                     h_ = next((nd for nd in out if nd[0] == "def" and nd[1] == unb(y[1][0])[1]), None)
                     return h_ is not None and h_[2][0] == "lam" and len(h_[2][1] or []) > len(y[1]) - 1       # 部分適用
                 return False
+            if len(u[1]) == 1: return not fnish(u[1][0])                     # `!_` で1つ残った `,` の並び(`5 , (3 < 2)` は 5 1つの List。※3)
             return not litonly(u) and len(u[1]) >= 2 and not any(fnish(y) for y in u[1])
         if u[0] == "seq" and len(u[1]) >= 2:
             h = unb(u[1][0])
@@ -10296,6 +10326,49 @@ def fold_fn_addr_eq(nodes):
                 return ("addr", ("id", f)) if (eq if y[1] == "==" else not eq) else UNIT_
         return y
     return [walk(nd) for nd in nodes]
+
+def lower_hole_calls(nodes):
+    """点なしの穴 `_` で口を空けた呼び(`add 1 _`・`sub3 10 _ 2`・`add3 1 _ _`)を、穴ごとに仮引数を持つラムダ
+    `[h1 h2 ? f … h1 … h2]` に直す(処理系の読み: 穴の口を左から順に受ける関数。R44・R46)。出す側はラムダ(外の名前を掴む物も)を出せる。
+    直すのは、頭がファイルのいちばん外の関数(仮引数が全部名前)で、実引数の数がその口の数と同じ所だけ(数が合わない形は処理系も `!_`)。
+    置く所: 関数の番地 `$(…)`・`$[…]` の中と、定義の右辺(`inc : add 1 _`)"""
+    fdefs = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[1], str) and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and isinstance(d[2][1], list) \
+                and all(isinstance(q, tuple) and q and q[0] == "name" and (len(q) < 3 or q[2] is None) for q in d[2][1]):
+            fdefs[d[1]] = len(d[2][1])
+    HOLE_ = ("not", ("hole",))
+    k_ = [0]
+    def holed(x):
+        u = x
+        while isinstance(u, tuple) and u and u[0] == "block" and len(u) == 2: u = u[1]
+        if not (isinstance(u, tuple) and u and u[0] == "seq" and u[1] and u[1][0][0] == "id" and u[1][0][1] in fdefs): return None
+        args = u[1][1:]
+        if HOLE_ not in args or len(args) != fdefs[u[1][0][1]]: return None
+        ps, out = [], [u[1][0]]
+        for a in args:
+            if a == HOLE_:
+                k_[0] += 1; nm = "_h%d_q" % k_[0]; ps.append(("name", nm, None)); out.append(("id", nm))
+            else: out.append(a)
+        return ("lam", ps, ("seq", out))
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "addr" and len(x) == 2:
+            l_ = holed(x[1])
+            if l_ is not None: return ("addr", ("block", l_))
+        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    out = []
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple):
+            l_ = holed(d[2])
+            if l_ is not None:
+                d2 = ("def", d[1], l_) + tuple(d[3:])
+                out.append(("export", d2) if nd[0] == "export" else d2); continue
+        out.append(walk(nd))
+    return out
 
 def merge_default_partials(nodes):
     """R124・value_spec V4: 括りの中の、既定値の口だけが開いた部分適用は関数のまま。`(gq 1) 5` は `gq 1 5`(既定値で埋める前に、後ろの実引数を
@@ -10765,6 +10838,7 @@ def main(argv):
         nodes_ = dedup_defs(nodes_, path)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
+        nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
         try: lay_ = sign_interp.file_layer(path) if sign_interp.STRICT_GATES else None

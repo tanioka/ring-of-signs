@@ -1,5 +1,5 @@
 q01: strict=0            default=0            sasm=0             
-q02: strict=[7]          default=[7]          sasm=LIST[0]=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途 want 7  <<<
+q02: strict=[7]          default=[7]          sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
 q03: strict=2            default=2            sasm=2             
 q04: strict=3            default=3            sasm=3             
 q05: strict=2            default=2            sasm=2             
