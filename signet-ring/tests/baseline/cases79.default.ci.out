@@ -179,7 +179,7 @@ k178: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-92233720
 k179: strict=!_           default=!_           sasm=!_            
 k180: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 k181: strict=!_           default=!_           sasm=!_            
-k182: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k182: strict=!_           default=!_           sasm=0               <<<
 k183: strict=`abc`        default=`abc`        sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
 k184: strict=3            default=3            sasm=3             
 k185: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 文字列の中のエスケープ(\)はまだ出せません   <<<
@@ -298,8 +298,8 @@ k297: strict=`llo9`       default=`llo9`       sasm=ASMERR t.sn: 出せません
 k298: strict=\y           default=\y           sasm=\y            
 k299: strict=\n           default=\n           sasm=\n            
 k300: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
-k301: strict=`0ello`      default=`0ello`      sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
-k302: strict=`llo1`       default=`llo1`       sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k301: strict=`0ello`      default=`0ello`      sasm=`0ello`       
+k302: strict=`llo1`       default=`llo1`       sasm=`llo1`        
 k303: strict=[10, 6]      default=[10, 6]      sasm=[10, 6]       
 k304: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
 k305: strict=[-7, 7]      default=[-7, 7]      sasm=[-7, 7]       
@@ -317,7 +317,7 @@ k316: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 k317: strict=[1, 1, 1]    default=[1, 1, 1]    sasm=[1, 1, 1]     
 k318: strict=!_           default=!_           sasm=!_            
 k319: strict=[\1, \c, 5, 6, 7] default=[\1, \c, 5, 6, 7] sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を h の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(lis  <<<
-k320: strict=`cdef0`      default=`cdef0`      sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k320: strict=`cdef0`      default=`cdef0`      sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
 k321: strict=\a           default=\a           sasm=\a            
 k322: strict=`a`          default=`a`          sasm=`a`           
 k323: strict=\h           default=\h           sasm=\h            
@@ -340,10 +340,10 @@ k339: strict=!_           default=!_           sasm=0               <<<
 k340: strict=\h           default=\h           sasm=\h            
 k341: strict=!_           default=!_           sasm=0               <<<
 k342: strict=\e           default=\e           sasm=\e            
-k343: strict=`lo world00` default=`lo world00` sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
-k344: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=`lo world00` sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
-k345: strict=`lo00`       default=`lo00`       sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
-k346: strict=`lo00`       default=`lo00`       sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k343: strict=`lo world00` default=`lo world00` sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
+k344: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=`lo world00` sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
+k345: strict=`lo00`       default=`lo00`       sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
+k346: strict=`lo00`       default=`lo00`       sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
 k347: strict=2            default=2            sasm=2             
 k348: strict=6            default=6            sasm=6             
 k349: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: --strict: 裸の名前 i を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器  <<<
@@ -392,7 +392,7 @@ k391: strict=\~           default=\~           sasm=ASMERR t.sn: 出せません
 k392: strict=!_           default=!_           sasm=!_            
 k393: strict=!_           default=!_           sasm=!_            
 k394: strict=13           default=13           sasm=13            
-k395: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k395: strict=6            default=6            sasm=6             
 k396: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
 k397: strict=16           default=16           sasm=16            
 k398: strict=15           default=15           sasm=15            
@@ -447,7 +447,7 @@ k446: strict=!_           default=!_           sasm=!_
 k447: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k448: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k449: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k450: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k450: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 cnt の  <<<
 k451: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: `||x||` はリスト・文字列・規則の長さだけ出せます(それ以外はまだ) [関数 q$k0C  <<<
 k452: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k453: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
@@ -457,18 +457,18 @@ k456: strict=11           default=11           sasm=11
 k457: strict=789          default=789          sasm=789           
 k458: strict=7            default=7            sasm=7             
 k459: strict=10           default=10           sasm=10            
-k460: strict=6            default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mkrow1_q の中]   <<<
-k461: strict=6            default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k462: strict=6            default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k463: strict=6            default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
+k460: strict=6            default=6            sasm=6             
+k461: strict=6            default=6            sasm=6             
+k462: strict=6            default=6            sasm=6             
+k463: strict=6            default=6            sasm=6             
 k464: strict=6            default=6            sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mkrow1_q の中]   <<<
-k465: strict=157          default=157          sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k466: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k467: strict=22           default=22           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k468: strict=12           default=12           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr) [関数 g の中]   <<<
+k465: strict=157          default=157          sasm=157           
+k466: strict=4            default=4            sasm=4             
+k467: strict=22           default=22           sasm=22            
+k468: strict=12           default=12           sasm=12            
 k469: strict=ERR G7: !_ は関数の実引数の位置にだけ置けます(穴の位置の外)   → 修正案: `!_` は ` default=11           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mkrow1_q の中]   <<<
-k470: strict=21           default=21           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k471: strict=16           default=16           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mkrow2_q の中]   <<<
+k470: strict=21           default=21           sasm=21            
+k471: strict=16           default=16           sasm=16            
 k472: strict=9            default=9            sasm=9             
 k473: strict=81           default=81           sasm=81            
 k474: strict=9            default=9            sasm=9             
