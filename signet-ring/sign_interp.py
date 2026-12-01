@@ -5063,7 +5063,7 @@ def _ev(n, env):
         return v
     if k == "bin":
         op = n[1]
-        if STRICT_GATES and op in ("|", ";") and len(n) == 4 and not OVERRIDES: return ev_unit_op(n, env)       # R137・V7: 辺は関数のまま読み、`_` の辺は消える
+        if STRICT_GATES and op in ("|", ";") and len(n) == 4 and not (OVERRIDES and env.owner("[" + op + "]") is not None): return ev_unit_op(n, env)      # 上書きは、その演算子([|]・[;])を上書きした時だけ勝つ(ほかの演算子の上書きで単位律を外さない)       # R137・V7: 辺は関数のまま読み、`_` の辺は消える
         if STRICT_GATES and (op in CMP_ADDR or op in ("&", "|") or op == "#"): eval_place(n[3]); (eval_place(n[2]) if op != "#" else None)      # R76・R107: 比べと論理の被演算子は評価する所
         if STRICT_GATES and op == "#" and len(n) == 4 and cross_kind_write(n, env): return UNIT      # R62: 種類を跨ぐ書き込みは何も書かず `!_`
         if op == "'":
@@ -6964,7 +6964,9 @@ def depth_gate(a):
         strict_gate(f"G7: 括りの仮引数に渡る物の入れ子が上限({DEPTH_GATE[0]} 段)を超えました。形が1段ずつ深くなる再帰(`f : [x ~xs] ? f [xs xs]`)は、実体の鍵が深くなり続けて止まりません(実体の守り・深さの門。上限は 32 × 書いた括りの関数の数 + 1 に、書いた形の深さを掛けた数)")
 
 def run(src, env=None):
+    global OVERRIDES
     fresh = env is None
+    if fresh: OVERRIDES = False                                  # 演算子の上書き([op] : …)は、その実行の中だけ(前の実行の上書きを持ち越さない。REPL は env を渡して続ける)
     env, results = env or Env(), []
     DEFERRED.clear() if fresh else None
     (CUT_SEEN.clear(), DUP_SEEN.clear(), OVF_SEEN.clear(), NOTE_SEEN.clear()) if fresh else None

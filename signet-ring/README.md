@@ -43,6 +43,8 @@ DT_CHECKINT=1 python3 dt.py tests/cases41.txt default      # 既定のモード(
 ```
 
 - 出力を `tests/baseline/<名前>.strict.out`・`<名前>.default.ci.out` と比べる。行末の `<<<` は両者の答えが違う所。
+- `cases79.txt` は countersign の試験の源(出どころは `cases79_origin.tsv`)。
+- ほかに `python3 test_laws.py`(法則ごとの試験。countersign から移した。期待の違う物は `test_laws_signet.py` に理由つき)、`python3 test_sir.py`(SIR の道)と、countersign から移した `test_*.py`。くわしくは `docs/port_countersign.md` の「試験を移した」。
 - `cases74.txt`（番地の演算の表）は layer で答えが変わる。L4 の基準は `cases74.L4.strict.out`（`option.ms` の無い場所で走らせる）、L0 の基準は `cases74.L0.*.out`（`tests/L0/option.ms` と同じ `layer : 0` の場所で走らせる）。
 
 ## 決めごと（利用者の決め・実装の決め）

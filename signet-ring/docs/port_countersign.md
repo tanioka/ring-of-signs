@@ -43,3 +43,35 @@ countersign(tanioka/countersign)と signet-ring は、countersign の最初の�
 | c2d19a0 | R144: `:` の役の断り | 既にある | signet-ring も R144(branch-chain など)を持つ。G7 の `,` の綴りは 2307d5a の直しで入っている |
 
 ほかに、表に無いコミット(`git am` で衝突無く当たり、試験が変わらなかった物)は、そのまま移した: 3957123・3eb22ed・adb8ad1・52f4374・9c1fcdb・00e90d8(G7・G19 の検査)、477033b(底の行が字面だけの再帰の誤答)、c98f231(`--tree`)、c3b431a(R21)、43cede3(枝と兄弟の末尾呼び出し。Int の域だけにした)、2b10cee(R79)、b0329d3(`s * 0` は `!_`)、c9f813b(兄弟への末尾呼び出し。`call_unit` は `unit_result` に戻した)、5c6a8f2(REPL の履歴)、4453dd5(字面の範囲外のスライス)、150831f(公開の印のファイルの取り込み)。
+
+## 試験を移した(2026-12-01)
+
+countersign の試験 84 本を、signet-ring の読みで使える形にして移した。期待が signet-ring の読みと違う物は、仕様に照らして理由を書き、決まらない物は設計者への問いにした。
+
+- **`test_laws.py`(法則ごとの試験、3184 件)**: そのまま移した(`test_laws_1113.json`・`test_laws_1117.json` も)。countersign の期待と違う 88 件は `test_laws_signet.py` に、(法則 ID, 食い違いの文面)を鍵に理由を置いた。文面には今の答えが入るので、答えが変われば鍵が合わずに食い違いとして出る。内訳: 綴り `!_`(旧綴り `__`)38、撒く μ(N14)12、前置 `~` の段(N21)9、R144 と R131 の断りの順 8、G-mix 4、平らに繋ぐ 3、ほか。3184/3184 通る。
+- **`tests/cases79.txt`(711 件)**: 16 本の試験がデータの並びに書いていた源(`test_asm` の CASES・REFUSE・STR\_CASES、`test_spec1117`、`test_inline`、`test_pe`、`test_fast` ほか)を `dt.py` の形にした。出どころは `tests/cases79_origin.tsv`。試験の道具が足していた前置きの定義(`test_spec1117` の D、`test_asm_strict` の G\_)は源に入れた。式で組み立てていた 34 件は移していない。
+  - 基準(`tests/baseline/cases79.*`)は今の答え。インタープリタとコンパイラが違う所(`<<<`)は `--strict` で 275 件: コンパイラが断る 237 件、値が違う 35 件(多くは文字・文字列の `!_` を 0 で持つ表示の違い)、インタープリタだけが断る 3 件。値の違ううち誤答と分かった物は `interp_vs_compiler.md` に記録した。
+  - countersign が期待を書いていた 88 件(`test_spec1117`・`test_origin`・`test_nopanic` の CHECK\_INT)は、77 件が合う。合わない 11 件は下の表。
+- **そのまま通る試験 10 本**: `test_bounds`・`test_fuse`・`test_types_mono`・`test_types_pass1a`・`test_strict_rules`・`test_symbol`・`test_repl_history`・`test_pure_cat`・`test_pure_char`・`test_law5253`(移した `sign_types` などの部品の試験を含む)。
+
+| cases79 | 源 | countersign の期待 | signet-ring | 扱い |
+| --- | --- | --- | --- | --- |
+| k533 | `0x1000 + 8`(--check-int) | 4104 | `!_` | signet-ring の決め: Address と Int は混ぜない(R62) |
+| k692 | `f9 : x ? @[$v]` ⏎ `v : f9 1` ⏎ `v` | name-cycle で断る | `!_` | signet-ring の決め: 値の輪は知らせて `!_`(#302 の 3) |
+| k690 | `[<<] _ 2` | G7 | G5 で断る | どちらも断る。門の名前だけが違う |
+| k693 | `g : [~t] ? f3 t~` ⏎ `g (3 < 2)` | G19 | G16 で断る | どちらも断る。門の名前だけが違う |
+| k694 | `$[[x] ? f2 (5 inc) 1]` | G20 | 関数の番地 | R47(逆適用の廃止): `5 inc` は 5 |
+| k538・k539 | `i : _` ⏎ `\|\|i\|\| 5` | 5 | `[1, 5]` | 未判定(R27: `\|\|f\|\|` は解なしの `!_`) |
+| k659 | `[<] ($inc + 1) 3` | `!_` | 3 | 未判定 |
+| k662 | `(gq 1 , w) 5`(`gq` は y に既定値) | 6 | `[2, 5]` | 未判定(R107: 既定値の口だけが開いた部分適用を埋める所) |
+| k679・k680 | `$f == $g`(本体の形が同じ関数) | `$f` | `!_` | 未判定(関数の番地の等しさ) |
+
+**移していない試験**(主な理由ごと):
+
+- countersign の見本・装置・`std.sn` に乗る(signet-ring は別の見本と `std.sn` を持つ): `test_aht25`・`test_audio`・`test_bus`・`test_console`・`test_db`・`test_db_c`・`test_devices`・`test_font`・`test_gpio`・`test_iot`・`test_mqtt`・`test_net`・`test_asm_net`・`test_asm_dev`・`test_asm_real`・`test_pure_dev`・`test_scratch`・`test_sys`・`test_std`・`test_install`・`test_editor`
+- signet-ring に無い部品の試験: `test_forth`・`test_lint`・`test_sexp`・`test_plan`・`test_st`・`test_spec_tree`・`test_tree_gaps`・`test_fmt`
+- 移さなかった作り(`strict_rewrite`・countersign の生成器の命令列の証明): `test_asm_rec_fuzz`・`test_strict_flow_fuzz`・`test_asm_spec`・`test_sirzasm_compile`・`test_sirzbuild_lean`・`test_sirzspell_lean`
+- countersign の試験の道具(`test_asm.py` の模擬機・ベンチの源)に乗る: `test_opt`・`test_peep`・`test_neon`・`test_asm_par`・`test_par`・`test_asm_open`・`test_share`・`test_check`・`test_cache`・`test_depth`・`test_types_sound`・`test_pure`・`test_pure_float`・`test_pure_lex`・`test_pure_list`・`test_pure_ls`・`test_pure_nq`・`test_pure_str`(データの並びの源は cases79 に入れた物がある)
+- 採らなかった読み: `test_branch_depth`(a33b9d6、N20)、`test_xfile`・`test_import_export`(CLI が最後の行の値を出す前提。V9)
+
+**移す途中で直した物**: 演算子の上書き(`[+] : a b ? …`)が、次の実行に持ち越され、上書きしていない `|`・`;` の単位律(R137・V7)まで外していた(`_ | 5` が `_`)。上書きはその実行の中だけにし、単位律を外すのはその演算子を上書きした時だけにした。
