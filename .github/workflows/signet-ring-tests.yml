@@ -1,0 +1,73 @@
+# signet-ring/ の試験の自動実行(ring-of-signs を本流にした 2026-12-01 から)。
+# 速い試験(test_*.py)と、dt.py の全件(インタープリタとコンパイラの答えを tests/baseline の基準と比べる。試験の組ごとに別の job)。
+# コンパイラの出力は a64emu.py(AArch64 の模擬)で走らせるので、実機は使わない。
+name: signet-ring-tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'signet-ring/**'
+      - '!signet-ring/docs/**'
+      - '.github/workflows/signet-ring-tests.yml'
+  pull_request:
+    paths:
+      - 'signet-ring/**'
+      - '!signet-ring/docs/**'
+      - '.github/workflows/signet-ring-tests.yml'
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: signet-ring
+
+concurrency:
+  group: signet-ring-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: test_*.py
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 速い試験
+        run: |
+          set -e
+          for t in test_*.py; do echo "== $t"; python3 "$t" | tail -3; done
+
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      cases: ${{ steps.ls.outputs.cases }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ls
+        run: |
+          echo "cases=$(ls tests/cases*.txt | xargs -n1 basename | sed 's/\.txt$//' | python3 -c 'import sys,json; print(json.dumps(sorted(l.strip() for l in sys.stdin)))')" >> "$GITHUB_OUTPUT"
+
+  dt:
+    name: dt ${{ matrix.case }}
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        case: ${{ fromJson(needs.list.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 基準と比べる
+        run: ./ci_dt.sh ${{ matrix.case }}
