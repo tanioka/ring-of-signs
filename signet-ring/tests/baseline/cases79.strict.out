@@ -222,7 +222,7 @@ k221: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x
 k222: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
 k223: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 3, 4]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
 k224: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[4, 4, 1, 2, 5] sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
-k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=[2, 3, 2, 1, 3, 4] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
 k226: strict=[2, 1, 3, 5, 5] default=[2, 1, 3, 5, 5] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
 k227: strict=[2, 3, 5, 5] default=[2, 3, 5, 5] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
 k228: strict=[0, 2, 3]    default=[0, 2, 3]    sasm=[0, 2, 3]     
@@ -346,7 +346,7 @@ k345: strict=`lo00`       default=`lo00`       sasm=`lo00`
 k346: strict=`lo00`       default=`lo00`       sasm=`lo00`        
 k347: strict=2            default=2            sasm=2             
 k348: strict=6            default=6            sasm=6             
-k349: strict=!_           default=9            sasm=ASMERR t.sn: 出せません: --strict: 裸の名前 i を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器  <<<
+k349: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: --strict: 裸の名前 i を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器  <<<
 k350: strict=6            default=6            sasm=6             
 k351: strict=5            default=5            sasm=5             
 k352: strict=9            default=9            sasm=9             
@@ -389,7 +389,7 @@ k388: strict=2.0          default=2.0          sasm=ASMERR t.sn: 出せません
 k389: strict=4.5          default=4.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
 k390: strict=!_           default=!_           sasm=!_            
 k391: strict=\~           default=\~           sasm=ASMERR t.sn: 出せません: c$k1C$k1C$k1C の第 2 引数に、種類の違う物(Int・リスト・文字列・規則)が渡  <<<
-k392: strict=!_           default=0x7          sasm=!_            
+k392: strict=!_           default=!_           sasm=!_            
 k393: strict=!_           default=!_           sasm=!_            
 k394: strict=13           default=13           sasm=13            
 k395: strict=6            default=6            sasm=6             
@@ -404,19 +404,19 @@ k403: strict=24           default=24           sasm=24
 k404: strict=6            default=6            sasm=6             
 k405: strict=2            default=2            sasm=2             
 k406: strict=1275         default=1275         sasm=1275          
-k407: strict=[0, 1, 2, 3, 4, 5] default=[0, 5, 4, 3, 2, 1] sasm=END trap        <<<
+k407: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=END trap        <<<
 k408: strict=0            default=0            sasm=0             
-k409: strict=[7, 1, 2, 3, 4, 8, 9] default=[7, 4, 3, 2, 1, 8, 9] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k409: strict=[7, 1, 2, 3, 4, 8, 9] default=[7, 1, 2, 3, 4, 8, 9] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
 k410: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=ASMERR エラー: t.sn:5:6: empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。  (両方断る)
 k411: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
-k412: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 3, 6, 2, 4, 1, 2] sasm=END trap        <<<
+k412: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=END trap        <<<
 k413: strict=[1, 1.5, 1.5, 1.5] default=[1, 1.5, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
-k414: strict=[77, 4, 5]   default=77           sasm=END trap        <<<
-k415: strict=[1, 1, 2, 3, 2] default=[1, 3, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k416: strict=[0, 101, 102, 103] default=[0, 103, 102, 101] sasm=END trap        <<<
+k414: strict=[77, 4, 5]   default=[77, 4, 5]   sasm=END trap        <<<
+k415: strict=[1, 1, 2, 3, 2] default=[1, 1, 2, 3, 2] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k416: strict=[0, 101, 102, 103] default=[0, 101, 102, 103] sasm=END trap        <<<
 k417: strict=!_           default=!_           sasm=END trap        <<<
 k418: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=END trap        <<<
-k419: strict=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] default=[[1, 6, 5, 4, 3, 2, 1, 2], [9]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
+k419: strict=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] default=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
 k420: strict=[3, 3, 4, 0] default=[3, 3, 4, 0] sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を sx の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
 k421: strict=7            default=7            sasm=7             
 k422: strict=5            default=5            sasm=5             
@@ -611,12 +611,12 @@ k611: strict=2            default=2            sasm=2
 k612: strict=3            default=3            sasm=3             
 k613: strict=11           default=11           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 k614: strict=7            default=7            sasm=7             
-k615: strict=[10, 6, 3]   default=13           sasm=END trap        <<<
+k615: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=END trap        <<<
 k616: strict=3            default=3            sasm=3             
 k617: strict=17           default=17           sasm=17            
 k618: strict=7            default=7            sasm=7             
 k619: strict=4            default=4            sasm=4             
-k620: strict=[3, 2, 2]    default=5            sasm=[3, 2, 2]     
+k620: strict=[3, 2, 2]    default=[3, 2, 2]    sasm=[3, 2, 2]     
 k621: strict=3            default=3            sasm=3             
 k622: strict=7            default=7            sasm=7             
 k623: strict=4            default=4            sasm=4             
