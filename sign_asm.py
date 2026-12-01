@@ -1101,6 +1101,29 @@ class FnGen:
         if op in ("+", "-", "/", "%", "^", "*"):
             try: kl_, kr_ = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
             except AsmError: kl_ = kr_ = None
+            if (kl_ == "L" or kr_ == "L") and kl_ in ("I", "L") and kr_ in ("I", "L") and not (op == "*" and kl_ == "L") \
+                    and all(self.may_one(x_) for x_, k_ in ((l, kl_), (r, kr_)) if k_ == "L"):
+                # 長さ 1 になりうる器(要素が `!_` で消えうる並び・余りが無い時の `[答え 余り…]`)が算術の項に立つ: 長さ 1 なら要素(R24 の [x] ≅ x)、
+                # それ以外は `!_`(インタープリタと同じ)。項は左から評価する
+                unit_, done_ = self.prog.label(), self.prog.label()
+                ts_ = []
+                for x_, k_ in ((l, kl_), (r, kr_)):
+                    if k_ == "I": self.gen(x_)
+                    else:
+                        o_, self.ext_ok = self.ext_ok, True
+                        try: self.load_list(x_, "x9", "x10")
+                        finally: self.ext_ok = o_
+                        self.emit("cmp x10, #1"); self.emit("b.ne %s" % unit_, "長さ 1 でない器の算術は __")
+                        self.emit("ldr x0, [x9]", "長さ 1 の器は中身と同じ(R24)")
+                    t_ = self.tmp(); ts_.append(t_); self.emit("str x0, [x29, #%d]" % self.off(t_))
+                self.emit("ldr x9, [x29, #%d]" % self.off(ts_[0])); self.emit("ldr x10, [x29, #%d]" % self.off(ts_[1]))
+                U_ = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))           # 要素は `!_` でありうる Int(解析のための形)
+                self.bin_tail(op, U_ if kl_ == "L" else l, U_ if kr_ == "L" else r)
+                self.emit("b %s" % done_)
+                self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13", "__")
+                self.lines.append("%s:" % done_)
+                self.free(); self.free()
+                return
             if (kl_ in ("L", "N") or kr_ in ("L", "N")) and kl_ in ("I", "L", "N") and kr_ in ("I", "L", "N") and not (op == "*" and kl_ in ("L", "N")):
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
@@ -1634,6 +1657,17 @@ class FnGen:
         self.lines.append("%s:" % done)
         for _ in ts: self.free()
         if ti is not None: self.free()
+
+    def may_one(self, x):
+        """器 x が、組み立てで要素が消えて 1 個だけ残りうるか(インタープリタはその時 Int になる。R24)。答えのあとに余りを積んだ器
+        (`f [5 6]` の `[答え 6]`)は 1 個でも器のままなので入れない。余りが実行時に決まる包み(upto)は、余りが無い時(答えそのもの)と、
+        答えが `!_` で余り 1 個の時(器のまま)を、出す側では分けられないので断る"""
+        P = self.prog
+        y = P.strip(x)
+        g = y[1][0][1] if y[0] == "seq" and y[1] and y[1][0][0] == "id" else None
+        if g is not None and g in P.upto_taint():
+            raise AsmError("答えのあとに余りを積むか(器)、余りが無く答えそのもの(Int)かが、実行時の長さで決まる呼び `%s …` を、算術・比べの項にする形はまだ出せません(R142)" % g)
+        return P.may_single(x, P.sp, P.relay)
 
     def keep_elem(self, e):
         return e[0] == "block" and len(e) > 3 and e[2] == "secelem" and e[3] not in ("<", "<=", ">", ">=", "=", "!=", "|", "&")
@@ -3154,6 +3188,33 @@ class FnGen:
                 for _ in vals: self.free()
                 return
         ck = kinds[0]
+        if len(operands) == 2 and ops[0] in ("<", "<=", ">", ">=", "=", "==") and set(kinds) <= {"I", "L"} and "L" in kinds \
+                and all(self.may_one(o_) for o_, k_ in zip(operands, kinds) if k_ == "L") \
+                and all(self.prog.dom(o_, self.name) in ("I", None) for o_, k_ in zip(operands, kinds) if k_ == "I"):
+            # 長さ 1 になりうる器と Int の比べ: 長さ 1 なら要素で比べる(R24 の [x] ≅ x)。ほかの長さ・`!_` の項は外れ。項は左から評価する
+            unit_, done_ = self.prog.label(), self.prog.label()
+            ts_ = []
+            for o_, k_ in zip(operands, kinds):
+                if k_ == "I": self.gen(o_)
+                else:
+                    sv_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(o_, "x9", "x10")
+                    finally: self.ext_ok = sv_
+                    self.emit("cmp x10, #1"); self.emit("b.ne %s" % unit_, "長さ 1 でない器の比べは外れ")
+                    self.emit("ldr x0, [x9]", "長さ 1 の器は中身と同じ(R24)")
+                t_ = self.tmp(); ts_.append(t_); self.emit("str x0, [x29, #%d]" % self.off(t_))
+            self.emit("ldr x9, [x29, #%d]" % self.off(ts_[0])); self.emit("ldr x10, [x29, #%d]" % self.off(ts_[1]))
+            self.niche(); self.emit("cmp x9, x13"); self.emit("b.eq %s" % unit_); self.emit("cmp x10, x13"); self.emit("b.eq %s" % unit_, "`!_` の項は外れ")
+            inv_ = {"<": "ge", "<=": "gt", ">": "le", ">=": "lt", "=": "ne", "==": "ne"}[ops[0]]
+            self.emit("cmp x9, x10"); self.emit("b.%s %s" % (inv_, unit_))
+            if false_label is None: self.emit("mov x0, x9", "成り立てば左の項")
+            self.emit("b %s" % done_)
+            self.lines.append("%s:" % unit_)
+            if false_label is not None: self.emit("b %s" % false_label)
+            else: self.niche(); self.emit("mov x0, x13", "__")
+            self.lines.append("%s:" % done_)
+            self.free(); self.free()
+            return
         if all(k in ("I", "L", "N") for k in kinds) and any(k in ("L", "N") for k in kinds) and (
                 all(o in ("<", "<=", ">", ">=") for o in ops) or (len(ops) == 1 and ops[0] in ("=", "==") and len(set(kinds)) > 1)):
             # リストの順序の比べ・リストと Int の `=`: インタープリタと同じく外れ(`!_`)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
@@ -6206,10 +6267,30 @@ class Program:
             return True
         return True
 
+    def upto_taint(self):
+        """返す物が、長さの決まらない器を前から口へ渡す包み(upto)の答えになりうる関数の集まり"""
+        r = getattr(self, "_upto_taint", None)
+        if r is not None: return r
+        def up(v):
+            v = self.strip(v)
+            return v[0] == "block" and len(v) > 5 and v[2] == "lenchk" and not v[5]
+        t = {f for f, b in self.bodies.items() if up(b) or any(up(v) for v in self.ret_nodes(b)) or re.fullmatch(r"__spr_.*_u\d+", f)}
+        ch = True
+        while ch:
+            ch = False
+            for f, b in self.bodies.items():
+                if f in t: continue
+                for v in self.ret_nodes(b):
+                    v = self.strip(v)
+                    if v[0] == "seq" and v[1] and v[1][0][0] == "id" and v[1][0][1] in t: t.add(f); ch = True; break
+        self._upto_taint = t
+        return t
+
     def may_single(self, x, sp, relay):
         """式 x の値が、1 個だけ残った Int になりうるか(single_possible の説明を参照)。呼びは、呼び先が sp か、素通しで返す引数が Int になりうるとき。"""
         x = self.strip(x)
         its = self.builds(x)
+        if its is not None and any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in its): return False      # 答えのあとに余りを積んだ器
         if its is not None:
             sc = [self.item_info(it)[1] for it in its if self.item_info(it)[0] == "scalar"]
             return any(self.maybe(a) for a in sc) and sum(1 for a in sc if not self.maybe(a)) < 2
@@ -7735,7 +7816,7 @@ def spread_rewrite(nodes, ns):
         if isinstance(L, tuple) and L[0] == "upto":
             # 長さが実行時に m+1〜L[1] の器: 答えのあとに余りの要素を並べた器 `[答え (xs ' m) …]`。範囲の外の添字は `!_` で、器を組む時に消える。
             # 余りが無い(長さ m。答えは器でなく値になり、出す側では種類が変わる)形と、足りない(部分適用)形は罠(原因の印 3)
-            body = ("block", ("seq", [("block", call)] + [("block", ("bin", "'", xs, ("lit", j))) for j in range(m, L[1])]), "lenchk", m + 1, xs, False)
+            body = ("block", ("seq", [("block", call)] + [("block", ("bin", "'", xs, ("lit", j))) for j in range(m, L[1])]), "lenchk", m, xs, False)
         elif L and L > m and not lastd and t > 0:
             # 器の要素と後ろの実引数を並べた順に口へ取り、余り(要素の残りと後ろの実引数)を答えのあとに積む(インタープリタと同じ。長さは L ちょうどを確かめる)
             flat = [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(L)] + [("id", "__spb%d" % i) for i in range(t)]
@@ -7805,7 +7886,11 @@ def spread_rewrite(nodes, ns):
                     hit[0] = True
                     untag = lambda y: y[1] if isinstance(y, tuple) and y[0] == "block" and len(y) > 3 and y[2] == "spid" else y   # 同じ呼びのほかの印は外す(後ろの印は包みの中へ移す)
                     if (isinstance(ns[a[3]], tuple) and ns[a[3]][0] != "upto") or ns[a[3]] == "r143": continue
-                    return ("seq", [("id", helper(f, k, t, ns[a[3]]))] + [untag(y) for y in x[1][1:j]] + [a[1]] + [untag(y) for y in x[1][j + 1:]]) + tuple(x[2:])
+                    args_ = [untag(y) for y in x[1][1:j]] + [a[1]] + [untag(y) for y in x[1][j + 1:]]
+                    na_ = k + 1 + t                          # 包みの口の数。並びに平らに開いた後ろの項(`(f xs) 7` を `f xs 7` と読んだ物)は、答えのあとに積む
+                    call_ = ("seq", [("id", helper(f, k, t, ns[a[3]]))] + args_[:na_])
+                    if len(args_) > na_: return ("seq", [("block", call_)] + args_[na_:]) + tuple(x[2:])
+                    return call_ + tuple(x[2:])
         return x
     out = [low(n) for n in nodes]
     if not hit[0]: return None
@@ -9424,7 +9509,7 @@ def pre_lower(nodes, layer=None):
                     k = len(fdefs2[h[1]][1])
                     if len(flat) >= k:
                         call = ("seq", [x[1][0]] + flat[:k])
-                        return call if len(flat) == k else ("seq", [("block", call)] + flat[k:])
+                        return call if len(flat) == k else ("seq", [("block", call)] + [("block", z_, "stackrest") for z_ in flat[k:]])      # 余りは答えのあとに積む(1 個でも器のまま。R24 の畳みは無い)
                 if (any(unb(a)[0] == "seq" and litonly(a) for a in args) or len(args) > len(fdefs2[h[1]][1])) and all(scal_lit(a) or (unb(a)[0] == "seq" and litonly(a) and all(scal_lit(z) for z in unb(a)[1])) for a in args):
                     flat = []
                     for a in args:
@@ -9432,7 +9517,7 @@ def pre_lower(nodes, layer=None):
                     k = len(fdefs2[h[1]][1])
                     if len(flat) >= k:
                         call = ("seq", [x[1][0]] + flat[:k])
-                        return call if len(flat) == k else ("seq", [("block", call)] + flat[k:])
+                        return call if len(flat) == k else ("seq", [("block", call)] + [("block", z_, "stackrest") for z_ in flat[k:]])      # 余りは答えのあとに積む(1 個でも器のまま。R24 の畳みは無い)
         return x
     out = [(nd[0], nd[1], spread_lit(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else spread_lit(nd) for nd in out]
     # 欄の名前で引く `e ' name`(name は値の名前でも仮引数でもない欄の名前): 器が字面から決まる所だけ、出す時に畳む

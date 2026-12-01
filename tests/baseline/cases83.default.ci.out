@@ -40,8 +40,8 @@ s83p12: strict=3            default=3            sasm=ASMERR t.sn: 出せませ�
 s83r1: strict=!_           default=!_           sasm=!_            
 s83r2: strict=3            default=3            sasm=3             
 s83r3: strict=3            default=3            sasm=3             
-s83r4: strict=5            default=5            sasm=2130706336      <<<
-s83r5: strict=3            default=3            sasm=2130706304      <<<
+s83r4: strict=5            default=5            sasm=5             
+s83r5: strict=3            default=3            sasm=3             
 s83r4a: strict=5            default=5            sasm=5             
 s83r4b: strict=1            default=1            sasm=1             
 s83r5a: strict=1            default=1            sasm=1             
