@@ -3,7 +3,7 @@
 [Sign](https://github.com/johnny-shaman/Sign) の alpha1 を、Python のインタープリタと AArch64 のコンパイラで実装したもの。
 仕様は johnny-shaman/Sign の `documents/`（最上位）と `alpha1/docs`（R・V の規則）に従う。仕様は設計者のもので、実装が仕様と食い違えば実装を直す。
 
-版: `alpha1 実装 2026-11-30 23:55 JST`（`python3 sign_interp.py --version`）。基準にした仕様は johnny-shaman/Sign 54acc07f（2026-11-29）。
+版: `alpha1 実装 2026-12-01 10:10 JST`（`python3 sign_interp.py --version`）。基準にした仕様は johnny-shaman/Sign 54acc07f（2026-11-29）。
 
 ## 中身
 
@@ -65,6 +65,7 @@ claude.ai の文書（2026-11-30 に書き出し）を Markdown にしたもの�
 | [`docs/interp_vs_compiler.md`](docs/interp_vs_compiler.md) | インタープリタとコンパイラの違い（答えの表示・値の表し方・メモリ・走らせ方） |
 | [`docs/designer_questions.md`](docs/designer_questions.md) | 実装から設計者への問い（N11〜N20 を含む） |
 | [`docs/discussions_check.md`](docs/discussions_check.md) | 設計者の例（Discussions）とインタープリタの照合（2026-11-30 17:19 の版で再照合。試しは `tests/discussions/`） |
+| [`docs/spec_audit_2026-12-01.md`](docs/spec_audit_2026-12-01.md) | 仕様の総点検: 未解決の問いを仕様の文書で裁いた結果・documents/ の遅れ・直した実装 |
 | [`docs/sir/README.md`](docs/sir/README.md) | SIR を通す別の道(`--asm --via-sir`)。signet-ring で変えた所・確かめ・Lean |
 | [`docs/port_countersign.md`](docs/port_countersign.md) | countersign の変更(2026-11-19 以後)を移した記録。1本ごとの扱いとわけ |
 
