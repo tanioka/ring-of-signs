@@ -365,9 +365,9 @@ k364: strict=`azzbyz`     default=`azzbyz`     sasm=ASMERR t.sn: 出せません
 k365: strict=`azzby`      default=`azzby`      sasm=ASMERR t.sn: 出せません: 末尾の切り出しができるのはリストと文字列だけです   <<<
 k366: strict=`azzbyz`     default=`azzbyz`     sasm=ASMERR t.sn: 出せません: 末尾の切り出しができるのはリストと文字列だけです   <<<
 k367: strict=[1, 1, 8, 5, 6] default=[1, 1, 8, 5, 6] sasm=ASMERR t.sn: 出せません: `!_` になりうる実引数(軽い式でない物)を持つ呼びの後ろに要素が続く並び(`!_` の実引  <<<
-k368: strict=7            default=7            sasm=2130706384      <<<
+k368: strict=7            default=7            sasm=7             
 k369: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
-k370: strict=4            default=4            sasm=2130706384      <<<
+k370: strict=4            default=4            sasm=4             
 k371: strict=[4, 10]      default=[4, 10]      sasm=[4, 10]       
 k372: strict=1            default=1            sasm=1             
 k373: strict=11           default=11           sasm=11            

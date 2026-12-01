@@ -558,6 +558,34 @@ class FnGen:
             return t[1]
         return None
 
+    def coll(self, n):
+        oc_ = self.prog.cur_fn; self.prog.cur_fn = None if self.name == "_.main" else self.name
+        try: return self.prog.collapsible(n)
+        finally: self.prog.cur_fn = oc_
+
+    def unwrap_ops(self, xs, unit_label):
+        """書いた並びで `!_` が消えて1つ残りうる答え(Program.collapsible)の項を、長さ1なら要素の値にして仮の名前のセルへ預け、
+        その名前に置き換えた項の並びを返す。長さが1でなければ unit_label へ飛ぶ(器と値で答えが変わる所の器の読み = `!_`)。
+        項は書いた順に評価する(並びの項より前の項も、ここで先に評価して預ける)"""
+        idx = [i for i, x in enumerate(xs) if self.prog.kind(x, self.kinds) == "L" and self.coll(x)]
+        if not idx: return None
+        out = list(xs)
+        for i, x in enumerate(xs):
+            if i > max(idx): break
+            t_ = self.tmp(); nm_ = "_unwrap%d" % t_
+            if i in idx:
+                o_, self.ext_ok = self.ext_ok, True
+                try: self.load_list(x, "x9", "x10")
+                finally: self.ext_ok = o_
+                self.emit("cmp x10, #1"); self.emit("b.ne %s" % unit_label, "長さ1でなければ器のまま(器と値で答えが変わる所は `!_`)")
+                self.emit("ldr x0, [x9]", "1つだけ残った要素は値そのもの(operator_table 10.0)")
+            elif self.prog.kind(x, self.kinds) == "I": self.gen(x)
+            else: continue
+            self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+            self.slot[nm_] = t_; self.kinds[nm_] = "I"
+            out[i] = ("id", nm_)
+        return out
+
     def mu(self, n):
         """n は `__` になりうるか(Program.maybe)。"""
         oc_ = self.prog.cur_fn; self.prog.cur_fn = None if self.name == "_.main" else self.name
@@ -666,6 +694,13 @@ class FnGen:
             if self.prog.kind(n, self.kinds) != "I": raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
             return self.gen_cases(n, tail)
         if k == "norm": return self.gen_norm(n)
+        if k == "neg" and self.prog.kind(n[1], self.kinds) == "L" and self.coll(n[1]):        # `-(q 3)`: 1つ残った答えは値として符号を反す(長さが1でなければ `!_`)
+            unit_, done_ = self.prog.label(), self.prog.label()
+            o2 = self.unwrap_ops([n[1]], unit_)
+            self.gen(("neg", o2[0])); self.emit("b %s" % done_)
+            self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13")
+            self.lines.append("%s:" % done_)
+            return
         if self.prog.kind(n, self.kinds) != "I":
             raise AsmError("リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取り出し `l ' i`・長さ `||l||`・関数へ渡す・最後の式として印字、だけ")
         if self.simple(n):
@@ -683,6 +718,16 @@ class FnGen:
                 self.lines.append("%s:" % done)
             else:
                 self.emit("neg x0, x0", "符号反転は溢れない(値域が 0 を挟んで対称)")
+            return
+        if k == "unwrap1":                              # 書いた並びで `!_` が消えて1つだけ残った答え(Program.collapsible): 長さ1なら要素の値、ほかは `!_`(器を算術に使う形)
+            o_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(n[1], "x9", "x10")
+            finally: self.ext_ok = o_
+            u_, d_ = self.prog.label(), self.prog.label()
+            self.emit("cmp x10, #1"); self.emit("b.ne %s" % u_, "長さ1でなければ器のまま(算術では `!_`)")
+            self.emit("ldr x0, [x9]", "1つだけ残った要素は値そのもの(operator_table 10.0: 空白の並びの `!_` は落ちる)"); self.emit("b %s" % d_)
+            self.lines.append("%s:" % u_); self.niche(); self.emit("mov x0, x13")
+            self.lines.append("%s:" % d_)
             return
         if k == "bnot":                                 # `!!x`: Int のビット反転(2 の補数の語)。Int の最大値の反転は INT64_MIN で、Int の値域の外 = niche(`!_`。V5 の溢れの答え)
             if self.prog.dom(n[1], self.name) != "I" or self.prog.adom(n[1], self.name) != "I": raise AsmError("UInt・番地の `!!` はまだ出せません")
@@ -1070,6 +1115,21 @@ class FnGen:
         if tail and op in ("|", "&") and self.entry and PAR[0] is None and self.prog.kind(l, self.kinds) == "I" and self.prog.kind(r, self.kinds) == "I" \
                 and self.prog.dom(l, self.name) == "I" and self.prog.dom(r, self.name) == "I":      # UInt の `!_` は値の語と印の対で運ぶので(signet-ring の uint-pair)、この道は Int の域だけ
             return self.gen_bin_tail(op, l, r)
+        if op in ("+", "-", "/", "%", "^", "*", "&&", "||", ";;", "<<", ">>"):
+            try: kl_, kr_ = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
+            except AsmError: kl_ = kr_ = None
+            cl_ = kl_ == "L" and kr_ in ("I", "L") and self.coll(l)
+            cr_ = kr_ == "L" and kl_ in ("I", "L") and self.coll(r)
+            if cl_ or cr_:
+                # 書いた並びの `!_` が消えて1つ残る答え(Program.collapsible)は、長さ1なら要素を値として計算する(operator_table 10.0)。
+                # 長さが1でなければ器を算術に使う形で、式ごと `!_`
+                unit_, done_ = self.prog.label(), self.prog.label()
+                sides = self.unwrap_ops([l, r], unit_)
+                self.gen_bin(("bin", op, sides[0], sides[1]), False)
+                self.emit("b %s" % done_)
+                self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13")
+                self.lines.append("%s:" % done_)
+                return
         if op in ("+", "-", "/", "%", "^", "*"):
             try: kl_, kr_ = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
             except AsmError: kl_ = kr_ = None
@@ -3211,6 +3271,17 @@ class FnGen:
                 for _ in vals: self.free()
                 return
         ck = kinds[0]
+        if "L" in kinds and all(k in ("I", "L") for k in kinds) and any(k == "L" and self.coll(o) for k, o in zip(kinds, operands)):
+            unit_, done_ = self.prog.label(), self.prog.label()
+            ops2 = self.unwrap_ops(list(operands), unit_)
+            if ops2 is not None and all(self.prog.kind(o, self.kinds) == "I" for o in ops2):
+                self.gen_cmp(("cmp", ops2, ops) + tuple(c[3:]), false_label)
+                if false_label is not None:
+                    self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.emit("b %s" % false_label, "器の比べは外れ")
+                else:
+                    self.emit("b %s" % done_); self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13", "器の比べは __")
+                self.lines.append("%s:" % done_)
+                return
         if all(k in ("I", "L", "N") for k in kinds) and any(k in ("L", "N") for k in kinds) and (
                 all(o in ("<", "<=", ">", ">=") for o in ops) or (len(ops) == 1 and ops[0] in ("=", "==") and len(set(kinds)) > 1)):
             # リストの順序の比べ・リストと Int の `=`: インタープリタと同じく外れ(`!_`)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
@@ -4812,6 +4883,35 @@ class Program:
             if not any((self.strip(z)[0] == "lit") or (self.strip(z)[0] == "id" and self.strip(z)[1] in ps) for z in r[1]): return False
         return True
 
+    def collapsible(self, n, depth=0):
+        """書いた空白の並び(余積)で、`!_` の要素が実行時に消えると要素が1つしか残らない形か(その答え、それを返す関数の呼び)。
+        仕様では空白の並びの `!_` は恒等射で落ち(operator_table 10.0)、残った1つは値そのもの(`(p x) 7` は p x が `!_` なら 7)。
+        出す側は長さ1の器で持つので、器と値で答えが変わる所(算術・大小の比べ)で長さを見て値に戻す(unwrap1)。
+        `,` の並び(`x , !_` は x 1つの List、※3)・器の切り出し(長さ1でも器、list_model §2.5)・撒いた余りの積み(mkrowN_q)は当たらない"""
+        if depth > 6 or not isinstance(n, tuple) or not n: return False
+        while n[0] == "block" and len(n) == 2: n = n[1]
+        if n[0] == "seq" and n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns:
+            g = n[1][0][1]
+            memo = self.__dict__.setdefault("_coll", {})
+            if g not in memo:
+                memo[g] = False
+                b = self.bodies.get(g)
+                if b is not None:
+                    oc_ = self.cur_fn; self.cur_fn = g
+                    try: memo[g] = self.collapsible_ret(b, depth + 1)
+                    finally: self.cur_fn = oc_
+            return memo[g]
+        if n[0] != "seq": return False
+        if any(isinstance(it, tuple) and it and it[0] == "block" and len(it) > 2 and it[2] == "restc" for it in n[1]): return False      # 器の余りの積み(R142)
+        its = self.builds(n)
+        if its is None or any(isinstance(it, tuple) and it[:2] == ("post", "~") for it in n[1]): return False
+        sure = sum(1 for it in its if not self.maybe(it))
+        return sure < 2 and len(its) > sure
+    def collapsible_ret(self, b, depth):
+        while b[0] == "block" and len(b) == 2: b = b[1]
+        if b[0] == "cases": return any(self.collapsible_ret(v, depth) for _, v in b[1])
+        return self.collapsible(b, depth)
+
     def builds(self, n):
         """n が『要素を式で組み立てる』並び(`a * 2 a + 1`)なら要素の項、でなければ None。字面だけの並びは .rodata に置けるので含めない。"""
         while n[0] == "block": n = n[1]
@@ -5997,7 +6097,7 @@ class Program:
         """式の種類: "I" = Int(か `__`)、"L" = Int のリスト。env は仮引数の種類。"""
         k = n[0]
         if k == "block": return self.kind(n[1], env)
-        if k == "looptrap": return "I"
+        if k == "looptrap" or k == "unwrap1": return "I"
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
@@ -6281,6 +6381,7 @@ class Program:
         if k == "lit": return False
         if k == "neg": return self.maybe(n[1])
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
+        if k == "unwrap1": return True                  # 長さが1でなければ `!_`
         if k == "id":
             if n[1] == "__" or n[1] in self.maybe_ids: return True
             if n[1] in self.dyn: return self.maybe(self.dyn[n[1]])          # 起動で評価した定義の値が `__` になりうるか(セルには `__` の印のまま置く)
@@ -9676,13 +9777,18 @@ def pre_lower(nodes, layer=None):
                         call = ("seq", [x[1][0]] + flat[:k])
                         return call if len(flat) == k else ("seq", [("block", call)] + flat[k:])
                 if (any(unb(a)[0] == "seq" and litonly(a) for a in args) or len(args) > len(fdefs2[h[1]][1])) and all(scal_lit(a) or (unb(a)[0] == "seq" and litonly(a) and all(scal_lit(z) for z in unb(a)[1])) for a in args):
-                    flat = []
+                    flat, fromc = [], []
                     for a in args:
-                        flat += list(unb(a)[1]) if unb(a)[0] == "seq" else [a]
+                        el_ = list(unb(a)[1]) if unb(a)[0] == "seq" else [a]
+                        flat += el_; fromc += [unb(a)[0] == "seq"] * len(el_)
                     k = len(fdefs2[h[1]][1])
                     if len(flat) >= k:
                         call = ("seq", [x[1][0]] + flat[:k])
-                        return call if len(flat) == k else ("seq", [("block", call)] + flat[k:])
+                        if len(flat) == k: return call
+                        # 器の余りは器の切り出しで、長さ1でも器のまま(list_model §2.5。`f [5 6]` の f 5 が `!_` なら `[6]`)。書いた余りだけなら、
+                        # 答えが `!_` で1つ残った時は値(operator_table 10.0。`f 0 10` は 10)。器の余りがあれば括りに印 "restc"(Program.collapsible が見る)
+                        head_ = ("block", call, "restc") if any(fromc[k:]) else ("block", call)
+                        return ("seq", [head_] + flat[k:])
         return x
     out = [(nd[0], nd[1], spread_lit(nd[2])) + tuple(nd[3:]) if nd[0] == "def" else spread_lit(nd) for nd in out]
     # 欄の名前で引く `e ' name`(name は値の名前でも仮引数でもない欄の名前): 器が字面から決まる所だけ、出す時に畳む
