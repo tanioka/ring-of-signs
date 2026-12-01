@@ -58,3 +58,10 @@ d57: strict=1            default=1            sasm=1
 d58: strict=!_           default=!_           sasm=0               <<<
 d59: strict=`llo1`       default=`llo1`       sasm=`llo1`        
 d60: strict=12           default=12           sasm=12            
+e01: strict=[0, 1, 2, 3] default=[0, 1, 2, 3] sasm=[0, 1, 2, 3]  
+e02: strict=[5, 20]      default=[5, 20]      sasm=[5, 20]       
+e03: strict=[5, 1, 5]    default=[5, 1, 5]    sasm=[5, 1, 5]     
+e04: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]        
+e05: strict=3            default=3            sasm=3             
+e06: strict=[3, 9]       default=[3, 9]       sasm=[3, 9]        
+e07: strict=3            default=3            sasm=3             

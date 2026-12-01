@@ -4183,6 +4183,7 @@ class Program:
         for _ in range(6):                       # 別名に頼る呼びも、呼ぶ側の候補を仮定して候補を増やす(あとで帰納法で確かめる)
             grew = False
             for f, ps in self.fns.items():
+                if f not in self.pkind: continue          # 種類を解いている途中でまだ決まらない関数(別名が見つからないだけで、範囲の確かめは省かない側)
                 for i, ki in enumerate(self.pkind[f]):
                     if ki != "I": continue
                     for j, kj in enumerate(self.pkind[f]):
@@ -4339,7 +4340,9 @@ class Program:
             return (c_ >= 0 and c_ < lbe) or (c_ < 0 and -c_ <= lbe)
         if l[0] != "id": return False
         c = self.const_int(n[3])
-        if getattr(self, "_lbmap", None) is None: self._lbmap = self.build_lbmap()
+        if getattr(self, "_lbmap", None) is None:
+            if any(f not in getattr(self, "pkind", {}) for f in self.fns): return False      # 種類を解いている途中: 範囲内と言わない(表は種類が決まってから作る)
+            self._lbmap = self.build_lbmap()
         lb = max(1, self._lbmap.get(id(n), {}).get(l[1], 0))
         if c is not None: return c < lb if c >= 0 else -c <= lb
         ix = self.strip(n[3])
@@ -6344,6 +6347,12 @@ class Program:
                         try: k_ = self.kind(it_[2], env)
                         except AsmError: k_ = None
                         if k_ == "N": raise AsmError("入れ子のリストを後置 `~` で下ろして並べる形はまだ出せません(後置 `~` は1段下ろす)")
+                        def mucall_(y_):                             # 実引数が `!_` になりうる呼び: `!_` なら関数が残り、関数の撒き(G7)になる
+                            while y_[0] == "block" and len(y_) == 2: y_ = y_[1]
+                            if not (y_[0] == "seq" and y_[1] and y_[1][0][0] == "id" and y_[1][0][1] in self.fns): return False
+                            try: return any(self.maybe(a_) for a_ in y_[1][1:])
+                            except Exception: return True                  # まだ読めない段(別名の表を作る前など): なりうると見る
+                        if k_ in ("I", "C") and not mucall_(it_[2]): n[1][i_] = it_[2]          # 数・文字の撒きはその値(`5~` は 5。器を口へ割り振った仮引数は数になる: `f (1 2 3)` の xs は 1)
             items = self.builds(n)
             if items is not None:
                 sk, pk_ = [], []
@@ -7584,6 +7593,7 @@ class Program:
         if self.mixed_nest and self.nest_unsafe:
             raise AsmError("混ざる入れ子の使い方が出せません: " + self.nest_unsafe[0])
         MIXED[0] = self.mixed_nest
+        if self.flagged: out += ["// FLAGGED: 最上位の答えは x2 = 1 なら長さ1の器で、値はその要素(処理系は Int。R24)", ""]
         if target == "linux":
             pr_ = False          # V9: 定義でない行の値はファイルでは捨てる(表示しない)。既定のモードも同じ(利用者の決め 2026-11-30。インタープリタと揃える)
             out += linux_start(pr_, pr_ and top == "I" and self.maybe(exprs[-1]), top, self.flagged, getattr(self, "ovf_used", False), None)      # 最後の行の値(`<fn/N>`・字面の答え)も出さない(V9)
@@ -8359,8 +8369,10 @@ def key_lower(nodes):
         def lastd(q):
             sp = ps_[q]
             return isinstance(sp, tuple) and sp[0] == "destr" and q == n_ - 1 and not (len(sp) > 3 and bool(sp[3]))
-        out = [its[0]]; q = 0
-        for a in its[1:]:
+        out = [its[0]]; q = 0; opened = False
+        for ai_, a in enumerate(its[1:]):
+            if opened and q >= n_:                                           # 器を開いて口が埋まった後の実引数は、答えの後ろに積む(`h x y 2` の y 2。R142)
+                return ("__stack__", out, list(its[1 + ai_:]))
             whole_ = a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"
             ua = unb(a)
             elems = None
@@ -8389,7 +8401,7 @@ def key_lower(nodes):
                 new.append(("lit", sign_interp.Char(e)) if kind_ == "s" else tonode(e))
                 i += 1; q += 1
             if not ok: return its
-            out.extend(new)
+            out.extend(new); opened = True
             if extra:
                 return ("__stack__", out, [("lit", sign_interp.Char(e)) if kind_ == "s" else tonode(e) for e in extra])
         return out
@@ -10661,6 +10673,10 @@ def strict_lower(nodes, comp_only=False):
                 if fc is not None: items = ([fc[1]] if fc[0] == "f" else []) + items[1:]
             if items and items[0][0] == "id" and (items[0][1] in arity or items[0][1] in dfl_fns):
                 items = [items[0]] + [x for x in items[1:] if not const_unit(x)]   # V3: 値の口に来た `!_` は消える(`inc (3 < 2) 5` は `inc 5`。既定値の口の関数も `gd 7 (3 < 2)` は `gd 7`)
+            if items and items[0][0] == "id" and items[0][1] in arity and isinstance(arity[items[0][1]], int) and len(items) - 1 > arity[items[0][1]] > 0 \
+                    and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]):         # 穴 `_` のある呼び(`inc _ 5`)は別の読み
+                k_ = arity[items[0][1]]                     # 口より多い実引数: 呼んだ答えの後ろに余りを積む(V3・R142。`f (5 + f) 20` は `[(f (5 + f)) 20]`)
+                items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
             if items and items[0][0] == "id" and items[0][1] in arity:
                 k, got, out = arity[items[0][1]], 0, [items[0]]

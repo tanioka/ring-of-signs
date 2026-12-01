@@ -337,4 +337,4 @@ if __name__ == "__main__":
             agg[fl[i_][1] if i_ >= 0 else "?"] = agg.get(fl[i_][1] if i_ >= 0 else "?", 0) + c_
         for k_, v_ in sorted(agg.items(), key=lambda t: -t[1])[:12]: print("prof", k_, v_)
     if getattr(e, "err", None): print("err=" + bytes(e.err).decode("utf-8", "replace").strip())
-    print(f"end={why} x0={s64(e.r[0])} x2={e.r[2] & M64} x16={e.r[16]} out={bytes(e.out)!r:.300} devw={len(e.devw)} devhash={hashlib.md5(repr(e.devw).encode()).hexdigest()[:10]}")
+    print(f"end={why} x0={s64(e.r[0])} x2={e.r[2] & M64} x16={e.r[16]} out={bytes(e.out)!r:.300} devw={len(e.devw)} devhash={hashlib.md5(repr(e.devw).encode()).hexdigest()[:10]} x1={e.r[1] & M64} m0={s64(int.from_bytes(bytes(e.mem.get(e.r[0] + i, 0) for i in range(8)), 'little')) if all((e.r[0] + i) in e.mem for i in range(8)) else 'na'}")      # x1 と [x0](旗つきの長さ1の器を値として読む: dt.py)
