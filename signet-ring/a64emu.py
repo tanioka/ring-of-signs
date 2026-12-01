@@ -314,6 +314,7 @@ class Emu:
                     bs = bytes(self.rmem(self.r[1] + i, 1) for i in range(self.r[2]))
                     (self.out if self.r[0] == 1 else self.err).extend(bs); self.r[0] = self.r[2]
                 elif n8 in (93, 94): return "exit"
+                elif n8 in (132, 134, 135): self.r[0] = 0          # sigaltstack・rt_sigaction・rt_sigprocmask(--target=linux の起動の受け皿)は何もしない
                 else: raise RuntimeError(f"知らない svc: {n8}")
             else: raise RuntimeError(f"知らない命令: {raw.strip()}")
 

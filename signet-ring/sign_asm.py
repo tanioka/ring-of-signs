@@ -625,11 +625,22 @@ class FnGen:
             emit_imm(self.lines, reg, NICHE_BITS if c is None else c, n[1]); return
         raise AsmError("内部の誤り: simple でない項")
 
+    def row_arm(self, cut_label):
+        """行の始め: 打ち切り(V10)で戻る所を預ける(sp・x29・x19〜x28 と、行の打ち切りの所)。"""
+        self.emit("adrp x9, _sign_rowjb"); self.emit("add x9, x9, :lo12:_sign_rowjb")
+        self.emit("mov x10, sp"); self.emit("stp x10, x29, [x9]", "行の打ち切りで戻る所(V10)")
+        for o_, (a_, b_) in enumerate([(19, 20), (21, 22), (23, 24), (25, 26), (27, 28)]): self.emit("stp x%d, x%d, [x9, #%d]" % (a_, b_, 16 + 16 * o_))
+        self.emit("adr x10, %s" % cut_label); self.emit("str x10, [x9, #96]")
+    def row_disarm(self):
+        self.emit("adrp x9, _sign_rowjb"); self.emit("add x9, x9, :lo12:_sign_rowjb"); self.emit("str xzr, [x9, #96]", "行が終わった: 打ち切りの戻り先を外す")
+
     def emit_fit_fail(self, fail):
         """返す器が置き場に入らない時。段の数を見積もった関数(数え下げ)は、見積もりの外れなので罠(原因の印 2)で止める(途中まで伸ばした器を答えにしない)。
         ほかは何も書かず、器は作らない(`__`。stack_abi.md §4.7)"""
         if self.name in getattr(self.prog, "count_est", ()):
-            self.emit("b.hi .Ltrap_work", "入らない: 段の数の見積もりが外れた(罠)"); self.prog.work_trap = True; self.prog.trap_used = True
+            # 段の数の見積もりが外れた: 数えが底に届かない(止まらない再帰)か、見積もりより深い。処理系の計算の量・深さの打ち切りと同じく、
+            # 走っている行まで抜けて、その行の答えを `!_` にする(value_spec V10・V11。途中まで伸ばした器を答えにしない)
+            self.emit("b.hi _sign_rowcut", "入らない: 段の数の見積もりが外れた(行の打ち切り。V10)"); self.prog.row_cut = True; self.prog.work_trap = True; self.prog.trap_used = True
         else: self.emit("b.hi %s" % fail, "入らなければ何も書かず、器は作らない(`__`)")
 
     def emit_lenchk(self, n):
@@ -7694,11 +7705,18 @@ class Program:
         top = "I"
         g.reserve_shared(exprs)                              # 最上位の式の共通部分式(写像の点なしの実引数を預ける所も)
         g.gen_dyn_init(dynn)
+        cut_ = bool(getattr(self, "count_est", None))          # 行の打ち切り(V10)を受ける所を、行ごとに置く
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
+            if cut_:
+                cl_, el_ = self.label(), self.label(); g.row_arm(cl_)
             if i < len(exprs) - 1 or tk == "I":
                 rq = i == len(exprs) - 1 and tk == "I" and g.ureq(e)
                 g.gen(e)
+                if cut_:
+                    g.row_disarm(); g.emit("b %s" % el_); g.lines.append("%s:" % cl_)
+                    if i == len(exprs) - 1: g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)")
+                    g.lines.append("%s:" % el_)
                 if i == len(exprs) - 1 and tk == "I" and self.dom(e) == "U" and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
                 elif rq:
@@ -7729,6 +7747,11 @@ class Program:
                 finally: g.ext_raw = False
             elif tk == "R": g.load_rule(e, "x0", "x1", "x2")
             elif tk == "C": g.gen_char_value(e)
+            if cut_:
+                g.row_disarm(); g.emit("b %s" % el_); g.lines.append("%s:" % cl_)
+                if tk == "C": g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)")
+                else: g.emit("mov x0, #0"); g.emit("mov x1, #0", "打ち切った行の答えは `!_`(器の `__`、len = 0。V10)")
+                g.lines.append("%s:" % el_)
         if not exprs: g.emit("mov x0, #0", "トップレベルに式が無い")
         out += g.finish("_.main", export=True) + [""]
         cells = sorted(self.addr_cells)
@@ -7738,6 +7761,19 @@ class Program:
             self.note_estimate(self.addr_cells[a][0], "幅より近い定数の番地が %d 組あります(例: 0x%x と 0x%x。幅 %d byte)。仕様(value_representation.md §5.4)では `0x…` の幅は target の語幅(aarch64 は 8 バイト)なので重なります。4 バイトの変数・レジスタには幅を書く `4x…` を使います。番地ごとに別のセルとして扱う処理系の古い読みとは答えが変わります" % (len(close), a, b, self.addr_cells[a][1]))
         OPEN_USED[0] = self.open_used
         if self.open_used: self.trap_used = True          # 終端の無い規則を数える・並べると罠(実装の選択)
+        if getattr(self, "row_cut", False):
+            out += ["_sign_rowcut:  // 行の打ち切り(V10): 行の始めに預けた sp・x29・x19〜x28 へ戻り、その行の打ち切りの所へ飛ぶ。預けていなければ罠",
+                    "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
+            if self.target == "linux":
+                m_ = len(_CUT_MSG)
+                out += ["\tadrp x11, _sign_cut_told", "\tadd x11, x11, :lo12:_sign_cut_told", "\tldrb w12, [x11]", "\tcbnz w12, 1f", "\tmov w12, #1", "\tstrb w12, [x11]",
+                        "\tmov x0, #2", "\tadrp x1, _sign_cut_msg", "\tadd x1, x1, :lo12:_sign_cut_msg", "\tmov x2, #%d" % m_, "\tmov x8, #64", "\tsvc #0",
+                        "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "1:"]
+            out += ["\tldp x11, x29, [x9]", "\tmov sp, x11", "\tldp x19, x20, [x9, #16]", "\tldp x21, x22, [x9, #32]", "\tldp x23, x24, [x9, #48]",
+                    "\tldp x25, x26, [x9, #64]", "\tldp x27, x28, [x9, #80]", "\tstr xzr, [x9, #96]", "\tbr x10", ""]
+            if self.target == "linux":
+                out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
+            out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "_sign_cut_told:", "\t.skip 8", "\t.text", ""]
         if self.trap_used:
             if self.work_trap: out += [".Ltrap_work:", "\tmov x16, #2  // 作業領域に入らない伸び(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "loop_trap", False): out += [".Ltrap_loop:", "\tmov x16, #4  // 止まらない再帰(原因の印)", "\tb .Ltrap_halt", ""]
@@ -8285,6 +8321,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
 
 
 
+_CUT_MSG = "information resource-work: a recursion that grows its returned container did not reach its base within the estimated number of steps, so this line is !_ (value_spec V10, V11)\n".encode("ascii")
 _DEEP_MSG = "information resource-depth: the nesting depth reached the limit (the stack is nearly used up), so this call is !_ (value_spec V10, V11). Make the recursion a tail call to use no depth\n".encode("ascii")
 _SEGV_MSG = b"sign: stopped by a memory fault (deep recursion used up the stack, or a bad address)\n"
 

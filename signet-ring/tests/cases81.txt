@@ -76,3 +76,6 @@ e15§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 5 [0]
 e16§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 2 [4 5]
 e17§bd : n acc ?⏎⇥⇥n <= 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd -2 [0]
 e18§bm : n acc ?⏎⇥⇥n <= 0 : acc⏎⇥⇥bm (n - 1) (acc~ n (n * 2))⏎⏎bm 3 [0]
+e19§br : n acc ?⏎⇥⇥||acc|| > 4 : acc⏎⇥⇥br (n - 1) (acc~ n)⏎⏎br 9 [0]
+e20§f : n ?⏎⇥n = 0 : 0⏎⇥(f (n - 2))~ n⏎⏎g : k ? ||f k|| + 1⏎g 4⏎g 3
+e21§f : n ?⏎⇥n = 0 : 0⏎⇥(f (n - 2))~ n⏎⏎g : k ? ||f k|| + 1⏎g 3⏎g 4
