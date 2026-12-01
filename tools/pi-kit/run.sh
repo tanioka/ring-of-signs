@@ -7,6 +7,7 @@
 #         sh run.sh i2c        (I2C バス 1 の部品を探す: i2c_scan)
 #         sh run.sh aht25      (AHT25 の温度・湿度: aht25_demo)
 #         sh run.sh spi        (MOSI と MISO を線でつないだ SPI の自己診断: spi_loopback。1 2 3 4 なら成功)
+#         sh run.sh iot        (iot/ を gcc と libsqlite3 で組み立て、AHT25・GPIO17・試しのブローカーで iot_demo を 6 回まわす)
 #         sh run.sh mqtt       (試しのブローカー broker.py を 127.0.0.1:1883 で動かし、mqtt_demo の出力と届いた包みを比べる)
 cd "$(dirname "$0")"
 chmod +x bin/* 2>/dev/null
@@ -16,6 +17,21 @@ case "$1" in
   i2c)   exec ./bin/i2c_scan ;;
   aht25) exec ./bin/aht25_demo ;;
   spi)   exec ./bin/spi_loopback ;;
+  iot)
+    command -v gcc >/dev/null || { echo "gcc がありません: sudo apt install gcc libsqlite3-dev"; exit 1; }
+    (cd iot && sh build.sh) || { echo "組み立てに失敗しました(libsqlite3-dev は入っていますか)"; exit 1; }
+    rm -rf iotrun && mkdir iotrun
+    python3 broker.py got_iot_broker.log & bp=$!
+    sleep 1
+    (cd iotrun && timeout 60 ../iot/prog < /dev/null > ../got_iot.out 2> ../got_iot.err); rc=$?
+    sleep 1; kill $bp 2>/dev/null
+    cat got_iot.out
+    t=$(grep -c '^T=' got_iot.out); s=$(grep -c '^記録 件数・最低・最高(×100): 6' got_iot.out)
+    c=$(grep -c '^10 ' got_iot_broker.log); u=$(grep -c '^82 ' got_iot_broker.log); p=$(grep -c '^3' got_iot_broker.log); d=$(grep -c '^e0' got_iot_broker.log)
+    echo "測定 $t 回(6)、記録の要約 $s 行(1)、CONNECT $c(1)・SUBSCRIBE $u(1)・PUBLISH $p(13 以上)・DISCONNECT $d(1)、rc=$rc"
+    if [ $t = 6 ] && [ $s = 1 ] && [ $c = 1 ] && [ $u = 1 ] && [ $p -ge 13 ] && [ $d = 1 ]; then echo "OK    iot_demo"; else echo "DIFF  iot_demo"; head -c 300 got_iot.err; fi
+    ls -la iotrun
+    exit 0 ;;
   mqtt)
     python3 broker.py got_broker.log & bp=$!
     sleep 1

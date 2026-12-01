@@ -18,6 +18,9 @@ Sign alpha1 実機確認キット(2026-12-01)
   sh run.sh morse  同じ配線で、文字列をモールスで点滅
   sh run.sh i2c    raspi-config で I2C を有効に。応答したアドレスを 16 進で出す
   sh run.sh aht25  AHT25 を SDA=GPIO2・SCL=GPIO3・3.3V に。温度と湿度を 5 回
+  sh run.sh iot    AHT25(I2C)・LED(GPIO17)をつないだまま。先に  sudo apt install gcc libsqlite3-dev
+                   iot/ の prog.s と sign_db.c を gcc で組み立て、試しのブローカーを相手に 6 回測って送り、SQLite(iotrun/iot.db)に記録する。
+                   温度が 30.00 ℃ を超えると LED が点く。最後に記録の件数・最低・最高(×100)を出す
   sh run.sh mqtt   試しのブローカー(broker.py、python3 で動く)を 127.0.0.1:1883 で立てて mqtt_demo を走らせ、
                    出力(受信 sign/in: hello)とブローカーに届いた包み(CONNECT・SUBSCRIBE・PUBLISH 5 回・DISCONNECT)を比べる。
                    1883 番を Mosquitto などが使っていれば、先に止めてください
