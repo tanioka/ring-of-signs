@@ -1190,13 +1190,21 @@ class FnGen:
             t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "番地")
             rs = r
             while rs[0] == "block": rs = rs[1]
+            uf = False
             if self.prog.kind(r, self.kinds) == "C":            # 文字を書く: 字面・文字の定数・文字列の取り出し(文字コードで書く)
                 self.gen_char_value(rs)
-            else: self.gen(r)
+            else:
+                uf = self.ureq(r)                          # `!_` になりうる UInt: 値の語と印の対で受ける(印 1 なら x0 が 2^63 でも値。value_representation.md §3.5)
+                self.gen(r)
             self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.free()
             skip = self.prog.label()
             if self.mu(r):
-                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "値が __ なら何も書かない(番地は返る)")
+                self.niche(); self.emit("cmp x0, x13")
+                if uf:
+                    go_ = self.prog.label()
+                    self.emit("b.ne %s" % go_); self.emit("cbz x17, %s" % skip, "印 0 なら `!_`: 何も書かない(番地は返る)")
+                    self.lines.append("%s:" % go_)
+                else: self.emit("b.eq %s" % skip, "値が __ なら何も書かない(番地は返る)")
             wd = self.addr_width(l)
             rdev = REALDEV[0] and wd not in (1, 2)
             if rdev:                                    # --real-dev: 装置の番地(0x9000000 以上)は実機の中継ルーチンへ
@@ -1973,6 +1981,11 @@ class FnGen:
             raise AsmError("関数でない物の適用はまだ出せません")
         f = head[1]
         caw = f in getattr(self.prog, "uflagfns", ()) and self.faware()      # 呼び先が返値の印を x17 に置く
+        caw2 = False                                   # 呼び先は 1 語の UInt を返す(`!_` を返さない)が、実引数の `!_` で呼び全体が `!_` になりうる: 呼べたら印 1
+        if not caw and getattr(self.prog, "uint_on", False) and self.fent() is not None and self.fent()["want"]:
+            try: caw2 = self.prog.dom(("seq", items), self.name) == "U" and self.mu(("seq", items))
+            except Exception: caw2 = False
+            if caw2: self.faware()
         params = self.prog.fns[f]
         args = items[1:]
         if not hasattr(self, "_argnodes"): self._argnodes = set()
@@ -2204,13 +2217,14 @@ class FnGen:
             ok_ = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % ok_)
             self.emit("cbnz x17, .Ltrap_uint", "印を読まない所へ出る UInt の 2^63(罠)"); self.lines.append("%s:" % ok_)
             self.prog.trap_used = True; self.prog.uint_trap = True
+        if caw2: self.emit("mov x17, #1", "印: 呼べた(答えは 1 語の UInt。x0 が 2^63 でも値)")
         if unit_l:
             done = self.prog.label()
             self.emit("b %s" % done)
             if ovf_l is not None and ovf_l != unit_l and ovf_l != ".Ltrap_work":
                 self.lines.append("%s:" % ovf_l); self.emit("bl _sign_overflow", "作業領域に入らない伸び: 原因を 1 行出す(結果は __)")
             self.lines.append("%s:" % unit_l); self.unit_result(rk)
-            if caw: self.emit("mov x17, #0", "印: `!_`")
+            if caw or caw2: self.emit("mov x17, #0", "印: `!_`")
             self.lines.append("%s:" % done)
         if fl_relay:
             self.emit("ldr x2, [x29, #%d]" % self.off(fcell), "旗を置き直す"); self.free()
@@ -4804,6 +4818,7 @@ class Program:
         self.drelay = {}         # 関数 → 答えとして返す仮引数の番号(seq2 などの素通し。域を呼ぶ所から引く)
         self.dstate = {"U": ({}, {}), "A": ({}, {})}
         self.pdom, self.fret = self.dstate["U"]
+        self._dom_done = False; self.__dict__.pop("_cell_doms", None)
         for n in self.nodes:
             if n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2] and n[2][0] != "lam": self.udefs[n[1]] = n[2]
         for m, on in (("U", self.uint_on), ("A", self.addr_on)):
@@ -4842,12 +4857,47 @@ class Program:
                 pd, fr = np_, nr_
             self.dstate[m] = (pd, fr)
         self.pdom, self.fret = self.dstate["U"]
+        self._dom_done = True; self.__dict__.pop("_cell_doms", None)
 
     def dom(self, n, f=None):
         if "uint_on" not in self.__dict__: self.uint_prep()          # collect より前に訊かれた時(定数の畳み込み): 字面と値の定義だけで
         if not self.uint_on: return "I"
         if f == "_.main": f = None
         return self._dom(n, f) or "I"
+
+    def cell_doms(self):
+        """`#` で書く定数の番地(幅 8)ごとに、書く値の域の集まり。UInt だけを書く番地の読み `@番地` は UInt の域(インタープリタの記憶と同じく、
+        書いた値をその域で読み返す)。value_representation.md §5.8: 読めた結果はその幅の数で、データの側から `!_` は来ない"""
+        r = self.__dict__.get("_cell_doms")
+        if r is not None and r.get("__final", False): return r
+        if self.__dict__.get("_cell_busy"): return r or {}
+        self._cell_busy = True
+        r = {}
+        acc = {}
+        def walk(x, f):
+            if isinstance(x, list):
+                for y in x: walk(y, f)
+                return
+            if not isinstance(x, tuple) or not x: return
+            if x[0] == "bin" and len(x) == 4 and x[1] == "#":
+                c = self.aconst(x[2])
+                if c is not None and c != "unit":
+                    try: w_ = self.width_expr(x[2], f)
+                    except Exception: w_ = None
+                    if w_ in (0, 8):
+                        try: d_ = self._dom(x[3], f)
+                        except Exception: d_ = None
+                        acc.setdefault(c[0], set()).add(d_ or "I")
+                    else: acc.setdefault(c[0], set()).add("I")
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): walk(y, f)
+        for f, b in getattr(self, "bodies", {}).items(): walk(b, f)
+        for nd in self.nodes:
+            if nd[0] not in ("def",) or not (isinstance(nd[2], tuple) and nd[2][0] == "lam"): walk(nd if nd[0] != "def" else nd[2], None)
+        r.update({a_: ("U" if ds == {"U"} else "I" if "U" not in ds else "M") for a_, ds in acc.items()})
+        if self.__dict__.get("_dom_done"): r["__final"] = True          # 仮引数・答えの域が決まった後の答えだけを覚える
+        self._cell_doms = r; self._cell_busy = False
+        return r
 
     def aconst(self, n, d=0):
         """字面だけでできた番地・数の式の値(R62 の規則で)。(値, "A" か "I")、`!_` なら "unit"、決まらなければ None"""
@@ -4942,6 +4992,10 @@ class Program:
             if op == "'": return self._dom(n[2], f, d + 1, m)                 # 器の要素の域
             return "I"
         if k == "cmp": return self._dom(n[1][-2], f, d + 1, m) if len(n[1]) >= 2 else None
+        if k == "input" and m == "U":                     # `@番地`: UInt だけを書く定数の番地の読みは UInt(cell_doms)
+            c_ = self.aconst(n[1])
+            if c_ is not None and c_ != "unit": return self.cell_doms().get(c_[0], "I")
+            return "I"
         if k == "cases":
             r_ = None
             for _, v in n[1]: r_ = self._dj(r_, self._dom(v, f, d + 1, m))
@@ -6209,7 +6263,9 @@ class Program:
             return n[1] in self.consts and self.consts[n[1]] is None
         if k == "cmp": return True
         if k == "norm": return False
-        if k == "input": return True                     # 読んだ 64 ビットがたまたま __ の型(印)かもしれない
+        if k == "input":
+            if getattr(self, "uint_on", False) and self.dom(n, self.cur_fn) == "U": return False     # UInt の読み: 64 ビットは全部値(§5.8 データの側から `!_` は来ない)
+            return True                     # 読んだ 64 ビットがたまたま __ の型(印)かもしれない
         if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n[2], self.cur_fn) == "U":
             op, l, r = n[1], n[2], n[3]
             if op in ("+", "-", "*", "&&", "||", ";;"): return self.maybe(l) and self.maybe(r)        # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
