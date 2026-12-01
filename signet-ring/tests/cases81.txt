@@ -72,3 +72,7 @@ e11§f : n ?⏎⇥n = 0 : 0⏎⇥(f (n - 1))~ n⏎⏎f 5
 e12§f : n xs ?⏎⇥n <= 0 : xs⏎⇥(f (n - 1) xs)~ n⏎⏎f 3 (7 8)
 e13§g : k ? (f k)~ 0⏎f : n ?⏎⇥n = 0 : 1⏎⇥(f (n - 1))~ n⏎⏎g 3
 e14§f : n ?⏎⇥n = 0 : 0⏎⇥(f (n - 2))~ n⏎⏎f 5
+e15§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 5 [0]
+e16§bd : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd 2 [4 5]
+e17§bd : n acc ?⏎⇥⇥n <= 0 : acc⏎⇥⇥bd (n - 1) (acc~ n)⏎⏎bd -2 [0]
+e18§bm : n acc ?⏎⇥⇥n <= 0 : acc⏎⇥⇥bm (n - 1) (acc~ n (n * 2))⏎⏎bm 3 [0]

@@ -404,18 +404,18 @@ k403: strict=24           default=24           sasm=24
 k404: strict=6            default=6            sasm=6             
 k405: strict=2            default=2            sasm=2             
 k406: strict=1275         default=1275         sasm=1275          
-k407: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=END trap        <<<
+k407: strict=[0, 1, 2, 3, 4, 5] default=[0, 1, 2, 3, 4, 5] sasm=[0, 1, 2, 3, 4, 5]
 k408: strict=0            default=0            sasm=0             
-k409: strict=[7, 1, 2, 3, 4, 8, 9] default=[7, 1, 2, 3, 4, 8, 9] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k409: strict=[7, 1, 2, 3, 4, 8, 9] default=[7, 1, 2, 3, 4, 8, 9] sasm=[7, 1, 2, 3, 4, 8, 9]
 k410: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=!_              <<<
 k411: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
-k412: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=END trap        <<<
+k412: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=[0, 1, 2, 2, 4, 3, 6]
 k413: strict=[1, 1.5, 1.5, 1.5] default=[1, 1.5, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
-k414: strict=[77, 4, 5]   default=[77, 4, 5]   sasm=END trap        <<<
-k415: strict=[1, 1, 2, 3, 2] default=[1, 1, 2, 3, 2] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k416: strict=[0, 101, 102, 103] default=[0, 101, 102, 103] sasm=END trap        <<<
+k414: strict=[77, 4, 5]   default=[77, 4, 5]   sasm=[77, 4, 5]    
+k415: strict=[1, 1, 2, 3, 2] default=[1, 1, 2, 3, 2] sasm=[1, 1, 2, 3, 2]
+k416: strict=[0, 101, 102, 103] default=[0, 101, 102, 103] sasm=[0, 101, 102, 103]
 k417: strict=!_           default=!_           sasm=END trap        <<<
-k418: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=END trap        <<<
+k418: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=[0, 99, 1, 2, 3]
 k419: strict=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] default=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
 k420: strict=[3, 3, 4, 0] default=[3, 3, 4, 0] sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を sx の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
 k421: strict=7            default=7            sasm=7             
