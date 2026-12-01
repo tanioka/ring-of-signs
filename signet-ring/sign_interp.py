@@ -838,8 +838,6 @@ def _pidk(*xs):                                   # 速い道の輪が同じ状�
     return tuple((len(x), id(x)) if type(x) is list else x for x in xs)
 _PURE_NS = {"_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
             "_pswc": _pswc, "_pswcx": _pswcx, "_ci": _ci, "_cl": _cl, "_cd": _cd, "_pga": _pga, "_pddiv": _pddiv, "_pdmod": _pdmod, "_nn": _nn, "_psix": _psix, "_psrest": _psrest, "_psixs": _psixs, "_ns": _ns, "_psixsr": _psixsr, "_psrestsr": _psrestsr, "_psjoin": _psjoin, "_ID": ID, "_psexp": _psexp, "_pbail": _pbail, "_psrests": _psrests, "_psnorm": _psnorm, "_psnormu": _psnormu, "_pscmp": _pscmp, "_pscmpv": _pscmpv, "_PureBail": _PureBail, "mk_addr": mk_addr}
-def _pure_l4():                                   # R62: いま走らせているファイルが layer 4 か(番地の算術・ビット・順序は `!_`。l4_block と同じ見方)
-    return STRICT_GATES and file_layer(CURFILE[0]) == 4
 def _pure_plain(f, full=False):                  # 仮引数が名前、または名前だけの括り(残り・既定値・後ろの名前なし)の普通の関数か(full: 実引数が全部そろった入口の関数でもよい。そうでなければ引数の溜まっていない関数だけ)
     if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and (full or not f.args) and not f.dead and not f.dop): return False
     seen = set()
@@ -1030,7 +1028,7 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
         a = _pure_expr(n[2], nd, nodes, index, depth, "i")
         b = _pure_expr(n[3], nd, nodes, index, depth, "i")
         if a is None or b is None: return None
-        if (a[1] in ("a", "X") or b[1] in ("a", "X")) and _pure_l4(): return None      # R62: layer 4 のファイルは番地の算術・ビットを持たない(普通の道が `!_` と知らせ)
+        if a[1] in ("a", "X") or b[1] in ("a", "X"): return None      # R62・R98: 番地の算術は域の規則(番地と数の混ぜは `!_`、layer 4 は番地の算術を持たない、答えの種類)を普通の道が持つ
         if "X" in (a[1], b[1]):                                          # 番地か整数か実行時に決まる値との足し引き掛け: 実行時に型で域を選ぶ(結果もまた X)
             if op not in ("+", "-", "*") or a[1] not in ("i", "a", "X") or b[1] not in ("i", "a", "X"): return None
             ca = "_Addr(%s)" % a[0] if a[1] == "a" else a[0]; cb = "_Addr(%s)" % b[0] if b[1] == "a" else b[0]

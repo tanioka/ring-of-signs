@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """既定のモードの速い道(整数の輪・器を足す輪・Python に写した純粋な関数)が、速い道を切った時と同じ答えを出すこと。
   python3 test_fast_paths.py
-速い道は、器を裸の口へ撒いて余りを積む読み(R142)・layer 4 の番地の算術(R62)・裸の名前の鍵(R26)を持たないので、そういう形では普通の道へ戻る。"""
+速い道は、器を裸の口へ撒いて余りを積む読み(R142)・番地の算術(R62・R98)・裸の名前の鍵(R26)を持たないので、そういう形では普通の道へ戻る。"""
 import os, sys, io, contextlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.setrecursionlimit(100000)
@@ -28,6 +28,7 @@ CASES = [
  ("layer 4: 番地どうしの足し算", "f : p q ? p + q\n\nf 0x1000 0x10\n", "!_"),
  ("layer 4: 数と番地", "f : p q ? p + q\n\nf 16 0x1000\n", "!_"),
  ("layer 4: 番地の輪", "c : n a ?\n\t\tn <= 0 : a\n\t\tc (n - 1) (a + 0x2)\n\nc 3 0x1\n", "!_"),
+ ("番地と数の混ぜ(R62)", "f : p q ? p + q\n\nf 0x1000 16\n", "!_"),
  ("裸の名前の鍵は欄の名前(R26)", "f : i ? ([9 9 3] ' i)\n\nf 1\n", "!_"),
  ("整数の輪(変わらない)", "loop : n acc ?\n\tn > 0 : loop (n - 1) (acc + n)\n\tacc\n\nloop 1000 0\n", "500500"),
 ]
