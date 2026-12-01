@@ -44,3 +44,10 @@ d43§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : x ? 1 (k 4 (x > 5))
 d44§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : x ? (g (x > 5)) 7⏎⏎(f 3) + 1
 d45§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : xs ? 1 (n (xs ' 1~)) 7 8⏎⏎f [4]
 d46§g : x ? x + 1⏎k : x y ? x + y⏎n : xs ? ||xs||⏎f : x ? 1 (g (x > 5)) (x > 6) 8⏎⏎f 3
+d47§f : [~x] ?⏎⇥x != `ab` : 1⏎⇥0⏎⏎(f `ab`) + (f `zzz`) * 10
+d48§s : `hello`⏎f : [~x] ?⏎⇥x < `hello` : 1⏎⇥x = `hello` : 2⏎⇥3⏎⏎(f `abc`) + (f s) * 10 + (f `zz`) * 100
+d49§f : [~x] ?⏎⇥x >= `ab` : 1⏎⇥0⏎⏎(f `a`) + (f `ab`) * 10 + (f `b`) * 100
+d50§f : s ?⏎⇥s = `ab` : 1⏎⇥0⏎⏎f `ab`
+d51§0 \b
+d52§f : x ? x \b⏎f 7
+d53§`ab` + 1
