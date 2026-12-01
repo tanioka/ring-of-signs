@@ -9473,10 +9473,9 @@ def pre_lower(nodes, layer=None):
                 if not its: return U_NODE
                 if len(its) == 1:
                     u1 = unb(its[0])
-                    cont_ = (u1[0] == "seq" and u1[1] and not (unb(u1[1][0])[0] == "id" and unb(u1[1][0])[1] in FNAMES)) or u1[0] == "prod" \
-                        or (u1[0] == "id" and u1[1] in vlit and unb(vlit[u1[1]])[0] in ("seq", "prod") and u1[1] not in SH2[0])
-                    if cont_: return ("prod", its) + tuple(x[2:])      # 器が 1 つ残っても `,` は段を保つ(`x , !_` は長さ 1 の List(T)。type_system.md §2・operator_table.md ※3)
-                    return its[0]
+                    fn1 = (u1[0] == "id" and u1[1] in FNAMES and u1[1] not in SH2[0]) or (u1[0] == "seq" and u1[1] and unb(u1[1][0])[0] == "id" and unb(u1[1][0])[1] in FNAMES)
+                    if fn1: return its[0]                       # 関数の辺が1つ残れば、その辺が鎖の置かれた所に立つ(V4 の 2。`(inc , (3 < 2)) 5` は 6)
+                    return ("prod", its) + tuple(x[2:])      # 値の辺は 1 つ残っても `,` が段を保つ(`x , !_` は x 1つの List(T)。数の辺も同じ。type_system.md §2・operator_table.md ※3、2026-12-01)
                 return ("prod", its) + tuple(x[2:])
         if x[0] == "lift":
             if cunit(x[1]): return U_NODE                        # `~!_` は `!_`

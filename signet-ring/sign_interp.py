@@ -2583,7 +2583,7 @@ def mu(v):
 def join(a, b):                                # Atom|List ⊙ Atom|List
     ea = is_unit(a) or a is ID or (isinstance(a, Stream) and not a)
     eb = is_unit(b) or b is ID or (isinstance(b, Stream) and not b)
-    if ea: return b
+    if ea: return b                                # 空白の並び(余積)で `!_` は恒等射として落ちる(operator_table 10.0。`!_ 7` は `7` と同じ値の 7)
     if eb: return a
     if isinstance(a, SpreadStruct) and isinstance(b, SpreadStruct): return MergedStruct({**a, **b})  # 構造体の結合(後勝ち。3つ以上も続けて繋がる)
     if isinstance(a, str) and isinstance(b, str): return "%s%s" % (a, b)                    # String は吸収元
@@ -5315,13 +5315,10 @@ def _ev(n, env):
                     dropped = True
                 else: _nout.append(v)
             out = _nout
-        if STRICT_GATES and len(out) > 1:                                      # V4 の 4: `_` で `,` が消えて辺が1つだけ残れば、その辺のまま(`1 2 , (3 < 2)` は `1 2`)
-            _non = [v for v in out if not is_unit(v)]
-            if len(_non) == 1 and not isinstance(_non[0], Stream) and not any(isinstance(v, Stream) for v in out) and not any(v is ID for v in out) \
-                    and not (isinstance(_non[0], list) and not isinstance(_non[0], (Struct, dict))):
-                return _non[0]
-            # 残った辺が器なら、`,` は段を保つ: `x , !_` は x の型 T の List(T) で長さ 1(type_system.md §2「カンマの並び」・operator_table.md ※3、
-            # 2026-11-12。長さは値であって型ではないので、短くなっても段は変わらない)。alpha1 の value_spec の `1 2 , (3 < 2)` は `1 2` は推論(R)で、documents/ が上
+        # `,` は段を保つ: `!_` で辺が1つだけ残っても、`x , !_` は x の型 T の List(T) で長さ 1(type_system.md §2「カンマの並び」・operator_table.md ※3、
+        # 2026-11-12。長さは値であって型ではないので、短くなっても段は変わらない。原理8「段を変えるのは書き方であって、長さではない」)。
+        # 残った辺が数でも同じ(2026-12-01。前は数の辺だけ数のまま返していた)。alpha1 の value_spec の `1 2 , (3 < 2)` は `1 2` は推論(R)で、documents/ が上。
+        # 関数の辺が1つ残る形(`(inc , (3 < 2)) 5` は 6、V4 の 2)は上の FnEdge の所で、ここには来ない
         if holes or dropped or (STRICT_GATES and any(v is ID for v in out)):
             _had_id = any(v is ID for v in out)
             out = [v for v in out if v is not ID]                          # R71: 名前の恒等射(`i : !_`)も _ に吸われる。R61: 恒等射は `,` の単位(`i , 5` は 5)
@@ -7186,7 +7183,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-12-01 10:10 JST"
+VERSION = "alpha1 実装 2026-12-01 15:20 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""

@@ -633,7 +633,7 @@ k633: strict=5            default=5            sasm=5
 k634: strict=5            default=5            sasm=5             
 k635: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k636: strict=7            default=7            sasm=7             
-k637: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   <<<
+k637: strict=!_           default=!_           sasm=!_            
 k638: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
 k639: strict=5            default=5            sasm=5             
 k640: strict=5            default=5            sasm=5             

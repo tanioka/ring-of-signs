@@ -22,3 +22,9 @@ d21: strict=[x: [1, 2], y: 4] default=[x: [1, 2], y: 4] sasm=[x: [1, 2], y: 4]
 d22: strict=2            default=2            sasm=ASMERR t.sn: 出せません: 構造体の欄 q に、式(関数の呼びなど)の答えの構造体を置く形はまだ出せません   <<<
 d23: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
 d24: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+d25: strict=!_           default=!_           sasm=!_            
+d26: strict=!_           default=!_           sasm=!_            
+d27: strict=!_           default=!_           sasm=!_            
+d28: strict=6            default=6            sasm=6             
+d29: strict=[5]          default=[5]          sasm=LIST[0]=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途 want 5  <<<
+d30: strict=7            default=7            sasm=2130706384      <<<
