@@ -337,3 +337,7 @@ N11〜N22 は、仕様の文書の中に答えがあった(documents/ が遅れ�
 - N20: 腕は末尾(documents tco.md §2・match\_case.md §6)。alpha1 value\_spec V10 の本文が遅れている。
 - N21: `~1 2 3` は `[[1 2 3]]`(documents coproduct\_resolver §4 ほか)。
 - N22: 実装どおり(documents operator\_table の注・list\_cheat\_sheet)。
+
+### N23 `!_` と `!=` の比べ(2026-12-01)
+
+documents operator\_table ※2 は `!_ != 5` を 5(`!=` は両辺とも恒等射で、非 Unit 側を返す)とし、alpha1 coproduct\_spec は中置の比べを「`!=` も」`!_` が答えを `!_` にする所に挙げます。どちらの読みですか。実装は今、両方とも alpha1 の読み(`!_`)です。

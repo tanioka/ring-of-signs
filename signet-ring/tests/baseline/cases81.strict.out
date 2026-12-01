@@ -51,3 +51,10 @@ d50: strict=`0b`         default=`0b`         sasm=`0b`
 d51: strict=`0b`         default=`0b`         sasm=`0b`          
 d52: strict=`7b`         default=`7b`         sasm=`7b`          
 d53: strict=!_           default=!_           sasm=!_            
+d54: strict=64           default=64           sasm=64            
+d55: strict=4            default=4            sasm=4             
+d56: strict=2            default=2            sasm=2             
+d57: strict=1            default=1            sasm=1             
+d58: strict=!_           default=!_           sasm=0               <<<
+d59: strict=`llo1`       default=`llo1`       sasm=`llo1`        
+d60: strict=12           default=12           sasm=12            
