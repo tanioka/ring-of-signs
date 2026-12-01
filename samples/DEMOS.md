@@ -55,4 +55,4 @@ GPIO17(11 番ピン)── 330Ω ── LED の長い足、LED の短い足 ─�
 
 ## 実機で確かめた見本(2026-12-01)
 
-Raspberry Pi 4(64 ビットの Raspberry Pi OS、カーネル 6.18.60+rpt-rpi-v8)で、`--target=linux --real-dev --charset=utf32 --elf` で作った静的な実行ファイルを走らせ、インタープリタ(既定のモード + `--check-int`)の標準出力と比べた。次の 13 本はすべて一致した: draw\_circle・fib\_bench・lt・mt・primes・robust\_csv・se・std\_demo・rot13・echo・robust\_csv\_stdin・wordfreq・sys\_demo(標準入力は UART の読み、標準出力は UART の書き、ファイルはシステムコール装置の中継)。配線の要る見本のうち、aht25\_demo(I2C の AHT25。温度 24.5 ℃・湿度 28 % 前後を 5 回)と spi\_loopback(MOSI と MISO をつないで `1 2 3 4`)も実機で動いた。led\_gpio・morse\_led・i2c\_scan は、まだ実機で確かめていない。
+Raspberry Pi 4(64 ビットの Raspberry Pi OS、カーネル 6.18.60+rpt-rpi-v8)で、`--target=linux --real-dev --charset=utf32 --elf` で作った静的な実行ファイルを走らせ、インタープリタ(既定のモード + `--check-int`)の標準出力と比べた。次の 13 本はすべて一致した: draw\_circle・fib\_bench・lt・mt・primes・robust\_csv・se・std\_demo・rot13・echo・robust\_csv\_stdin・wordfreq・sys\_demo(標準入力は UART の読み、標準出力は UART の書き、ファイルはシステムコール装置の中継)。配線の要る見本のうち、aht25\_demo(I2C の AHT25。温度 24.5 ℃・湿度 28 % 前後を 5 回)・spi\_loopback(MOSI と MISO をつないで `1 2 3 4`)・i2c\_scan(AHT25 の `0x38` を見つけた)も実機で動いた。led\_gpio・morse\_led(GPIO17 の LED)は、まだ実機で確かめていない。
