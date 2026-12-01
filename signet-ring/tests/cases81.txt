@@ -22,3 +22,9 @@ d21§pt :⏎⇥x : 1 2⏎⇥y : 4⏎⏎pt
 d22§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : mk 1 2⏎⏎pt ' q ' y
 d23§inc : x ? x + 1⏎⏎(inc , double) 5⏎double : x ? x * 2
 d24§1 2 , (3 < 2)
+d25§f : x ? x , (x > 5)⏎(f 4) + 1
+d26§f : x ? x , (3 < 2)⏎(f 4) + 1
+d27§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) , 7⏎⏎(q 3) + 1
+d28§inc : x ? x + 1⏎(inc , (3 < 2)) 5
+d29§5 , (3 < 2)
+d30§g : x ? x + 1⏎p : x ? g (x > 5)⏎q : x ? (p x) 7⏎⏎q 3
