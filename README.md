@@ -41,6 +41,7 @@ DT_CHECKINT=1 python3 dt.py tests/cases41.txt default      # 既定のモード(
 
 - 出力を `tests/baseline/<名前>.strict.out`・`<名前>.default.ci.out` と比べる。行末の `<<<` は両者の答えが違う所。
 - `cases74.txt`（番地の演算の表）は layer で答えが変わる。L4 の基準は `cases74.L4.strict.out`（`option.ms` の無い場所で走らせる）、L0 の基準は `cases74.L0.*.out`（`tests/L0/option.ms` と同じ `layer : 0` の場所で走らせる）。
+- `cases82.txt`・`cases85.txt`（メモリへの書き込みと読み返し）は、`tests/L1/option.ms` と同じ `layer : 1` の場所でも走らせ、`<名前>.L1.*.out` と比べる。`option.ms` の無い場所(layer 4)では、幅つきの番地の算術が `!_` になって書き込みが届かず、読み返しが 0 のままになる試験があるので、画素などの書いた値は L1 で確かめる。
 
 ## 決めごと（利用者の決め・実装の決め）
 
