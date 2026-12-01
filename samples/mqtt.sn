@@ -129,20 +129,20 @@ mq_wait2 : h want r ?
 `プロトコル名 "MQTT" を長さつきで本文の先頭に書く。6 を返す`
 mq_proto : z ? mq_b MQ_BODY (mq_b MQ_BODY (mq_b MQ_BODY (mq_b MQ_BODY (mq_b MQ_BODY (mq_b MQ_BODY 0 0) 4) 77) 81) 84) 84
 mq_flags : um pm ?
-	(um > 0) & (pm > 0) : 0rC2
-	um > 0 : 0r82
+	(um > 0x0) & (pm > 0x0) : 0rC2
+	um > 0x0 : 0r82
 	0r02
 
 mq_lit : dst [~s] ? seq2 (str_put dst s) dst
-`クライアント ID・ユーザー名・パスワードはメモリの文字列の番地(um が 0 ならユーザー名なし、pm が 0 ならパスワードなし)`
+`クライアント ID・ユーザー名・パスワードはメモリの文字列の番地(um が 0x0 ならユーザー名なし、pm が 0x0 ならパスワードなし。番地と数を比べると R62 で答えが無いので、無しの印も番地の 0x0 で書く)`
 mq_conn : h idm um pm keep ? seq3 (MQ_PIDC # 0) (mq_net 10 h 5000 0 0 0 0) (mq_conn2 h (mq_cb4 idm um pm (mq_u16 MQ_BODY (mq_b MQ_BODY (mq_b MQ_BODY (mq_proto 0) 4) (mq_flags um pm)) keep)))
 mq_cb4 : idm um pm off ? mq_cb5 um pm (mq_mem MQ_BODY off idm)
 mq_cb5 : um pm off ?
-	um > 0 : mq_cb6 pm (mq_mem MQ_BODY off um)
+	um > 0x0 : mq_cb6 pm (mq_mem MQ_BODY off um)
 	off
 
 mq_cb6 : pm off ?
-	pm > 0 : mq_mem MQ_BODY off pm
+	pm > 0x0 : mq_mem MQ_BODY off pm
 	off
 
 mq_conn2 : h n ? mq_conn3 h (mq_frame h 0r10 n)
@@ -155,7 +155,7 @@ mq_conn4 : h r ?
 	(@MQ_HDR) = 0r20 : @(MQ_HDR + 0xC)
 	0 - 74
 
-mqtt_connect : h id keep ? mq_conn h (mq_lit MQ_S1 id) 0 0 keep
+mqtt_connect : h id keep ? mq_conn h (mq_lit MQ_S1 id) 0x0 0x0 keep
 mqtt_connect_auth : h id user pass keep ? mq_conn h (mq_lit MQ_S1 id) (mq_lit MQ_S2 user) (mq_lit MQ_S3 pass) keep
 
 `==================== 出す ====================`
