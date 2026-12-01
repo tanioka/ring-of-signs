@@ -7156,7 +7156,7 @@ def run_with_big_stack(fn):
     sys.setrecursionlimit(5000)                         # どれも駄目なら、普通のスタックで動かす
     fn()
 
-VERSION = "alpha1 実装 2026-12-01 07:56 JST"
+VERSION = "alpha1 実装 2026-12-01 09:07 JST"
 
 def _dev(make):
     """装置を用意する(--gpio・--i2c・--spi など)。部品が入っていない・バックエンドの名前が違う・使えない、などで落とさず、理由を知らせて終わる。"""

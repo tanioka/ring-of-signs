@@ -83,19 +83,24 @@ def main_():                                                  # CLI と同じ大
             ls = src.rstrip('\n').split('\n')
             if asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) != "!_": return False
             return sa == "0" or asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "0"
+        def oneok(src, iv, sa, strict):
+            """答えが Int で、出す側が器(長さ 1 になりうる器の番地。根の印字では旗 x2 で Int として出す): `||(行)||` が 1 で `(行) ' 0` が同じ数なら同じ答え(R24 の [x] ≅ x)"""
+            if not iv.lstrip("-").isdigit() or not sa.lstrip("-").isdigit() or iv == sa: return False
+            ls = src.rstrip('\n').split('\n')
+            return asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "1" and asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) == iv
         def addrok(iv, sa): return iv.startswith("0x") and sa.lstrip("-").isdigit() and int(iv, 16) == int(sa)
         def uintok(iv, sa): return iv.isdigit() and sa.lstrip("-").isdigit() and (1 << 63) <= int(iv) < (1 << 64) and int(iv) - (1 << 64) == int(sa)    # UInt の 2^63 以上は、x0 の 64 ビットを符号つきで読むと負
         if mode == "default":
             sa = asm(src, False)
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
             if uintok(di, sa): sa = di
-            if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
+            if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  <<<"
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
             if uintok(si, sa): sa = si
-            if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
+            if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  <<<"
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")
 S.run_with_big_stack(main_)
