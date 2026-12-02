@@ -191,10 +191,10 @@ k190: strict=!_           default=!_           sasm=!_
 k191: strict=[2, 3, 4, 5] default=[2, 3, 4, 5] sasm=[2, 3, 4, 5]  
 k192: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
 k193: strict=3            default=3            sasm=3             
-k194: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=ASMERR t.sn: 出せません: 端点・歩幅が `__` になりうる規則はまだ出せません(`__` の規則は起点を niche   <<<
-k195: strict=[0, 1, 9, 2, 3] default=[0, 1, 9, 2, 3] sasm=ASMERR t.sn: 出せません: 規則の展開(`r~`)はまだ出せません(展開先の大きさが仮引数の器の長さ ||p|| で測れず  <<<
-k196: strict=[2, 3]       default=[2, 3]       sasm=ASMERR t.sn: 出せません: スライスできるのはリストと文字列だけです   <<<
-k197: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=ASMERR t.sn: 出せません: --strict: 規則を返す枝の値が `!_` になりうる形(値が `!_` なら次の枝へ進  <<<
+k194: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
+k195: strict=[0, 1, 9, 2, 3] default=[0, 1, 9, 2, 3] sasm=ASMERR t.sn: 出せません: f: 規則を裸の口(第 1 引数)へ渡す形は、要素を口へ撒く読み(R142)でまだ出せません。  <<<
+k196: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+k197: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
 k198: strict=!_           default=!_           sasm=!_            
 k199: strict=[4, 3, 2]    default=[4, 3, 2]    sasm=[4, 3, 2]     
 k200: strict=[0, 1]       default=[0, 1]       sasm=ASMERR t.sn: 出せません: スライスの端が定数でない形はまだ出せません(逆順にもなりうるため、複写が要る。実行時の端は未対  <<<

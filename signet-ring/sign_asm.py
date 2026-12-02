@@ -2915,7 +2915,7 @@ class FnGen:
     def unit_result(self, vk):
         """種類 vk の `__` を x0(と x1)へ。Int は niche、文字は U+0000、器は len = 0。"""
         if vk == "I": self.niche("x0")
-        elif vk == "R": raise AsmError("規則を返す分岐に既定の行が無い形(`__` になりうる)はまだ出せません。規則の `__` は起点を niche にして運ぶので、使う側が毎回見ることになる")
+        elif vk == "R": self.emit_empty_rule()
         elif vk == "C": self.emit("mov x0, #0", "Char の `__` は U+0000")
         else: self.emit("mov x0, #0"); self.emit("mov x1, #0", "器の `__` は len = 0")
 
@@ -3045,11 +3045,14 @@ class FnGen:
         for x in (lo, step, hi):
             if x is None: continue
             if self.prog.kind(x, self.kinds) != "I": raise AsmError("規則の端点・歩幅は Int だけです")
-            if self.mu(x): raise AsmError("端点・歩幅が `__` になりうる規則はまだ出せません(`__` の規則は起点を niche にして運ぶ)")
+        unit_ = None
         cells = []
         for x in (lo, step, hi):
             if x is None: continue
             self.gen(x); t = self.tmp(); cells.append(t)
+            if self.mu(x):                             # 端点・歩幅が `!_` なら規則も `!_`: 要素の無い規則 {0, 1, −1}(長さ 0 の器と同じ `__`)
+                if unit_ is None: unit_ = self.prog.label()
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % unit_, "端点・歩幅が `!_` なら規則は `!_`")
             self.emit("str x0, [x29, #%d]" % self.off(t))
         self.emit("ldr x9, [x29, #%d]" % self.off(cells[0]), "start")
         self.emit("ldr x12, [x29, #%d]" % self.off(cells[-1]), "end")
@@ -3062,7 +3065,14 @@ class FnGen:
             self.emit("csel x10, x10, x14, le", "昇順なら +1、降順なら −1(歩幅に畳む)")
         self.emit_rule_count("x9", "x10", "x12", "x14")
         self.emit("mov x0, x9"); self.emit("mov x1, x10"); self.emit("mov x2, x12")
+        if unit_ is not None:
+            d_ = self.prog.label(); self.emit("b %s" % d_)
+            self.lines.append("%s:" % unit_); self.emit_empty_rule(); self.lines.append("%s:" % d_)
         for _ in cells: self.free()
+
+    def emit_empty_rule(self):
+        """規則の `!_`: 要素の無い規則 {start 0, step 1, end −1}(数えると 0 個。取り出しは範囲の外で `!_`、長さは 0)"""
+        self.emit("mov x0, #0"); self.emit("mov x1, #1"); self.emit("movn x2, #0", "規則の `!_` は要素の無い規則")
 
     def gen_open_rule(self, n, r0, r1, r2):
         """終端の無い規則 `[a ~+ s]` `[a ~* k]`(実装の選択。仕様は運び方を決めていない)。3 本のレジスタ {start, step, end} のまま運ぶ:
@@ -3089,6 +3099,25 @@ class FnGen:
     def load_rule(self, n, r0, r1, r2):
         """規則を表す項 n の start, step, end を r0, r1, r2 へ。"""
         n = self.strip(n)
+        sl_ = self.prog.slice_of(n) if n[0] == "bin" and n[1] == "'" else None
+        if sl_ is not None and self.prog.kind(sl_[0], self.kinds) == "R":
+            # 規則の定数端のスライス `r ' [a ~ b]`: b が要素の数より小さければ {start + a·step, step, start + b·step}。はみ出せば `!_`(処理系と同じ。要素の無い規則)
+            base_, a_, b_ = sl_
+            self.load_rule(base_, "x0", "x1", "x2")
+            ts_ = [self.tmp() for _ in range(3)]
+            for t_, rg_ in zip(ts_, ("x0", "x1", "x2")): self.emit("str %s, [x29, #%d]" % (rg_, self.off(t_)))
+            self.emit_rule_count("x0", "x1", "x2", "x14")
+            u_, d_ = self.prog.label(), self.prog.label()
+            emit_imm(self.lines, "x15", b_); self.emit("cmp x15, x14"); self.emit("b.hs %s" % u_, "スライスの終わりが要素の数を越えれば `!_`")
+            self.emit("ldr x9, [x29, #%d]" % self.off(ts_[0])); self.emit("ldr x10, [x29, #%d]" % self.off(ts_[1]))
+            emit_imm(self.lines, "x15", a_); self.emit("madd x13, x15, x10, x9", "start + a·step")
+            emit_imm(self.lines, "x15", b_); self.emit("madd x14, x15, x10, x9", "start + b·step")
+            self.emit("mov %s, x13" % r0); self.emit("mov %s, x10" % r1); self.emit("mov %s, x14" % r2)
+            self.emit("b %s" % d_)
+            self.lines.append("%s:" % u_); self.emit("mov %s, #0" % r0); self.emit("mov %s, #1" % r1); self.emit("movn %s, #0" % r2, "要素の無い規則")
+            self.lines.append("%s:" % d_)
+            for _ in ts_: self.free()
+            return
         if n[0] == "id" and n[1] in self.prog.orules and n[1] not in self.slot: n = self.prog.orules[n[1]]
         if n[0] == "bin" and n[1] in ("~+", "~*"): return self.gen_open_rule(n, r0, r1, r2)
         if n[0] == "id" and n[1] in self.slot and self.kinds[n[1]] == "R":
@@ -3825,8 +3854,12 @@ class FnGen:
             self.gen_cond(cond, nxt); self.gen_any(val, False, vk); self.uint_guard(); self.emit("b %s" % end)
             self.lines.append("%s:" % nxt); return
         if strict_row:                                  # --strict(V8・R128): 値が `!_` の枝は次の枝へ進む。だからこの値は末尾でない(V10)
-            if vk == "R": raise AsmError("--strict: 規則を返す枝の値が `!_` になりうる形(値が `!_` なら次の枝へ進む、R128)はまだ出せません")
             self.gen_cond(cond, nxt)
+            if vk == "R":                                # 規則の `!_` は要素の無い規則: 数えて 0 個なら次の枝へ(R128)
+                self.gen_any(val, False, vk)
+                self.emit_rule_count("x0", "x1", "x2", "x14"); self.emit("cbz x14, %s" % nxt, "枝の値が `!_`(要素の無い規則)なら次の枝へ(R128)")
+                self.emit("b %s" % end); self.lines.append("%s:" % nxt)
+                return
             aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
             rq = vk == "I" and self.ureq(val)            # `!_` になりうる UInt の枝の値: 印 1 の 2^63 は値で、次の枝へ進まない
             self.gen_any(val, False, vk)
@@ -7044,6 +7077,7 @@ class Program:
             if sl is not None:
                 ik = self.kind(sl[0], env)
                 if ik == "I": return "I"                # Int の切り出しは `!_`(インタープリタと同じ。出す側は gen_bin が単位にする)
+                if ik == "R": return "R"                # 規則の定数端のスライスは規則(load_rule)
                 if ik not in ("L", "S", "N", "?"): raise AsmError("スライスできるのはリストと文字列だけです")
                 return ik
             sl_ = self.static_list(n[2], env, True); kk_ = self.const_int(n[3])
@@ -8682,6 +8716,10 @@ class Program:
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
+        for f_, ks_ in self.pkind.items():                 # 規則を裸の口へ渡す形: 処理系は要素を口へ撒き、余りを答えのあとに積む(R142)。規則を丸ごと受けると違う値になる
+            for i_, k_ in enumerate(ks_):
+                if k_ == "R" and (f_, i_) in SPREAD_POS and f_ in self.live and not f_.startswith("_"):
+                    raise AsmError("%s: 規則を裸の口(第 %d 引数)へ渡す形は、要素を口へ撒く読み(R142)でまだ出せません。丸ごと渡すなら、受ける側を括りの口 `[~r]` にします" % (f_, i_ + 1))
         sc_fold_ = [f_ for f_ in self.fns if f_.startswith("_foldS_") and self.pkind.get(f_) and self.pkind[f_][0] in ("I", "C") and self.bodies.get(f_) != ("id", self.fns[f_][0])]
         if sc_fold_:                                  # 畳む点なしの実引数が Int・文字1つ(`[+] s`、s は文字): 要素1つの畳みはその要素(R24)。補助を xs そのものにして解き直す
             nn_ = []

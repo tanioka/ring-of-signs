@@ -169,3 +169,8 @@ f09: strict=7            default=7            sasm=7
 f10: strict=1.4142135623730951 default=1.4142135623730951 sasm=1.4142135623730951
 f11: strict=[0.5 1.5 2.5 3.5] default=[0.5 1.5 2.5 3.5] sasm=[0.5 1.5 2.5 3.5]
 f12: strict=4.5          default=4.5          sasm=4.5           
+f13: strict=0            default=0            sasm=0             
+f14: strict=!_           default=!_           sasm=!_            
+f15: strict=[9, 8, 7]    default=[9, 8, 7]    sasm=[9, 8, 7]     
+f16: strict=!_           default=!_           sasm=!_            
+f17: strict=4            default=4            sasm=4             
