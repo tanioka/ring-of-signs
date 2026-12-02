@@ -58,7 +58,7 @@ Raspberry Pi 4(64 ビットの Raspberry Pi OS、カーネル 6.18.60+rpt-rpi-v8
 
 iot\_demo(2026-12-02): Pi の上で gcc と libsqlite3 で組み立て(`--pi-bundle`。SQLite の中継は `sign_db.c`)、試しのブローカー(`tools/pi-kit/broker.py`)を相手に走らせた。AHT25 で 6 回測り(24.91〜24.95 ℃)、`iot.db` に 6 件記録し、要約 `記録 件数・最低・最高(×100): 6 2491 2495` を出した。ブローカーに届いた包みは CONNECT 1・SUBSCRIBE 1・PUBLISH 13(温度と湿度を 6 回ずつ、LED の状態を初めの 1 回)・DISCONNECT 1 で、インタープリタで作り物の AHT25 を相手にしたときと同じ数・同じ並びだった。【実装】の `sign_db.c` が本物の libsqlite3 と動いたのは、これが初めて。
 
-統合後の確かめ(2026-12-02): tanioka/signet-ring を ring-of-signs に混ぜた後のコンパイラ(ring-of-signs PR #28・#30)でキットを作り直し、Raspberry Pi 4(カーネル 6.18.65+rpt-rpi-v8)で走らせた。配線の要らない 13 本はすべて基準と一致し、aht25\_demo(25.0 ℃・27 % 前後を 5 回)・spi\_loopback(`1 2 3 4`)・i2c\_scan(`0x38`)・mqtt\_demo(出力と包みが一致)・iot\_demo(測定 6・記録 6・PUBLISH 13)も前と同じに動いた。led\_gpio と morse\_led は、このときは走らせていない。
+統合後の確かめ(2026-12-02): tanioka/signet-ring を ring-of-signs に混ぜた後のコンパイラ(ring-of-signs PR #28・#30)でキットを作り直し、Raspberry Pi 4(カーネル 6.18.65+rpt-rpi-v8)で走らせた。配線の要らない 13 本はすべて基準と一致し、aht25\_demo(25.0 ℃・27 % 前後を 5 回)・spi\_loopback(`1 2 3 4`)・i2c\_scan(`0x38`)・mqtt\_demo(出力と包みが一致)・iot\_demo(測定 6・記録 6・PUBLISH 13)も前と同じに動いた。led\_gpio と morse\_led も、GPIO17 の LED が点滅するのを目で確かめた。キットの 18 本すべてが、統合後のコンパイラでも実機で動く。
 
 ## mqtt.sn の「無し」の印(2026-12-01)
 
