@@ -66,6 +66,10 @@ def asm(src, strict):
         ws_ = [int(v) for v in mw.group(1).split(',')]; ts_ = bytes.fromhex(mt.group(1))
         els_ = ["\\" + chr(w_) if t_ else str(w_) for w_, t_ in zip(ws_, ts_)]
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
+    if mk and mk.group(1) == "V" and mw:                       # Vector(4 レーンの binary64): 処理系の綴り `[a b c d]`
+        import struct
+        ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
+        return "[" + " ".join(repr(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_) + "]"
     if mk and mk.group(1) == "Q":                              # Int か Float かが実行で決まる答え: x1 が種類の印(1 = Float)
         if x == -(1 << 63): return "!_"
         if mx1 and int(mx1.group(1)) == 1:

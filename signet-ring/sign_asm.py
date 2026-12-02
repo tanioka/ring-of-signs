@@ -7020,6 +7020,7 @@ class Program:
             if isinstance(n[1], Char) and len(n) == 2: return "C"
             if type(n[1]) is float: return "D"
             return "S" if self.str_value(n) is not None else "I"
+        if k == "vconst": return "V"
         if FLOAT_ON[0] and k == "neg" and self.kind(n[1], env) == "D": return "D"
         if FLOAT_ON[0] and k == "input":                  # Float だけを書く定数の番地の読みは Float
             c_ = self.aconst(n[1]) if hasattr(self, "aconst") else None
@@ -8813,6 +8814,13 @@ class Program:
             if tk == "Q":
                 if i < len(exprs) - 1: continue
                 g.gen_q(e, False); continue
+            if tk == "V":                                  # 畳んだ Vector の答え: 4 つの binary64 を読み出し専用の領域に置き、x0 = その番地、x1 = 4
+                if i < len(exprs) - 1: continue
+                top = "V"
+                lab_ = "_sign_vconst%d" % i
+                self.vconsts = getattr(self, "vconsts", []) + [(lab_, [g.fbits(x_) if x_ != 0 or str(x_) != "-0.0" else 0x8000000000000000 for x_ in e[1]])]
+                g.emit("adrp x0, %s" % lab_); g.emit("add x0, x0, :lo12:%s" % lab_); g.emit("mov x1, #4", "Vector(4 レーン)")
+                continue
             if i < len(exprs) - 1 or tk in ("I", "D"):
                 rq = i == len(exprs) - 1 and tk == "I" and g.ureq(e)
                 g.gen(e)
@@ -8880,6 +8888,8 @@ class Program:
             if self.target == "linux":
                 out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
             out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "_sign_cut_told:", "\t.skip 8", "\t.text", ""]
+        for lab_, ws_ in getattr(self, "vconsts", []):
+            out += ["\t.section .rodata", "\t.balign 8", "%s:" % lab_] + ["\t.quad %d" % w_ for w_ in ws_] + ["\t.text", ""]
         if getattr(self, "mix_used", False):
             out += ["\t.section .bss", "\t.balign 8", "_sign_mix_w:", "\t.skip %d" % (8 * 65536), "_sign_mix_t:", "\t.skip 65536", "\t.text", "",
                     ".Ltrap_mix:", "\tmov x16, #2  // 文字と数の混ざる並びが溢れた(原因の印)", "\tb .Ltrap_halt", ""]
@@ -9406,6 +9416,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
                     LAST_LINT.extend(sign_lint.lint(text))
                 return text
             FLOAT_ON[0] = True                         # NEON の道で出せない: Float(binary64)を Int の道の種類 D として出してみる
+            nodes = fold_float_consts(nodes)
             try: return _generate_loop(nodes, target, source, real_dev, fps)
             except AsmError as e2: raise AsmError("NEON: %s / Float の道: %s" % (neon_err_, e2))
             finally: FLOAT_ON[0] = False
@@ -12010,6 +12021,60 @@ def undef_to_unit(nodes, names):
             return ("seq", its) + tuple(x[2:])
         return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
     return [walk(n) for n in nodes]
+
+def fold_float_consts(nodes):
+    """Float の道: 最上位の式で、字面と、字面だけの値の定義の名前だけでできた物は、処理系で畳む(定数の畳み込み)。
+    答えが Vector(4 つの Float の字面の並び。レーンごとの算術)なら ("vconst", 値の組) に、Float・Int なら字面にする。畳んで使われなくなった値の定義は出さない"""
+    import sign_interp
+    vdefs = {n[1]: n[2] for n in nodes if n[0] == "def" and isinstance(n[1], str) and not (isinstance(n[2], tuple) and n[2][:1] == ("lam",))}
+    def lo(z, seen=()):
+        while isinstance(z, tuple) and z and z[0] == "block" and len(z) == 2: z = z[1]
+        if not isinstance(z, tuple) or not z: return False
+        if z[0] == "lit": return type(z[1]) in (int, float)
+        if z[0] == "neg": return lo(z[1], seen)
+        if z[0] == "id": return z[1] in vdefs and z[1] not in seen and lo(vdefs[z[1]], seen + (z[1],))
+        if z[0] == "seq" and len(z) == 2: return all(lo(w, seen) for w in z[1])
+        if z[0] == "bin" and len(z) == 4 and z[1] in ("+", "-", "*", "/", "'"): return lo(z[2], seen) and lo(z[3], seen)
+        return False
+    out = []; changed = False
+    for n in nodes:
+        if n[0] not in ("def", "export", "import", "dyn") and lo(n) and any(isinstance(y, float) for y in _flat(n) + [y for nm in vdefs for y in _flat(vdefs[nm])]):
+            try:
+                env = sign_interp.Env()
+                for nm, rhs in vdefs.items():
+                    if lo(rhs): env.set(nm, sign_interp.quiet_ev(rhs, env))
+                v = sign_interp.quiet_ev(n, env)
+            except Exception: out.append(n); continue
+            if type(v).__name__ == "Vec" and len(tuple(v)) == 4 and all(type(e) is float for e in tuple(v)):
+                out.append(("vconst", tuple(v))); changed = True; continue
+            if type(v) in (int, float): out.append(("lit", v)); changed = True; continue
+            if sign_interp.is_unit(v): out.append(("block", ("cmp", [("lit", 3), ("lit", 2)], ["<"]))); changed = True; continue
+        out.append(n)
+    if not changed: return nodes
+    used = set()
+    for n in out:
+        if n[0] == "def" and n[1] in vdefs: continue
+        for y in _walk_ids(n): used.add(y)
+    ch = True
+    while ch:                                         # 使われる値の定義が使う名前も使われる
+        ch = False
+        for nm in list(used):
+            if nm in vdefs:
+                for y in _walk_ids(vdefs[nm]):
+                    if y not in used: used.add(y); ch = True
+    return [n for n in out if not (n[0] == "def" and n[1] in vdefs and n[1] not in used)]
+
+def _flat(x):
+    if isinstance(x, (tuple, list)): return [z for y in x for z in _flat(y)]
+    return [x]
+
+def _walk_ids(x):
+    if isinstance(x, tuple):
+        if x[:1] == ("id",) and len(x) == 2 and isinstance(x[1], str): yield x[1]
+        for y in x:
+            if isinstance(y, (tuple, list)): yield from _walk_ids(y)
+    elif isinstance(x, list):
+        for y in x: yield from _walk_ids(y)
 
 def drop_fn_factors(nodes):
     """当てない `,` の積(頭に置いて実引数を当てる `(f , g) x` でない物)の、関数の因子は消える(R47: 残った関数は消える)。
