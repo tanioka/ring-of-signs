@@ -1983,8 +1983,9 @@ class FnGen:
 
     def gen_mixed_top(self, e):
         """最上位の答え: 文字列・文字・数・リストの並置で、文字とリストが混ざる物(種類 M)。処理系は要素を平らに並べる(`` `ab` (1 2) `` は
-        `[\a, \b, 1, 2]`。`!_` の項は消える)。語の並び _sign_mix_w と、要素ごとの印のバイト _sign_mix_t(1 = 文字)に順に書き、
-        x0 = 語の並び、x1 = 数、x2 = 印の並びを返す。並びの長さは 65536 まで(超えれば罠)"""
+        `[\\a, \\b, 1, 2]`。`!_` の項は消える)。語の並び _sign_mix_w と、要素ごとの印のバイト _sign_mix_t(1 = 文字)に順に書き、
+        x0 = 語の並び、x1 = 数、x2 = 印の並びを返す。並びの長さは 65536 まで(超えれば罠)。
+        項が文字列の連結(`(h …) \\c`)なら、その中の数は十進の綴りの文字にする(連結は文字列。長さ1の文字列は文字と同じなので、項が消えても並びは同じ)"""
         self.prog.mix_used = True; self.prog.trap_used = True
         cnt = self.tmp()
         self.emit("str xzr, [x29, #%d]" % self.off(cnt), "混ざる並びの数")
@@ -1994,35 +1995,67 @@ class FnGen:
             self.emit("adrp x12, _sign_mix_w"); self.emit("add x12, x12, :lo12:_sign_mix_w"); self.emit("str x0, [x12, x11, lsl #3]")
             self.emit("adrp x12, _sign_mix_t"); self.emit("add x12, x12, :lo12:_sign_mix_t"); self.emit("mov w14, #%d" % tag); self.emit("strb w14, [x12, x11]")
             self.emit("add x11, x11, #1"); self.emit("str x11, [x29, #%d]" % self.off(cnt))
-        for it in self.prog.builds(e):
-            t, x = self.prog.item_info(it)
+        def seqcopy(x, k, tag):                        # 器(文字列・数のリスト)の要素を並びへ
+            o_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(x, "x9", "x10")
+            finally: self.ext_ok = o_
+            pi, li = self.tmp(), self.tmp(); ii = self.tmp()
+            self.emit("str x9, [x29, #%d]" % self.off(pi)); self.emit("str x10, [x29, #%d]" % self.off(li)); self.emit("str xzr, [x29, #%d]" % self.off(ii))
+            top_, end_ = self.prog.label(), self.prog.label()
+            self.lines.append("%s:" % top_)
+            self.emit("ldr x15, [x29, #%d]" % self.off(ii)); self.emit("ldr x10, [x29, #%d]" % self.off(li)); self.emit("cmp x15, x10"); self.emit("b.hs %s" % end_)
+            self.emit("ldr x9, [x29, #%d]" % self.off(pi))
+            if k == "L": self.emit("ldr x0, [x9, x15, lsl #3]")
+            elif CW == 1: self.emit("ldrb w0, [x9, x15]")
+            else: self.emit("ldr w0, [x9, x15, lsl #2]")
+            put(tag)
+            self.emit("ldr x15, [x29, #%d]" % self.off(ii)); self.emit("add x15, x15, #1"); self.emit("str x15, [x29, #%d]" % self.off(ii)); self.emit("b %s" % top_)
+            self.lines.append("%s:" % end_)
+        def digits(x):                                 # 数を十進の綴りの文字にして並びへ(`!_` は何も足さない)
+            z, lp, pos, wl, we = (self.prog.label() for _ in range(5))
+            buf = [self.tmp(), self.tmp(), self.tmp(), self.tmp()]
+            base = min(self.off(b_) for b_ in buf); end = base + 32
+            if max(self.off(b_) for b_ in buf) - base != 24: raise AsmError("内部の誤り: 綴りの置き場が続いていません")
+            self.gen(x)
+            if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % z, "`!_` は消える")
+            self.emit("add x9, x29, #%d" % end); self.emit("mov x11, x0"); self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt"); self.emit("mov x12, #10")
+            self.lines.append("%s:" % lp)
+            self.emit("udiv x13, x0, x12"); self.emit("msub x14, x13, x12, x0"); self.emit("add x14, x14, #48")
+            self.emit("sub x9, x9, #1"); self.emit("strb w14, [x9]"); self.emit("mov x0, x13"); self.emit("cbnz x0, %s" % lp)
+            self.emit("tbz x11, #63, %s" % pos); self.emit("mov w10, #45"); self.emit("sub x9, x9, #1"); self.emit("strb w10, [x9]")
+            self.lines.append("%s:" % pos)
+            pt = self.tmp(); self.emit("str x9, [x29, #%d]" % self.off(pt))
+            self.lines.append("%s:" % wl)
+            self.emit("ldr x9, [x29, #%d]" % self.off(pt)); self.emit("add x10, x29, #%d" % end); self.emit("cmp x9, x10"); self.emit("b.hs %s" % z)
+            self.emit("ldrb w0, [x9]"); self.emit("add x9, x9, #1"); self.emit("str x9, [x29, #%d]" % self.off(pt))
+            put(1); self.emit("b %s" % wl)
+            self.lines.append("%s:" % z)
+        def part(x, strmode):
             k = self.prog.kind(x, self.kinds)
-            if t != "scalar" and k != "L": raise AsmError("文字と数の混ざる並びの中の展開(~)は、数のリストだけ出せます")
+            xs = self.strip(x)
+            if k == "S" and self.prog.builds(xs) is not None and not self.prog.builder_call(xs):
+                for it2 in self.prog.builds(xs):
+                    t2, x2 = self.prog.item_info(it2)
+                    if t2 != "scalar": raise AsmError("文字と数の混ざる並びの中の連結に展開(~)はまだ出せません")
+                    part(x2, True)
+                return
             if k == "C":
                 skip = self.prog.label()
                 self.gen_char_value(x); self.emit("cbz x0, %s" % skip, "文字の `!_` は消える"); put(1); self.lines.append("%s:" % skip)
+            elif k == "I" and strmode: digits(x)
             elif k == "I":
                 skip = self.prog.label()
                 self.gen(x)
                 if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
                 put(0); self.lines.append("%s:" % skip)
-            elif k in ("S", "L"):
-                o_, self.ext_ok = self.ext_ok, True
-                try: self.load_list(x, "x9", "x10")
-                finally: self.ext_ok = o_
-                pi, li = self.tmp(), self.tmp(); ii = self.tmp()
-                self.emit("str x9, [x29, #%d]" % self.off(pi)); self.emit("str x10, [x29, #%d]" % self.off(li)); self.emit("str xzr, [x29, #%d]" % self.off(ii))
-                top_, end_ = self.prog.label(), self.prog.label()
-                self.lines.append("%s:" % top_)
-                self.emit("ldr x15, [x29, #%d]" % self.off(ii)); self.emit("ldr x10, [x29, #%d]" % self.off(li)); self.emit("cmp x15, x10"); self.emit("b.hs %s" % end_)
-                self.emit("ldr x9, [x29, #%d]" % self.off(pi))
-                if k == "L": self.emit("ldr x0, [x9, x15, lsl #3]")
-                elif CW == 1: self.emit("ldrb w0, [x9, x15]")
-                else: self.emit("ldr w0, [x9, x15, lsl #2]")
-                put(1 if k == "S" else 0)
-                self.emit("ldr x15, [x29, #%d]" % self.off(ii)); self.emit("add x15, x15, #1"); self.emit("str x15, [x29, #%d]" % self.off(ii)); self.emit("b %s" % top_)
-                self.lines.append("%s:" % end_)
+            elif k == "S": seqcopy(x, "S", 1)
+            elif k == "L" and not strmode: seqcopy(x, "L", 0)
             else: raise AsmError("文字と数の混ざる並びに置けるのは、文字列・文字・数・数のリストだけです")
+        for it in self.prog.builds(e):
+            t, x = self.prog.item_info(it)
+            k = self.prog.kind(x, self.kinds)
+            if t != "scalar" and k != "L": raise AsmError("文字と数の混ざる並びの中の展開(~)は、数のリストだけ出せます")
+            part(x, False)
         self.emit("adrp x0, _sign_mix_w"); self.emit("add x0, x0, :lo12:_sign_mix_w")
         self.emit("ldr x1, [x29, #%d]" % self.off(cnt))
         self.emit("adrp x2, _sign_mix_t"); self.emit("add x2, x2, :lo12:_sign_mix_t", "x0 = 語の並び、x1 = 数、x2 = 印(1 = 文字)")
@@ -3723,6 +3756,25 @@ class FnGen:
                 for _ in vals: self.free()
                 return
         ck = kinds[0]
+        if false_label is None and len(ops) == 1 and "S" in kinds and "C" in kinds and all(k in ("S", "C") for k in kinds) and ops[0] not in ("!=", "!=="):
+            # 文字列と文字の比べを値として(R24: 長さ1の文字列はその文字): 文字列の長さが1でなければ `!_`。成り立てば左の値(文字)、外れれば `!_`(文字の `!_` は 0)
+            unit_, done_ = self.prog.label(), self.prog.label(); ts_ = []
+            for o_, k_ in zip(operands, kinds):
+                if k_ == "S":
+                    sv_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(o_, "x9", "x10")
+                    finally: self.ext_ok = sv_
+                    self.emit("cmp x10, #1"); self.emit("b.ne %s" % unit_, "長さ1でない文字列と文字の比べは `!_`")
+                    self.emit("ldrb w0, [x9]") if CW == 1 else self.emit("ldr w0, [x9]")
+                else:
+                    self.gen_char_value(o_); self.emit("cbz x0, %s" % unit_, "文字の `!_` との比べは `!_`")
+                ti_ = self.tmp(); ts_.append(ti_); self.emit("str x0, [x29, #%d]" % self.off(ti_))
+            self.emit("ldr x0, [x29, #%d]" % self.off(ts_[0])); self.emit("ldr x1, [x29, #%d]" % self.off(ts_[1])); self.emit("cmp x0, x1")
+            inv_ = {"<": "ge", "<=": "gt", ">": "le", ">=": "lt", "=": "ne", "==": "ne"}[ops[0]]
+            self.emit("b.%s %s" % (inv_, unit_)); self.emit("b %s" % done_)
+            self.lines.append("%s:" % unit_); self.emit("mov x0, #0", "文字の `!_` は 0")
+            self.lines.append("%s:" % done_)
+            return
         if "L" in kinds and all(k in ("I", "L") for k in kinds) and any(k == "L" and self.coll(o) for k, o in zip(kinds, operands)):
             unit_, done_ = self.prog.label(), self.prog.label()
             ops2 = self.unwrap_ops(list(operands), unit_)
@@ -6734,6 +6786,9 @@ class Program:
             return "R"
         if k == "cmp" or (k == "bin" and n[1] in ("==", "!==")):
             first = n[1][0] if k == "cmp" else n[2]
+            if (k == "cmp" and len(n[1]) == 2 and n[2][0] not in ("!=", "!==")) or (k == "bin" and n[1] == "=="):
+                ks_ = [self.kind(o_, env) for o_ in (n[1] if k == "cmp" else [n[2], n[3]])]
+                if "S" in ks_ and "C" in ks_: return "C"        # 文字列と文字の比べ: 成り立てば長さ1の文字列 = 文字(R24)
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "prod":
             if self.list_values(n) is not None: return "L"
@@ -6892,6 +6947,8 @@ class Program:
                                     and a[3] in SPREAD_SITES and (f, i) not in FN_PARAMS and (self.unseen_arg(a[1]) and sum(1 for q_ in range(i, len(self.fns[f])) if (f, q_) in SPREAD_POS) >= 2
                                                                   or (not self.unseen_arg(a[1]) and self.static_len(a, env) is not None)):
                                 continue                                 # 前から口へ取られる器(R143 で `!_` になる適用か、長さが出す時に分かる器): 口の種類を決めない(包みが要素を渡す)
+                            if kd == "S" and not final and pk[f][i] is None and (f, i) in SPREAD_POS and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid":
+                                continue                                 # 撒く文字列の長さは、仮引数の種類が決まってから見る(まだ口の種類を決めない)
                             lit_rng = kd == "L" and self.range_values(self.strip(a)) is not None
                             if lit_rng and pk[f][i] == "R": continue
                             if lit_rng and pk[f][i] is None and not final: continue
@@ -8084,6 +8141,18 @@ class Program:
         if its is not None:
             try:
                 if all(self.kind(it, env) == "I" and not self.maybe(it) for it in its): return len(its)
+                if self.kind(e, env) == "S":                  # 文字列の連結: `__` にならない文字は 1、文字列の字面はその長さ
+                    n_ = 0
+                    for it in its:
+                        t_, x_ = self.item_info(it)
+                        if t_ != "scalar": return None
+                        sv_ = None
+                        try: sv_ = self.str_value(x_)
+                        except AsmError: pass
+                        if sv_ is not None: n_ += len(sv_); continue
+                        if self.kind(x_, env) == "C" and not self.maybe(x_): n_ += 1; continue
+                        return None
+                    return n_
             except AsmError: return None
             return None
         if e[0] == "seq" and e[1] and self.strip(e[1][0])[0] == "id" and self.strip(e[1][0])[1] in self.bodies:
@@ -9360,7 +9429,7 @@ def key_lower(nodes):
             while i < len(vals):
                 if q >= n_:                                                  # 余る: 答えの後ろに積む(`f [1 2 3]` は `[(f 1 2) 3]` の積み)
                     later_ = list(its[2 + ai_:])
-                    if not all(scalar_arg(b) or (kind_ == "s" and unb(b)[0] == "lit" and isinstance(unb(b)[1], str)) or (kind_ == "l" and isinstance(litv(b, bound), list) and all(isinstance(e, int) for e in litv(b, bound))) for b in later_): ok = False; break     # 余りの後ろの実引数も積む(R142)。器かもしれない実引数がある形は開かない(文字列の余りの後ろの文字列の字面は連結)
+                    if not all(scalar_arg(b) or (kind_ == "s" and unb(b)[0] == "lit" and isinstance(unb(b)[1], str)) or (kind_ in ("l", "s") and isinstance(litv(b, bound), list) and all(isinstance(e, int) for e in litv(b, bound))) for b in later_): ok = False; break     # 余りの後ろの実引数も積む(R142)。器かもしれない実引数がある形は開かない(文字列の余りの後ろの文字列の字面は連結)
                     extra = vals[i:]; i = len(vals)
                     break
                 if lastd(q):
@@ -9379,9 +9448,12 @@ def key_lower(nodes):
                 later_ = []
                 for b_ in its[2 + ai_:]:
                     v_ = litv(b_, bound)
-                    if isinstance(v_, list) and all(isinstance(e, int) for e in v_): later_ += [tonode(e) for e in v_]     # 積む器の字面は要素を並べる(`h x y 2` の y。処理系の積みは要素を足す)
+                    if kind_ != "s" and isinstance(v_, list) and all(isinstance(e, int) for e in v_): later_ += [tonode(e) for e in v_]     # 積む器の字面は要素を並べる(`h x y 2` の y。処理系の積みは要素を足す)
                     else: later_.append(b_)
-                if kind_ == "s": return ("__stack__", out, [("lit", "".join(extra)) if len(extra) >= 2 else ("lit", sign_interp.Char(extra[0]))] + later_)      # 文字列の余りは文字列の字面のまま積む(連結)
+                if kind_ == "s":                                             # 文字列の余りは文字列の字面のまま、答えと連結してから積む(後ろの数のリストとは、文字と数の混ざる並び)
+                    sx_ = ("lit", "".join(extra)) if len(extra) >= 2 else ("lit", sign_interp.Char(extra[0]))
+                    if any(isinstance(litv(b_, bound), list) for b_ in later_): return ("__stack__", [("block", ("seq", out)), sx_], later_)
+                    return ("__stack__", out, [sx_] + later_)
                 return ("__stack__", out, [tonode(e) for e in extra] + later_)
         return out
     def selfcyc_(g, bound):

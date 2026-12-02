@@ -179,7 +179,7 @@ k178: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-92233720
 k179: strict=!_           default=!_           sasm=!_            
 k180: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
 k181: strict=!_           default=!_           sasm=!_            
-k182: strict=!_           default=!_           sasm=0               <<<
+k182: strict=!_           default=!_           sasm=!_            
 k183: strict=`abc`        default=`abc`        sasm=`abc`         
 k184: strict=3            default=3            sasm=3             
 k185: strict=4            default=4            sasm=4             
@@ -251,7 +251,7 @@ k250: strict=`ab`         default=`ab`         sasm=`ab`
 k251: strict=5            default=5            sasm=5             
 k252: strict=`aab`        default=`aab`        sasm=`aab`         
 k253: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=[\a, \b, 1, 2]
-k254: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: f$k0C$k0C$k0C の第 1 引数に、種類の違う物(Int・リスト・文字列・規則)が渡  <<<
+k254: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
 k255: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k256: strict=3            default=3            sasm=3             
 k257: strict=`hello`      default=`hello`      sasm=`hello`       
@@ -264,10 +264,10 @@ k263: strict=\h           default=\h           sasm=\h
 k264: strict=\o           default=\o           sasm=\o            
 k265: strict=\o           default=\o           sasm=\o            
 k266: strict=\h           default=\h           sasm=\h            
-k267: strict=!_           default=!_           sasm=0               <<<
-k268: strict=!_           default=!_           sasm=0               <<<
-k269: strict=!_           default=!_           sasm=0               <<<
-k270: strict=!_           default=!_           sasm=0               <<<
+k267: strict=!_           default=!_           sasm=!_            
+k268: strict=!_           default=!_           sasm=!_            
+k269: strict=!_           default=!_           sasm=!_            
+k270: strict=!_           default=!_           sasm=!_            
 k271: strict=`99cd10`     default=`99cd10`     sasm=`99cd10`      
 k272: strict=`2bc`        default=`2bc`        sasm=`2bc`         
 k273: strict=`1bcde`      default=`1bcde`      sasm=`1bcde`       
@@ -297,7 +297,7 @@ k296: strict=`llo1`       default=`llo1`       sasm=`llo1`
 k297: strict=`llo9`       default=`llo9`       sasm=`llo9`        
 k298: strict=\y           default=\y           sasm=\y            
 k299: strict=\n           default=\n           sasm=\n            
-k300: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+k300: strict=!_           default=!_           sasm=!_            
 k301: strict=`0ello`      default=`0ello`      sasm=`0ello`       
 k302: strict=`llo1`       default=`llo1`       sasm=`llo1`        
 k303: strict=[10, 6]      default=[10, 6]      sasm=[10, 6]       
@@ -316,29 +316,29 @@ k315: strict=[6, 12]      default=[6, 12]      sasm=[6, 12]
 k316: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k317: strict=[1, 1, 1]    default=[1, 1, 1]    sasm=[1, 1, 1]     
 k318: strict=!_           default=!_           sasm=!_            
-k319: strict=[\1, \c, 5, 6, 7] default=[\1, \c, 5, 6, 7] sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を h の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(lis  <<<
+k319: strict=[\1, \c, 5, 6, 7] default=[\1, \c, 5, 6, 7] sasm=[\1, \c, 5, 6, 7]
 k320: strict=`cdef0`      default=`cdef0`      sasm=`cdef0`       
 k321: strict=\a           default=\a           sasm=\a            
 k322: strict=`a`          default=`a`          sasm=`a`           
 k323: strict=\h           default=\h           sasm=\h            
-k324: strict=!_           default=!_           sasm=0               <<<
-k325: strict=!_           default=!_           sasm=0               <<<
-k326: strict=!_           default=!_           sasm=0               <<<
-k327: strict=!_           default=!_           sasm=0               <<<
-k328: strict=!_           default=!_           sasm=0               <<<
-k329: strict=!_           default=!_           sasm=0               <<<
+k324: strict=!_           default=!_           sasm=!_            
+k325: strict=!_           default=!_           sasm=!_            
+k326: strict=!_           default=!_           sasm=!_            
+k327: strict=!_           default=!_           sasm=!_            
+k328: strict=!_           default=!_           sasm=!_            
+k329: strict=!_           default=!_           sasm=!_            
 k330: strict=\h           default=\h           sasm=\h            
-k331: strict=!_           default=!_           sasm=0               <<<
+k331: strict=!_           default=!_           sasm=!_            
 k332: strict=\h           default=\h           sasm=\h            
-k333: strict=!_           default=!_           sasm=0               <<<
+k333: strict=!_           default=!_           sasm=!_            
 k334: strict=\h           default=\h           sasm=\h            
 k335: strict=\i           default=\i           sasm=\i            
-k336: strict=!_           default=!_           sasm=0               <<<
+k336: strict=!_           default=!_           sasm=!_            
 k337: strict=\h           default=\h           sasm=\h            
 k338: strict=\i           default=\i           sasm=\i            
-k339: strict=!_           default=!_           sasm=0               <<<
+k339: strict=!_           default=!_           sasm=!_            
 k340: strict=\h           default=\h           sasm=\h            
-k341: strict=!_           default=!_           sasm=0               <<<
+k341: strict=!_           default=!_           sasm=!_            
 k342: strict=\e           default=\e           sasm=\e            
 k343: strict=`lo world00` default=`lo world00` sasm=`lo world00`  
 k344: strict=ERR compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b < c`・ default=`lo world00` sasm=ASMERR エラー: t.sn:3:21: compare-chain: 比べの連鎖で通すのは、向きの揃った3項の範囲(`a < b  (両方断る)
