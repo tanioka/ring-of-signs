@@ -1,12 +1,20 @@
 """a64emu.py — sign_asm が出す AArch64 の .s(--target=bare)を、文字の段で走らせる小さな模擬機。
 走らせた結果(x0・UART に書いた文字・装置の番地への書き込みの列・罠)を比べるための物。
 使い方: python3 a64emu.py prog.s [入力の文字列ファイル] [最大の歩数]"""
-import sys, re, os
+import sys, re, os, math
 
 M64 = (1 << 64) - 1
 UART = 0x9000000
 NICHE = 0x8000000000000000
 
+
+def _f(b):
+    import struct
+    return struct.unpack("<d", struct.pack("<Q", b & ((1 << 64) - 1)))[0]
+
+def _fb(x):
+    import struct
+    return struct.unpack("<Q", struct.pack("<d", x))[0]
 
 def s64(v):
     v &= M64
@@ -20,6 +28,7 @@ class Emu:
         self.devw = []                      # 装置(0x9000000 以上)への書き込み
         self.mem = {}                       # 8 バイトの語ではなく 1 バイトずつ
         self.r = [0] * 31
+        self.fr = [0] * 32                         # d0〜d31(binary64 のビット列)
         self.sp = 0x7F000000
         self.n = self.z = self.c = self.v = 0
         self.maxsteps = maxsteps
@@ -61,6 +70,13 @@ class Emu:
                     v = v.strip()
                     pending.append((daddr, w, v))
                     daddr += w
+                continue
+            if line.startswith(".double") or line.startswith(".float"):          # Float の字面(NEON の道)
+                import struct
+                w = 8 if line.startswith(".double") else 4
+                for v in line.split(None, 1)[1].split(","):
+                    bits = struct.unpack("<Q", struct.pack("<d", float(v)))[0] if w == 8 else struct.unpack("<I", struct.pack("<f", float(v)))[0]
+                    pending.append((daddr, w, str(bits))); daddr += w
                 continue
             if line.startswith(".zero") or line.startswith(".space") or line.startswith(".skip"):
                 daddr += int(line.split()[1].split(",")[0], 0); continue
@@ -124,6 +140,7 @@ class Emu:
     def reg(self, name):
         if name in ("sp", "wsp"): return self.sp
         if name in ("xzr", "wzr"): return 0
+        if name[0] == "d": return self.fr[int(name[1:])]
         n = int(name[1:])
         v = self.r[n]
         return v & 0xFFFFFFFF if name[0] == "w" else v
@@ -131,6 +148,7 @@ class Emu:
     def setreg(self, name, v):
         if name in ("sp", "wsp"): self.sp = v & M64; return
         if name in ("xzr", "wzr"): return
+        if name[0] == "d": self.fr[int(name[1:])] = v & M64; return
         n = int(name[1:])
         self.r[n] = (v & 0xFFFFFFFF) if name[0] == "w" else (v & M64)
 
@@ -209,6 +227,24 @@ class Emu:
                 d, s = ops
                 if re.fullmatch(r"[xw]\d+|sp|xzr|wzr", s): self.setreg(d, self.reg(s))
                 else: self.setreg(d, self.imm(s))
+            elif mn == "fmov": self.setreg(ops[0], self.reg(ops[1]))
+            elif mn in ("fadd", "fsub", "fmul", "fdiv"):
+                a, b = _f(self.reg(ops[1])), _f(self.reg(ops[2]))
+                if mn == "fadd": r = a + b
+                elif mn == "fsub": r = a - b
+                elif mn == "fmul": r = a * b
+                else:
+                    try: r = a / b
+                    except ZeroDivisionError: r = float("nan") if a == 0 or a != a else math.copysign(float("inf"), a) * math.copysign(1.0, b)
+                self.setreg(ops[0], _fb(r))
+            elif mn == "fneg": self.setreg(ops[0], self.reg(ops[1]) ^ (1 << 63))
+            elif mn == "scvtf": self.setreg(ops[0], _fb(float(s64(self.reg(ops[1])))))
+            elif mn == "fcmp":
+                a, b = _f(self.reg(ops[0])), _f(self.reg(ops[1]))
+                if a != a or b != b: self.n, self.z, self.c, self.v = 0, 0, 1, 1
+                elif a == b: self.n, self.z, self.c, self.v = 0, 1, 1, 0
+                elif a < b: self.n, self.z, self.c, self.v = 1, 0, 0, 0
+                else: self.n, self.z, self.c, self.v = 0, 0, 1, 0
             elif mn == "movz": self.setreg(ops[0], self.operand(ops, 1))
             elif mn == "movk":
                 v = self.imm(ops[1]); sh = int(ops[2][5:], 0) if len(ops) > 2 else 0
@@ -347,4 +383,4 @@ if __name__ == "__main__":
             agg[fl[i_][1] if i_ >= 0 else "?"] = agg.get(fl[i_][1] if i_ >= 0 else "?", 0) + c_
         for k_, v_ in sorted(agg.items(), key=lambda t: -t[1])[:12]: print("prof", k_, v_)
     if getattr(e, "err", None): print("err=" + bytes(e.err).decode("utf-8", "replace").strip())
-    print(f"end={why} x0={s64(e.r[0])} x2={e.r[2] & M64} x16={e.r[16]} out={bytes(e.out)!r:.300} devw={len(e.devw)} devhash={hashlib.md5(repr(e.devw).encode()).hexdigest()[:10]} x1={e.r[1] & M64} m0={s64(int.from_bytes(bytes(e.mem.get(e.r[0] + i, 0) for i in range(8)), 'little')) if all((e.r[0] + i) in e.mem for i in range(8)) else 'na'} s0={bytes(e.mem.get(e.r[0] + i, 0) for i in range(e.r[1] & M64)).hex() if 0 < (e.r[1] & M64) <= 256 and all((e.r[0] + i) in e.mem for i in range(e.r[1] & M64)) else 'na'} w0={','.join(str(s64(int.from_bytes(bytes(e.mem.get(e.r[0] + 8 * j + i, 0) for i in range(8)), 'little'))) for j in range(e.r[1] & M64)) if 0 < (e.r[1] & M64) <= 200000 and all((e.r[0] + i) in e.mem for i in range(8 * (e.r[1] & M64))) else 'na'} t0={bytes(e.mem.get(e.r[2] + i, 0) for i in range(e.r[1] & M64)).hex() if 0 < (e.r[1] & M64) <= 200000 and all((e.r[2] + i) in e.mem for i in range(e.r[1] & M64)) else 'na'}")      # x1 と [x0](旗つきの長さ1の器を値として読む: dt.py)
+    print(f"end={why} x0={s64(e.r[0])} x2={e.r[2] & M64} x16={e.r[16]} out={bytes(e.out)!r:.300} devw={len(e.devw)} devhash={hashlib.md5(repr(e.devw).encode()).hexdigest()[:10]} x1={e.r[1] & M64} m0={s64(int.from_bytes(bytes(e.mem.get(e.r[0] + i, 0) for i in range(8)), 'little')) if all((e.r[0] + i) in e.mem for i in range(8)) else 'na'} s0={bytes(e.mem.get(e.r[0] + i, 0) for i in range(e.r[1] & M64)).hex() if 0 < (e.r[1] & M64) <= 256 and all((e.r[0] + i) in e.mem for i in range(e.r[1] & M64)) else 'na'} w0={','.join(str(s64(int.from_bytes(bytes(e.mem.get(e.r[0] + 8 * j + i, 0) for i in range(8)), 'little'))) for j in range(e.r[1] & M64)) if 0 < (e.r[1] & M64) <= 200000 and all((e.r[0] + i) in e.mem for i in range(8 * (e.r[1] & M64))) else 'na'} f0={e.fr[0]} t0={bytes(e.mem.get(e.r[2] + i, 0) for i in range(e.r[1] & M64)).hex() if 0 < (e.r[1] & M64) <= 200000 and all((e.r[2] + i) in e.mem for i in range(e.r[1] & M64)) else 'na'}")      # x1 と [x0](旗つきの長さ1の器を値として読む: dt.py)

@@ -52,6 +52,12 @@ def asm(src, strict):
     mf = re.search(r" x1=(\d+) m0=(-?\d+)", e.stdout)
     if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
     mk = re.search(r"// TOPKIND: (\S+)", r.stdout); mx1 = re.search(r" x1=(\d+)", e.stdout)
+    mf0 = re.search(r" f0=(\d+)", e.stdout)
+    if "_neon_" in r.stdout and mf0 and "\n.LN" in r.stdout and re.search(r"_neon_\S+_F\S*:", r.stdout) is None or False: pass
+    if "_neon_" in r.stdout and mf0 and re.search(r"bl _neon_\S+\n\tldp x29, x30", r.stdout):      # NEON の道の Float の答え: d0(x0 は `!_` の旗)
+        import struct
+        if x == 1: return "!_"
+        return repr(struct.unpack("<d", struct.pack("<Q", int(mf0.group(1))))[0])
     if mk and mk.group(1) == "M":                              # 文字と数の混ざる並び: 語(w0)と印のバイト(t0。1 = 文字)を処理系の綴り `[\a, 1, 2]` に
         mt = re.search(r" t0=([0-9a-f]+)", e.stdout)
         n_ = int(mx1.group(1)) if mx1 else 0
@@ -60,6 +66,18 @@ def asm(src, strict):
         ws_ = [int(v) for v in mw.group(1).split(',')]; ts_ = bytes.fromhex(mt.group(1))
         els_ = ["\\" + chr(w_) if t_ else str(w_) for w_, t_ in zip(ws_, ts_)]
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
+    if mk and mk.group(1) == "Q":                              # Int か Float かが実行で決まる答え: x1 が種類の印(1 = Float)
+        if x == -(1 << 63): return "!_"
+        if mx1 and int(mx1.group(1)) == 1:
+            import struct
+            if (x & ((1 << 64) - 1)) == 0x7FF0000000000002: return "-0.0"
+            return repr(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
+        return str(x)
+    if mk and mk.group(1) == "D":                              # Float(binary64 のビット列。`!_` は niche、-0.0 は NEGZ)
+        import struct
+        if x == -(1 << 63): return "!_"
+        if (x & ((1 << 64) - 1)) == 0x7FF0000000000002: return "-0.0"
+        return repr(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
     if mk and mk.group(1) == "C" and x == 0: return "!_"      # 文字の答えの 0 は `!_`(文字の `!_` は 0 で持つ約束。文字コード 0 は出さない)
     if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)

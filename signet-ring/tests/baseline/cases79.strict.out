@@ -385,15 +385,15 @@ k384: strict=500500       default=500500       sasm=500500
 k385: strict=2432902008176640000 default=2432902008176640000 sasm=2432902008176640000
 k386: strict=7            default=7            sasm=7             
 k387: strict=150          default=150          sasm=150           
-k388: strict=2.0          default=2.0          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
-k389: strict=4.5          default=4.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
+k388: strict=2.0          default=2.0          sasm=2.0           
+k389: strict=4.5          default=4.5          sasm=4.5           
 k390: strict=!_           default=!_           sasm=!_            
 k391: strict=\~           default=\~           sasm=\~            
 k392: strict=!_           default=!_           sasm=!_            
 k393: strict=!_           default=!_           sasm=!_            
 k394: strict=13           default=13           sasm=13            
 k395: strict=6            default=6            sasm=6             
-k396: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
+k396: strict=2.5          default=2.5          sasm=2.5           
 k397: strict=16           default=16           sasm=16            
 k398: strict=15           default=15           sasm=15            
 k399: strict=!_           default=243000000000000000000000000000000000000000000000 sasm=!_            
@@ -515,8 +515,8 @@ k514: strict=!_           default=ERR 結果が大きすぎます(実装の上�
 k515: strict=!_           default=ERR 結果が大きすぎます(実装の上限は 10,000,000 ビット) sasm=!_            
 k516: strict=ERR 十進の字面 99999999999999999999 は Int の値域(-922337203685 default=ERR 結果が大きすぎます(実装の上限は 100,000 の階乗まで) sasm=ASMERR エラー: 十進の字面 99999999999999999999 は Int の値域(-92233720368547758  (両方断る)
 k517: strict=!_           default=!_           sasm=!_            
-k518: strict=inf          default=inf          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
-k519: strict=nan          default=nan          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
+k518: strict=inf          default=inf          sasm=inf           
+k519: strict=nan          default=nan          sasm=nan           
 k520: strict=ERR 前置 @ は単値の鍵にだけ書けます(並びで引くなら ' vs と書きます) default=ERR 前置 @ は単値の鍵にだけ書けます(並びで引くなら ' vs と書きます) sasm=ASMERR t.sn: 出せません: 添字は Int だけです   (両方断る)
 k522: strict=ERR 閉じ括弧がありません default=ERR 閉じ括弧がありません sasm=ASMERR エラー: t.sn:1:6: 閉じ括弧がありません      1 | ((((1        |      ^   (両方断る)
 k523: strict=ERR 解釈できないトークン: ')' default=ERR 解釈できないトークン: ')' sasm=ASMERR エラー: t.sn:1:2: 解釈できないトークン: ')'      1 | 1))]]        |  ^   (両方断る)
@@ -531,9 +531,9 @@ k531: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-92233720
 k532: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
 k533: strict=!_           default=!_           sasm=!_            
 k534: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
-k535: strict=[0.30000000000000004 0.6000000000000001 0.8999999999999999 1.2000000000000002] default=[0.30000000000000004 0.6000000000000001 0.8999999999999999 1.2000000000000002] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
-k536: strict=[16777217.0 2.0 3.0 4.0] default=[16777217.0 2.0 3.0 4.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
-k537: strict=0.1          default=0.1          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
+k535: strict=[0.30000000000000004 0.6000000000000001 0.8999999999999999 1.2000000000000002] default=[0.30000000000000004 0.6000000000000001 0.8999999999999999 1.2000000000000002] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 関数でない物の  <<<
+k536: strict=[16777217.0 2.0 3.0 4.0] default=[16777217.0 2.0 3.0 4.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 関数でない物の  <<<
+k537: strict=0.1          default=0.1          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 関数でない物の  <<<
 k538: strict=5            default=5            sasm=5             
 k539: strict=5            default=5            sasm=5             
 k540: strict=2            default=2            sasm=2             
@@ -550,7 +550,7 @@ k550: strict=0            default=0            sasm=0
 k551: strict=11           default=11           sasm=11            
 k552: strict=100          default=100          sasm=100           
 k553: strict=100          default=100          sasm=100           
-k554: strict=0            default=0            sasm=ASMERR t.sn: 出せません: NEON: 最後の式が 2 つ以上あります   <<<
+k554: strict=0            default=0            sasm=0             
 k555: strict=7            default=7            sasm=7             
 k556: strict=[100, 2]     default=[100, 2]     sasm=ASMERR t.sn: 出せません: `#` の書き込みは、番地も値も Int か文字の形だけ出せます。リスト・文字列(器)を番地へ  <<<
 k557: strict=100          default=100          sasm=100           
@@ -569,7 +569,7 @@ k569: strict=8            default=8            sasm=8
 k570: strict=12           default=12           sasm=12            
 k571: strict=!_           default=!_           sasm=!_            
 k572: strict=`abab`       default=`abab`       sasm=`abab`        
-k573: strict=[2.0 4.0 6.0 8.0] default=[2.0 4.0 6.0 8.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
+k573: strict=[2.0 4.0 6.0 8.0] default=[2.0 4.0 6.0 8.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 関数でない物の  <<<
 k574: strict=ERR 解釈できないトークン: ':' default=ERR 解釈できないトークン: ':' sasm=ASMERR エラー: t.sn:1:8: 解釈できないトークン: ':'      1 | f : n m:5 ? n + m     (両方断る)
 k575: strict=3            default=3            sasm=3             
 k576: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
@@ -580,7 +580,7 @@ k580: strict=55           default=55           sasm=55
 k581: strict=3628800      default=3628800      sasm=3628800       
 k582: strict=100          default=100          sasm=100           
 k583: strict=127          default=127          sasm=127           
-k584: strict=4.5          default=4.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
+k584: strict=4.5          default=4.5          sasm=4.5           
 k585: strict=`b`          default=`b`          sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
 k586: strict=!_           default=!_           sasm=!_            
 k587: strict=19           default=19           sasm=19            
@@ -597,7 +597,7 @@ k597: strict=!_           default=!_           sasm=!_
 k598: strict=!_           default=!_           sasm=!_            
 k599: strict=38           default=38           sasm=38            
 k600: strict=6            default=6            sasm=6             
-k601: strict=7.25         default=7.25         sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('id', 'sq'), ('b  <<<
+k601: strict=7.25         default=7.25         sasm=7.25          
 k602: strict=`b`          default=`b`          sasm=`b`           
 k603: strict=30           default=30           sasm=30            
 k604: strict=17           default=17           sasm=17            

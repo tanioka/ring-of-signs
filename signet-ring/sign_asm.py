@@ -85,6 +85,8 @@ INT_MAX = (1 << 63) - 1
 ARG_REGS = ["x0", "x1", "x2", "x3", "x4", "x5", "x6", "x7"]
 FRAME_MARK = "@@FRAME@@"
 OPEN_USED = [False]       # 終端の無い規則を使うプログラム(表示の補助が罠の検査を持つ)
+NEGZ_BITS = 0x7FF0000000000002        # Float の -0.0 の持ち方(-0.0 のビット列は `__` の niche と同じなので、使わない sNaN に置き換えて持つ)
+FLOAT_ON = [False]                      # Float(binary64)の値を Int の道で出す(種類 D。NEON の道で出せない時)
 NICHE_BITS = 0x8000000000000000       # Int の `__`(target_info.js の UNIT_NICHE_ASM。INT64_MIN は Int の値でない)
 
 
@@ -203,7 +205,7 @@ def int_literal(n):
     return v
 
 
-WIDTH = {"I": 1, "C": 1, "L": 2, "S": 2, "N": 2, "R": 3}   # 仮引数・返値が使うレジスタ(とスロット)の本数。R = 規則 {start, step, end}(値渡し、メモリ上に無い。stack_abi.md §4.6)
+WIDTH = {"I": 1, "C": 1, "L": 2, "S": 2, "N": 2, "R": 3, "D": 1, "Q": 1}   # 仮引数・返値が使うレジスタ(とスロット)の本数。R = 規則 {start, step, end}(値渡し、メモリ上に無い。stack_abi.md §4.6)
 CW = 1                  # メモリ上の Char 1 個の幅(byte): ascii = 1、utf32 = 4(option.ms の charset。option_ms_schema.md §4.2)
 def csh(): return 2 if CW == 4 else 0
 def char_ok(o):
@@ -740,6 +742,117 @@ class FnGen:
             return t[1]
         return None
 
+    # ---- Float(種類 D: binary64 のビット列を x0 に。`!_` は niche、-0.0 は NEGZ_BITS で持つ) ----
+    def fconst(self, n):
+        """字面だけでできた Float の式の値(処理系で畳む)。決まらなければ None。`!_` なら "unit" """
+        def lo(z):
+            while isinstance(z, tuple) and z and z[0] == "block" and len(z) == 2: z = z[1]
+            if not isinstance(z, tuple) or not z: return False
+            if z[0] == "lit": return type(z[1]) in (int, float)
+            if z[0] == "neg": return lo(z[1])
+            if z[0] == "bin" and len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "^"): return lo(z[2]) and lo(z[3])
+            return False
+        if not lo(n): return None
+        import sign_interp
+        try: v = sign_interp.quiet_ev(n, sign_interp.Env())
+        except Exception: return None
+        if sign_interp.is_unit(v): return "unit"
+        return v if type(v) is float else None
+
+    def fbits(self, v):
+        import struct
+        b = struct.unpack("<Q", struct.pack("<d", v))[0]
+        return NEGZ_BITS if b == NICHE_BITS else b
+
+    def fload(self, x, dreg, unit_label):
+        """項 x(Int・文字・Float)を Float にして dreg へ。`!_` なら unit_label へ"""
+        k = self.prog.kind(x, self.kinds)
+        if k == "C": self.gen_char_value(x)
+        elif k == "Q":
+            if not self.is_call(self.strip(x)): raise AsmError("Int か Float かが実行で決まる数の算術はまだ出せません")
+            self._qok = True
+            try: self.gen(x)
+            finally: self._qok = False
+        else: self.gen(x)
+        if k == "C": self.emit("cbz x0, %s" % unit_label, "文字の `!_`")
+        else: self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % unit_label, "`!_`")
+        if k == "Q":                                    # 種類の印(x1)で読み分ける
+            iq_, dq_ = self.prog.label(), self.prog.label()
+            self.emit("cbz x1, %s" % iq_, "印 0: Int")
+            emit_imm(self.lines, "x14", NEGZ_BITS); self.emit("cmp x0, x14"); self.emit("csel x0, x13, x0, eq"); self.emit("fmov %s, x0" % dreg); self.emit("b %s" % dq_)
+            self.lines.append("%s:" % iq_); self.emit("scvtf %s, x0" % dreg)
+            self.lines.append("%s:" % dq_)
+            return
+        if k == "D":
+            emit_imm(self.lines, "x14", NEGZ_BITS); self.emit("cmp x0, x14"); self.emit("csel x0, x13, x0, eq", "NEGZ は -0.0 のビット列")
+            self.emit("fmov %s, x0" % dreg)
+        else: self.emit("scvtf %s, x0" % dreg, "数を Float に")
+
+    def fstore(self):
+        """d0 を種類 D の値として x0 へ(-0.0 は NEGZ)"""
+        self.emit("fmov x0, d0"); self.niche(); emit_imm(self.lines, "x14", NEGZ_BITS); self.emit("cmp x0, x13"); self.emit("csel x0, x14, x0, eq", "-0.0 は NEGZ で持つ")
+
+    def gen_float(self, n):
+        """種類 D の字面・算術・比べを出す。出した時 True。Float でない式は False(ほかの道へ)"""
+        try: k = self.prog.kind(n, self.kinds)
+        except AsmError: return False
+        if k != "D" and not (n[0] == "cmp" and any(self.prog.kind(o_, self.kinds) == "D" for o_ in n[1])): return False
+        c = self.fconst(n) if n[0] != "cmp" else None
+        if c == "unit": self.niche(); self.emit("mov x0, x13", "字面で畳んだ `!_`"); return True
+        if c is not None:
+            emit_imm(self.lines, "x0", self.fbits(c), "Float の字面 %r" % c); return True
+        if n[0] == "lit": return False
+        if n[0] == "neg":
+            u_, d_ = self.prog.label(), self.prog.label()
+            self.fload(n[1], "d0", u_); self.emit("fneg d0, d0"); self.fstore(); self.emit("b %s" % d_)
+            self.lines.append("%s:" % u_); self.niche(); self.emit("mov x0, x13"); self.lines.append("%s:" % d_)
+            return True
+        if n[0] == "bin":
+            op, l, r = n[1], n[2], n[3]
+            if op not in ("+", "-", "*", "/"): raise AsmError("Float の `%s` は、字面だけの式のほかはまだ出せません" % op)
+            kl, kr = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
+            if (self.mu(l) and kr != "D") or (self.mu(r) and kl != "D"):
+                raise AsmError("`!_` になりうる項と Int・文字の Float の算術はまだ出せません(`!_` が消えると答えが Int になる)")
+            ul, ur, both, done = (self.prog.label() for _ in range(4))
+            tl = self.tmp()
+            self.fload(l, "d0", ul); self.emit("str d0, [x29, #%d]" % self.off(tl)); self.emit("mov x15, #1")
+            self.emit("b %s" % (ul + "_r"))
+            self.lines.append("%s:" % ul); self.emit("mov x15, #0", "左は `!_`")
+            self.lines.append("%s_r:" % ul)
+            tf = self.tmp(); self.emit("str x15, [x29, #%d]" % self.off(tf))
+            self.fload(r, "d1", ur)
+            self.emit("ldr x15, [x29, #%d]" % self.off(tf)); self.emit("cbz x15, %s" % both, "左が `!_`: 右そのもの")
+            self.emit("ldr d0, [x29, #%d]" % self.off(tl))
+            self.emit("%s d0, d0, d1" % {"+": "fadd", "-": "fsub", "*": "fmul", "/": "fdiv"}[op]); self.fstore(); self.emit("b %s" % done)
+            self.lines.append("%s:" % both); self.emit("fmov d0, d1"); self.fstore(); self.emit("b %s" % done)
+            self.lines.append("%s:" % ur)                   # 右が `!_`: 左そのもの(左も `!_` なら `!_`)
+            self.emit("ldr x15, [x29, #%d]" % self.off(tf)); self.niche(); self.emit("mov x0, x13"); self.emit("cbz x15, %s" % done)
+            self.emit("ldr d0, [x29, #%d]" % self.off(tl)); self.fstore()
+            self.lines.append("%s:" % done)
+            self.free(); self.free()
+            return True
+        if n[0] == "cmp":
+            self.gen_fcmp(n, None); return True
+        return False
+
+    def gen_fcmp(self, n, false_label):
+        """Float の比べ(項の片方が Float)。false_label があれば外れでそこへ飛ぶ。無ければ値: 成り立てば左の値(Float に揃えた値)、外れは `!_`"""
+        ops_, os_ = n[2], n[1]
+        if len(ops_) != 1 or ops_[0] not in ("<", "<=", ">", ">=", "=", "=="): raise AsmError("Float の比べ `%s` はまだ出せません" % " ".join(ops_))
+        kl_ = self.prog.kind(os_[0], self.kinds)
+        if false_label is None and kl_ != "D": raise AsmError("Float の比べを値にする形は、左が Float の時だけ出せます")
+        u_, d_ = (false_label or self.prog.label()), self.prog.label()
+        tl = self.tmp()
+        self.fload(os_[0], "d0", u_); self.emit("str d0, [x29, #%d]" % self.off(tl))
+        self.fload(os_[1], "d1", u_); self.emit("ldr d0, [x29, #%d]" % self.off(tl)); self.emit("fcmp d0, d1")
+        inv_ = {"<": "pl", "<=": "hi", ">": "le", ">=": "lt", "=": "ne", "==": "ne"}[ops_[0]]      # 外れ(NaN との比べも外れ)
+        self.emit("b.%s %s" % (inv_, u_)); self.emit("b.vs %s" % u_)
+        self.free()
+        if false_label is not None: return
+        self.fstore(); self.emit("b %s" % d_)
+        self.lines.append("%s:" % u_); self.niche(); self.emit("mov x0, x13", "外れは `!_`")
+        self.lines.append("%s:" % d_)
+
     def spsel_of(self, n):
         """撒く包み(upto)の呼び `__spr_f_0_0_uL [e1 … en]` で、要素を書き並べた器を f の口へ撒く形なら (f, 口の数, 要素の並び)。
         要素が `!_` で消えるかで、残る数 k が実行時に決まる: k = 口の数なら答え(Int)、少なければ関数(算術・比べの項では `!_`)、
@@ -883,7 +996,7 @@ class FnGen:
         """スロットか即値だけで置ける項(途中の値を預けずに済む)。"""
         if n[0] == "lit": return True
         if n[0] == "neg" and n[1][0] == "lit": return True
-        if n[0] == "id": return (n[1] in self.slot and self.kinds[n[1]] == "I") or n[1] in self.prog.consts or n[1] in self.prog.dyn or n[1] == "__"
+        if n[0] == "id": return (n[1] in self.slot and self.kinds[n[1]] in ("I", "D")) or n[1] in self.prog.consts or n[1] in self.prog.dyn or n[1] == "__"
         if n[0] == "block": return self.simple(n[1])
         return False
 
@@ -966,6 +1079,7 @@ class FnGen:
 
     def _gen1(self, n, tail=False):
         k = n[0]
+        if FLOAT_ON[0] and k in ("lit", "neg", "bin", "cmp") and self.gen_float(n): return
         if k == "looptrap":                                     # 型ごとの実体で、どの枝も同じ実体を呼び直すだけと分かった本体(止まらない再帰): 罠で止める
             self.prog.trap_used = True; self.prog.loop_trap = True
             self.emit("b .Ltrap_loop", "止まらない再帰(どの枝も自分を同じ種類で呼び直す)。インタープリタも輪として止める")
@@ -997,7 +1111,7 @@ class FnGen:
             if sp_ is not None and len(sp_[2]) == sp_[1] and any(self.mu(e_) for e_ in sp_[2]):
                 self.gen_spsel(sp_, None); return
         if k == "cases":
-            if self.prog.kind(n, self.kinds) != "I": raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
+            if self.prog.kind(n, self.kinds) not in ("I", "D"): raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
             return self.gen_cases(n, tail)
         if k == "norm": return self.gen_norm(n)
         if k == "neg" and self.prog.kind(n[1], self.kinds) == "L" and self.coll(n[1]):        # `-(q 3)`: 1つ残った答えは値として符号を反す(長さが1でなければ `!_`)
@@ -1007,7 +1121,7 @@ class FnGen:
             self.lines.append("%s:" % unit_); self.niche(); self.emit("mov x0, x13")
             self.lines.append("%s:" % done_)
             return
-        if self.prog.kind(n, self.kinds) != "I":
+        if self.prog.kind(n, self.kinds) not in ("I", "D") and not (k == "seq" and self.prog.kind(n, self.kinds) == "Q" and getattr(self, "_qok", False)):
             raise AsmError("リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取り出し `l ' i`・長さ `||l||`・関数へ渡す・最後の式として印字、だけ")
         if self.simple(n):
             self.load(n, "x0"); return
@@ -1414,6 +1528,8 @@ class FnGen:
 
     def gen_bin(self, n, tail=False):
         _, op, l, r = n
+        if FLOAT_ON[0] and op not in ("&", "|", "'", "#", "@") and any(self.prog.kind(y_, self.kinds) == "D" for y_ in (l, r)):
+            raise AsmError("Float の `%s` はまだ出せません" % op)
         if op == "'" and (self.prog.tail_of(n) is not None or self.prog.slice_of(n) is not None):
             try: kb_ = self.prog.kind(l, self.kinds)
             except AsmError: kb_ = None
@@ -1519,7 +1635,7 @@ class FnGen:
             return
         if op == "#": self.note_cell(l)
         if op == "#":                                   # 書き込み `a # v`(operator_table.md: アドレスにデータを入れ、成功したらアドレスを返す。`0x00 # __` は何もせず番地を返す)
-            if self.prog.kind(l, self.kinds) != "I" or self.prog.kind(r, self.kinds) not in ("I", "C"):
+            if self.prog.kind(l, self.kinds) != "I" or self.prog.kind(r, self.kinds) not in ("I", "C", "D"):
                 raise AsmError("`#` の書き込みは、番地も値も Int か文字の形だけ出せます。リスト・文字列(器)を番地へ書く形は、仕様の参照コンパイラも『書ける値はレジスタ1本ぶんです』と断ります(alpha/javascript/pass4.js)。器は要素ごとに `out # (s ' i)` と書く(idiom_to_instructions.md §1.3)[番地 %s・値 %s: %r # %r]" % (self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds), l, r))
             self.gen(l)                                 # 番地を先に評価し、値をあとに評価する(R107)
             fin = self.prog.label() if self.mu(l) else None
@@ -2548,8 +2664,8 @@ class FnGen:
                 t = self.tmp(); tmps.append(([t], kd))
                 self.emit("str x0, [x29, #%d]" % self.off(t), "実引数(文字。`__` は U+0000)")
             else:
-                if self.prog.kind(a, self.kinds) != "I": raise AsmError("%s: Int の仮引数に、Int でない物が渡されています" % f)
-                lv = self.late_imm(a) if late_ok else None
+                if self.prog.kind(a, self.kinds) != ("D" if kd == "D" else "I"): raise AsmError("%s: Int の仮引数に、Int でない物が渡されています(%s に %s)" % (f, kd, self.prog.kind(a, self.kinds)))
+                lv = self.late_imm(a) if late_ok and kd != "D" else None
                 if lv is not None:
                     t = self.tmp(); tmps.append(([t], kd)); late[t] = lv
                 else:
@@ -2888,6 +3004,8 @@ class FnGen:
         if v[0] == "block" and len(v) > 5 and v[2] == "lenchk":
             self.emit_lenchk(v); return self._gen_any(v[1], tail, vk)
         if vk == "I": return self.gen(v, tail)
+        if vk == "D" and v[0] != "cases": return self.gen(v, tail)
+        if vk == "Q": return self.gen_q(v, tail)
         if v[0] == "cases": return self.gen_cases(v, tail, vk)
         if v == ("id", "__"): return self.unit_result(vk)
         if self.is_call(v): return self.gen_call(v, tail)
@@ -3606,8 +3724,23 @@ class FnGen:
         self.__dict__.setdefault("_caw", []).append(aw_)
         try: return self._gen_cases(n, tail, vk, rows, nofall_, aw_)
         finally: self._caw.pop()
+    def gen_q(self, v, tail):
+        """種類 Q(Int か Float かが実行で決まる数。関数の返値と最上位の答えだけ)の値: x0 に値、x1 に種類の印(0 = Int、1 = Float)"""
+        kv = self.prog.kind(v, self.kinds)
+        if kv == "Q":
+            u_ = self.strip(v)
+            if u_[0] == "cases": return self.gen_cases(u_, tail, "Q")
+            if not self.is_call(u_): raise AsmError("Int か Float かが実行で決まる数の算術はまだ出せません")
+            self._qok = True
+            try: return self.gen_any(v, tail, "I")      # Q を返す関数の呼び: 印は呼び先が置く
+            finally: self._qok = False
+        if kv not in ("I", "D"): raise AsmError("Int か Float かが実行で決まる答えに、数でない物が混ざっています")
+        self.gen_any(v, False, "I")                     # 印を置くので、末尾の呼びにはしない
+        self.emit("mov x1, #%d" % (1 if kv == "D" else 0), "種類の印(%s)" % ("Float" if kv == "D" else "Int"))
+
     def rowval(self, val, tail, vk):
         """枝の値を読む。受ける項が印を読む(_caw)なら、値の印も x17 に置く"""
+        if vk == "Q": return self.gen_q(val, tail)
         aw = bool(self.__dict__.get("_caw")) and self._caw[-1]
         rq = aw and vk == "I" and self.ureq(val)
         self.gen_any(val, tail, vk)
@@ -3841,6 +3974,7 @@ class FnGen:
         ただし `!=` `!==` は恒等射: 片方だけ `__` なら成り立ち、値は非 `__` 側。両方 `__` なら外れ(operator_table.md)。
         項はすべて Int か、すべて Char(Char の `__` は 0)。"""
         operands, ops = c[1], c[2]
+        if FLOAT_ON[0] and any(self.prog.kind(o_, self.kinds) in ("D", "Q") for o_ in operands): return self.gen_fcmp(c, false_label)
         for o in ops:
             if o not in self.CC:
                 raise AsmError("比較 `%s` はまだ出せません(< <= > >= = != == !== だけ)" % o)
@@ -6884,7 +7018,16 @@ class Program:
             return "L" if n[1] in self.lists else "S" if n[1] in self.strs else "N" if n[1] in self.nests else "C" if n[1] in self.chars else "I"
         if k == "lit":
             if isinstance(n[1], Char) and len(n) == 2: return "C"
+            if type(n[1]) is float: return "D"
             return "S" if self.str_value(n) is not None else "I"
+        if FLOAT_ON[0] and k == "neg" and self.kind(n[1], env) == "D": return "D"
+        if FLOAT_ON[0] and k == "input":                  # Float だけを書く定数の番地の読みは Float
+            c_ = self.aconst(n[1]) if hasattr(self, "aconst") else None
+            if c_ is not None and c_ != "unit" and self.float_cells().get(c_[0]) == {"D"}: return "D"
+        if FLOAT_ON[0] and k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%", "^"):
+            kf_ = (self.kind(n[2], env), self.kind(n[3], env))
+            if "D" in kf_ and all(x_ in ("I", "D", "C", "?", "Q") for x_ in kf_): return "D"      # Float と数・文字の算術は Float
+            if "Q" in kf_ and all(x_ in ("I", "?", "Q") for x_ in kf_): return "Q"      # Int か Float かが実行で決まる数との算術
         if k == "bin" and n[1] == "'":
             if isinstance(n[3], tuple) and n[3][:2] == ("post", "~"):
                 bk_ = self.kind(n[2], env)
@@ -6939,6 +7082,7 @@ class Program:
             if (k == "cmp" and len(n[1]) == 2 and n[2][0] not in ("!=", "!==")) or (k == "bin" and n[1] == "=="):
                 ks_ = [self.kind(o_, env) for o_ in (n[1] if k == "cmp" else [n[2], n[3]])]
                 if "S" in ks_ and "C" in ks_: return "C"        # 文字列と文字の比べ: 成り立てば長さ1の文字列 = 文字(R24)
+            if FLOAT_ON[0] and self.kind(first, env) == "D": return "D"      # Float の比べ: 成り立てば左の値(Float)
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "prod":
             if self.list_values(n) is not None: return "L"
@@ -7052,6 +7196,7 @@ class Program:
                     while vv[0] == "block": vv = vv[1]
                     if vv != ("id", "__") and self.kind(v_, env) == "C": n[1][i_] = (c_, ("block", ("seq", [("block", v_), ("lit", "")]), "c2s"))
                 ks = {"S"}
+            if FLOAT_ON[0] and len(ks) > 1 and ks <= {"I", "D", "Q"}: return "Q"      # Int の枝と Float の枝: 返す数の種類が実行で決まる(印つきで返す)
             if len(ks) > 1: raise AsmError("枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)")
             return ks.pop() if ks else "I"
         return "I"
@@ -7153,6 +7298,28 @@ class Program:
         while e_[0] == "block" and len(e_) == 2: e_ = e_[1]
         return e_ is n
 
+    def float_cells(self):
+        """`#` で定数の番地へ書く値の種類の集まり(Float の読みを決める)"""
+        r = self.__dict__.get("_fcells")
+        if r is not None: return r
+        r = {}; self._fcells = r
+        for x in self._walk_nodes([n[2] if n[0] == "def" else n for n in self.nodes]):
+            if x[:1] == ("bin",) and len(x) == 4 and x[1] == "#":
+                c_ = self.aconst(x[2])
+                if c_ is None or c_ == "unit": continue
+                try: k_ = self.kind(x[3], {})
+                except AsmError: k_ = "?"
+                r.setdefault(c_[0], set()).add(k_)
+        return r
+
+    def _walk_nodes(self, x):
+        if isinstance(x, tuple):
+            yield x
+            for y in x:
+                if isinstance(y, (tuple, list)): yield from self._walk_nodes(y)
+        elif isinstance(x, list):
+            for y in x: yield from self._walk_nodes(y)
+
     def split_kind(self, e):
         """1 つの仮引数に複数の種類が渡される関数を、種類ごとの実体(複製 `f$k<番号><種類>`)に分ける(compiler_pipeline.md §6.5「型ごとの実体」。
         衝突した呼びだけを複製へ向け直して作り直す。複製が増えすぎる形・呼びの場所が見つからない形は None(= 断る))。"""
@@ -7167,6 +7334,24 @@ class Program:
                     if n[0] == "def" and n[1] == fs_ and n[2][0] == "lam": n = ("def", fs_, (n[2][0], n[2][1], ("id", n[2][1][0][1])) + tuple(n[2][3:])) + tuple(n[3:])
                     out_.append(n)
                 return out_
+        root_ = re.sub(r"(\$k\d+[A-Z])+$", "", f)
+        pk_ = getattr(self, "_pk_live", {})
+        alt_ = [g for g in self.fns if g != f and re.sub(r"(\$k\d+[A-Z])+$", "", g) == root_ and pk_.get(g) and i < len(pk_[g]) and pk_[g][i] == kd
+                and all(a_ is None or b_ is None or a_ == b_ for j_, (a_, b_) in enumerate(zip(pk_[g], pk_.get(f, []))) if j_ != i)]
+        if not alt_ and f != root_ and root_ in self.fns and site[1] and self.strip(site[1][0]) == ("id", f) and all(k_ is None for k_ in pk_.get(root_, [None])) \
+                and self.bodies.get(f) is not None and site in [y for y in self._walk_nodes(self.bodies[f])]:
+            alt_ = [root_]                             # 複製の中の自分への呼びが別の種類を渡す: 呼ばれなくなった元の関数をその種類の実体にする
+        if alt_:                                       # 同じ関数の、その種類を受ける実体が既にある(`c` の Float の実体): 呼びをそちらへ向ける
+            found_ = [False]
+            def rw_(x):
+                if x is site:
+                    found_[0] = True
+                    return ("seq", [("id", alt_[0])] + list(x[1][1:]))
+                if isinstance(x, tuple): return tuple(rw_(y) for y in x)
+                if isinstance(x, list): return [rw_(y) for y in x]
+                return x
+            nodes_ = [rw_(n) for n in self.nodes]
+            if found_[0]: return nodes_
         if f.count("$k") >= 3: return None
         f2 = "%s$k%d%s" % (f, i, kd)
         def fresh(x):
@@ -7191,7 +7376,8 @@ class Program:
         if any(n[0] == "def" and n[1] == f2 for n in nodes): return nodes
         d = next((n for n in nodes if n[0] == "def" and n[1] == f), None)
         if d is None or d[2][0] != "lam": return None
-        nodes.append(("def", f2, ren(fresh(d[2]))) + tuple(d[3:]))
+        fd_ = FLOAT_ON[0] and {kd, (pk_.get(f) or [None] * (i + 1))[i]} == {"I", "D"}
+        nodes.append(("def", f2, fresh(d[2]) if fd_ else ren(fresh(d[2]))) + tuple(d[3:]))      # Int と Float の分け: 複製の中の自分への呼びは元の関数(Float の実体)のまま
         return nodes
 
     def label(self):
@@ -7262,6 +7448,12 @@ class Program:
             return n[1] in self.consts and self.consts[n[1]] is None
         if k == "cmp": return True
         if k == "norm": return False
+        if FLOAT_ON[0] and k == "bin" and n[1] in ("+", "-", "*", "/"):
+            try:
+                cf_ = self.cur_fn
+                env_ = dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}
+                if self.kind(n, env_) == "D": return self.maybe(n[2]) and self.maybe(n[3])      # Float の算術は溢れない(inf): `!_` の項は消えるだけ
+            except AsmError: pass
         if k == "input":
             if getattr(self, "uint_on", False) and self.dom(n, self.cur_fn) == "U": return False     # UInt の読み: 64 ビットは全部値(§5.8 データの側から `!_` は来ない)
             return True                     # 読んだ 64 ビットがたまたま __ の型(印)かもしれない
@@ -8617,7 +8809,11 @@ class Program:
             if i < len(exprs) - 1 and tk != "I" and self.effect_free(e): continue      # 捨てる行(V9)で外に何も起こさない器の行は走らせない(止まらない計算も、次の行は走る、V10)
             if cut_:
                 cl_, el_ = self.label(), self.label(); g.row_arm(cl_)
-            if i < len(exprs) - 1 or tk == "I":
+            if i == len(exprs) - 1 and tk in ("D", "Q"): top = tk
+            if tk == "Q":
+                if i < len(exprs) - 1: continue
+                g.gen_q(e, False); continue
+            if i < len(exprs) - 1 or tk in ("I", "D"):
                 rq = i == len(exprs) - 1 and tk == "I" and g.ureq(e)
                 g.gen(e)
                 if cut_:
@@ -9200,13 +9396,19 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
         if sign_neon.main_needs_float(nodes):
             if target not in ("bare", "linux"): raise AsmError("Float / Vector(NEON)は --target=bare(結果は v0 / d0)か --target=linux(結果を書いて exit)のときだけ出せます")
             if real_dev: raise AsmError("Float / Vector(NEON)は --real-dev と一緒には使えません")
+            text = None
             try: text = sign_neon.generate(nodes, target=target)
-            except sign_neon.NeonError as e: raise AsmError("NEON: %s" % e)
-            LAST_INFOS = []; LAST_LINT[:] = []
-            if LINT[0]:
-                import sign_lint
-                LAST_LINT.extend(sign_lint.lint(text))
-            return text
+            except sign_neon.NeonError as e: neon_err_ = e
+            if text is not None:
+                LAST_INFOS = []; LAST_LINT[:] = []
+                if LINT[0]:
+                    import sign_lint
+                    LAST_LINT.extend(sign_lint.lint(text))
+                return text
+            FLOAT_ON[0] = True                         # NEON の道で出せない: Float(binary64)を Int の道の種類 D として出してみる
+            try: return _generate_loop(nodes, target, source, real_dev, fps)
+            except AsmError as e2: raise AsmError("NEON: %s / Float の道: %s" % (neon_err_, e2))
+            finally: FLOAT_ON[0] = False
     if real_dev: nodes = add_console_driver(nodes, fps)
     SPEC_FAILED[0] = None
     try: return _generate_loop(nodes, target, source, real_dev, fps)

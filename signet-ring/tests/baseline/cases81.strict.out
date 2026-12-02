@@ -161,3 +161,9 @@ f01: strict=1            default=1            sasm=1
 f02: strict=6            default=6            sasm=6             
 f03: strict=1            default=1            sasm=1             
 f04: strict=21           default=21           sasm=21            
+f05: strict=2.0          default=2.0          sasm=2.0           
+f06: strict=7            default=7            sasm=7             
+f07: strict=2.0          default=2.0          sasm=2.0           
+f08: strict=0.0          default=0.0          sasm=0.0           
+f09: strict=7            default=7            sasm=7             
+f10: strict=1.4142135623730951 default=1.4142135623730951 sasm=1.4142135623730951
