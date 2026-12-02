@@ -31,7 +31,7 @@ x29: strict=[2, 10, 6]   default=[2, 10, 6]   sasm=ASMERR t.sn: 出せません:
 x30: strict=[4, 9]       default=[4, 9]       sasm=[4, 9]        
 x31: strict=[5]          default=[5]          sasm=[5]           
 x32: strict=[9, 8]       default=[9, 8]       sasm=[9, 8]        
-x33: strict=[4]          default=[4]          sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+x33: strict=[4]          default=[4]          sasm=[4]           
 x34: strict=[5, 4]       default=[5, 4]       sasm=[5, 4]        
 x35: strict=[10, 12]     default=[10, 12]     sasm=[10, 12]      
 x36: strict=[11, 21]     default=[11, 21]     sasm=[11, 21]      

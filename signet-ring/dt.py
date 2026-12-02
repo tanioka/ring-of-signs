@@ -51,6 +51,8 @@ def asm(src, strict):
     if mw: W0[(src, strict)] = [int(v) for v in mw.group(1).split(',')]      # 答えの番地から x1 語(Int のリストの答えを語で比べる: listchk)         # 答えの番地から x1 バイト(文字列の答えをバイトで比べる: strchk)
     mf = re.search(r" x1=(\d+) m0=(-?\d+)", e.stdout)
     if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
+    mk = re.search(r"// TOPKIND: (\S+)", r.stdout); mx1 = re.search(r" x1=(\d+)", e.stdout)
+    if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
     return "!_" if x == -(1 << 63) else str(x)
 mode = sys.argv[2] if len(sys.argv) > 2 else "all"
@@ -64,14 +66,15 @@ def main_():                                                  # CLI と同じ大
         def listchk(src, iv, strict):
             """答えがリストの時: 最後の行を `(行) ' k` にして、要素ごとに比べる(長さは、1つ先が `!_` かで見る)"""
             iv2 = re.sub(r"\$(<fn/\d+>|[A-Za-z_][\w$]*)", "'F'", iv)      # 関数の番地(`$inc`)は、出す側では印の数(利用者の決め 2026-11-29): 正の数なら通す
+            iv2 = iv2.replace("!_", "'U'")                                  # 要素の `!_`(算術の写像の点なしは答えの `!_` を器に残す)は、出す側では Int の `!_` の印(-2^63)
             try: vals = eval(iv2)
             except Exception: return None
-            if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' for v in vals): return None
-            if all(isinstance(v, int) for v in vals) and W0.get((src, strict)) == vals: return iv      # 答えの番地の x1 語がリストそのもの(印字と同じ所を見る)
+            if not isinstance(vals, list) or not all(isinstance(v, int) or v in ('F', 'U') for v in vals): return None
+            if all(isinstance(v, int) or v == 'U' for v in vals) and W0.get((src, strict)) == [-(1 << 63) if v == 'U' else v for v in vals]: return iv      # 答えの番地の x1 語がリストそのもの(印字と同じ所を見る)
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             for k in range(len(vals) + 1):
                 s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'
-                a = asm(s2, strict); want = str(vals[k]) if k < len(vals) else "!_"
+                a = asm(s2, strict); want = str(vals[k]) if k < len(vals) and vals[k] != 'U' else "!_"
                 if k < len(vals) and vals[k] == 'F' and a.isdigit() and int(a) > 0: continue
                 if a != want: return "LIST[%d]=%s want %s" % (k, a, want)
             return iv

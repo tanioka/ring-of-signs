@@ -70,6 +70,7 @@ class Specializer:
     # ---- 関数の参照 ("fnref", G, [捕まえた変数の式…]) ----
     def as_ref(self, a, scope, encl):
         """実引数 a が、コンパイル時に分かる関数なら ("fnref", G, caps)。でなければ None。"""
+        while a[:1] == ("block",) and len(a) >= 3 and a[2] == "spid": a = a[1]      # 展開の印(spid)の包みは、中の実引数
         if a[:1] == ("fnref",): return a
         if a[:1] != ("addr",) or len(a) != 2: return None
         x = a[1]

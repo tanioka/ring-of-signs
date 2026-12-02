@@ -10,7 +10,7 @@ d09: strict=6            default=6            sasm=6
 d10: strict=7            default=7            sasm=7             
 d11: strict=!_           default=!_           sasm=!_            
 d12: strict=!_           default=!_           sasm=!_            
-d13: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません   <<<
+d13: strict=3            default=3            sasm=3             
 d14: strict=[1, 8, 8]    default=[1, 8, 8]    sasm=[1, 8, 8]     
 d15: strict=[1, 10, 7, 8] default=[1, 10, 7, 8] sasm=[1, 10, 7, 8] 
 d16: strict=[1, 7, 8]    default=[1, 7, 8]    sasm=[1, 7, 8]     
@@ -115,3 +115,11 @@ e54: strict=3            default=3            sasm=3
 e55: strict=`abab`       default=`abab`       sasm=`abab`        
 e56: strict=!_           default=!_           sasm=!_            
 e57: strict=!_           default=!_           sasm=!_            
+e58: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
+e59: strict=[4]          default=[4]          sasm=[4]           
+e60: strict=[!_, !_]     default=[!_, !_]     sasm=[!_, !_]      
+e61: strict=16           default=16           sasm=16            
+e62: strict=!_           default=!_           sasm=!_            
+e63: strict=[[9], [3, 3], [-2]] default=[[9], [3, 3], [-2]] sasm=[[9], [3, 3], [-2]]
+e64: strict=!_           default=!_           sasm=!_            
+e65: strict=3            default=3            sasm=3             

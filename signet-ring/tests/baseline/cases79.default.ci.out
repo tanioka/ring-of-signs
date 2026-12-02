@@ -268,7 +268,7 @@ k267: strict=!_           default=!_           sasm=0               <<<
 k268: strict=!_           default=!_           sasm=0               <<<
 k269: strict=!_           default=!_           sasm=0               <<<
 k270: strict=!_           default=!_           sasm=0               <<<
-k271: strict=`99cd10`     default=`99cd10`     sasm=ASMERR t.sn: 出せません: 整数でない字面('b')はまだ出せません   <<<
+k271: strict=`99cd10`     default=`99cd10`     sasm=`99cd10`      
 k272: strict=`2bc`        default=`2bc`        sasm=`2bc`         
 k273: strict=`1bcde`      default=`1bcde`      sasm=`1bcde`       
 k274: strict=`llo1`       default=`llo1`       sasm=`llo1`        
@@ -346,7 +346,7 @@ k345: strict=`lo00`       default=`lo00`       sasm=`lo00`
 k346: strict=`lo00`       default=`lo00`       sasm=`lo00`        
 k347: strict=2            default=2            sasm=2             
 k348: strict=6            default=6            sasm=6             
-k349: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: --strict: 裸の名前 i を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器  <<<
+k349: strict=!_           default=!_           sasm=!_            
 k350: strict=6            default=6            sasm=6             
 k351: strict=5            default=5            sasm=5             
 k352: strict=9            default=9            sasm=9             
@@ -416,7 +416,7 @@ k415: strict=[1, 1, 2, 3, 2] default=[1, 1, 2, 3, 2] sasm=[1, 1, 2, 3, 2]
 k416: strict=[0, 101, 102, 103] default=[0, 101, 102, 103] sasm=[0, 101, 102, 103]
 k417: strict=!_           default=!_           sasm=!_            
 k418: strict=[0, 99, 1, 2, 3] default=[0, 99, 1, 2, 3] sasm=[0, 99, 1, 2, 3]
-k419: strict=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] default=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
+k419: strict=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] default=[[1, 1, 2, 3, 4, 5, 6, 2], [9]] sasm=[[1, 1, 2, 3, 4, 5, 6, 2], [9]]
 k420: strict=[3, 3, 4, 0] default=[3, 3, 4, 0] sasm=[3, 3, 4, 0]  
 k421: strict=7            default=7            sasm=7             
 k422: strict=5            default=5            sasm=5             
@@ -486,11 +486,11 @@ k485: strict=25           default=25           sasm=25
 k486: strict=26           default=26           sasm=26            
 k487: strict=1005         default=1005         sasm=1005          
 k488: strict=[1, 4, 9]    default=[1, 4, 9]    sasm=[1, 4, 9]     
-k489: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=ASMERR t.sn: 出せません: map$top$lam1: 渡された関数 top$lam1 を、`@` で呼ぶ・高階関数へその  <<<
-k490: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=ASMERR t.sn: 出せません: map$sc$lam1: 渡された関数 sc$lam1 を、`@` で呼ぶ・高階関数へそのまま  <<<
+k489: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
+k490: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
 k491: strict=15           default=15           sasm=15            
 k492: strict=14           default=14           sasm=14            
-k493: strict=12           default=12           sasm=ASMERR t.sn: 出せません: map$top$lam1: 渡された関数 top$lam1 を、`@` で呼ぶ・高階関数へその  <<<
+k493: strict=12           default=12           sasm=12            
 k494: strict=10           default=10           sasm=10            
 k495: strict=[2, 3, 4, 5] default=[2, 3, 4, 5] sasm=[2, 3, 4, 5]  
 k496: strict=[2, 3, 4, 5] default=[2, 3, 4, 5] sasm=[2, 3, 4, 5]  
@@ -504,7 +504,7 @@ k503: strict=!_           default=!_           sasm=!_
 k504: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: ap$add: `@` で呼ぶ関数 add は引数 2 個ですが、1 個しか当てていません(関  <<<
 k505: strict=3            default=3            sasm=ASMERR t.sn: 出せません: k$sq: `@` で呼ぶ関数 sq に引数を当てていません(関数を返す形はまだ出せません)   <<<
 k506: strict=1            default=1            sasm=1             
-k507: strict=3            default=3            sasm=ASMERR t.sn: 出せません: f: 括りの仮引数は名前と最後の残り `[a b ~rest]` だけ出せます(既定値・残りの  <<<
+k507: strict=3            default=3            sasm=3             
 k508: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mk の中]   <<<
 k509: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: ap$top$lam1: `@` で呼ぶ関数 top$lam1 は引数 2 個ですが、1 個し  <<<
 k510: strict=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) default=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) sasm=ASMERR t.sn: 出せません: 範囲が 1000000000 個あり、大きすぎます(.rodata に広げるので 131072  (両方断る)
@@ -536,7 +536,7 @@ k536: strict=[16777217.0 2.0 3.0 4.0] default=[16777217.0 2.0 3.0 4.0] sasm=ASME
 k537: strict=0.1          default=0.1          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです   <<<
 k538: strict=5            default=5            sasm=5             
 k539: strict=5            default=5            sasm=5             
-k540: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   <<<
+k540: strict=2            default=2            sasm=2             
 k541: strict=10           default=10           sasm=10            
 k542: strict=13           default=13           sasm=13            
 k543: strict=12           default=12           sasm=12            
@@ -562,7 +562,7 @@ k562: strict=200          default=200          sasm=200
 k563: strict=2            default=2            sasm=2             
 k564: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
 k565: strict=3            default=3            sasm=3             
-k566: strict=6            default=6            sasm=ASMERR t.sn: 出せません: z: 値が字面でない定義はまだ出せません   <<<
+k566: strict=6            default=6            sasm=6             
 k567: strict=1            default=1            sasm=1             
 k568: strict=7            default=7            sasm=7             
 k569: strict=8            default=8            sasm=8             
@@ -634,7 +634,7 @@ k634: strict=5            default=5            sasm=5
 k635: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k636: strict=7            default=7            sasm=7             
 k637: strict=!_           default=!_           sasm=!_            
-k638: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
+k638: strict=!_           default=!_           sasm=!_            
 k639: strict=5            default=5            sasm=5             
 k640: strict=5            default=5            sasm=5             
 k641: strict=5            default=5            sasm=5             
@@ -653,7 +653,7 @@ k653: strict=!_           default=!_           sasm=!_
 k654: strict=!_           default=!_           sasm=!_            
 k655: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
 k656: strict=!_           default=!_           sasm=!_            
-k657: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
+k657: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 mkrow1_q の中]   <<<
 k658: strict=!_           default=!_           sasm=!_            
 k659: strict=3            default=3            sasm=3             
 k660: strict=64           default=64           sasm=64            
@@ -672,7 +672,7 @@ k672: strict=6            default=6            sasm=6
 k673: strict=5            default=5            sasm=5             
 k674: strict=1            default=1            sasm=1             
 k675: strict=!_           default=!_           sasm=!_            
-k676: strict=3            default=3            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 f の中]   <<<
+k676: strict=3            default=3            sasm=3             
 k677: strict=9            default=9            sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 k678: strict=9            default=9            sasm=9             
 k679: strict=$f           default=$f           sasm=$f            
@@ -698,10 +698,10 @@ k698: strict=!_           default=!_           sasm=!_
 k699: strict=4            default=4            sasm=4             
 k700: strict=4            default=4            sasm=4             
 k701: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
-k702: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません   <<<
-k703: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません   <<<
-k704: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません   <<<
-k705: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません   <<<
+k702: strict=6            default=6            sasm=6             
+k703: strict=6            default=6            sasm=6             
+k704: strict=6            default=6            sasm=6             
+k705: strict=!_           default=!_           sasm=!_            
 k706: strict=!_           default=!_           sasm=!_            
 k707: strict=!_           default=!_           sasm=!_            
 k708: strict=!_           default=!_           sasm=!_            
