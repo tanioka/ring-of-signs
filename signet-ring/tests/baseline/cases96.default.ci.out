@@ -9,18 +9,18 @@ u8: strict=[1, 6]       default=[1, 6]       sasm=[1, 6]
 u9: strict=6            default=6            sasm=6             
 w1: strict=22           default=22           sasm=22            
 w2: strict=10           default=10           sasm=10            
-w3: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳  <<<
-w4: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳  <<<
-w5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=ASMERR t.sn: 出せません: 写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳  <<<
+w3: strict=!_           default=!_           sasm=!_            
+w4: strict=!_           default=!_           sasm=!_            
+w5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形はまだ出せません   <<<
 w6: strict=!_           default=!_           sasm=!_            
 w7: strict=!_           default=!_           sasm=!_            
-w8: strict=20           default=20           sasm=ASMERR t.sn: 出せません: 写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳  <<<
+w8: strict=20           default=20           sasm=20            
 w9: strict=!_           default=!_           sasm=!_            
 x1: strict=10           default=10           sasm=10            
 x2: strict=10           default=10           sasm=10            
 x3: strict=!_           default=!_           sasm=!_            
 x4: strict=[10]         default=[10]         sasm=[10]          
-x5: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳  <<<
+x5: strict=1            default=1            sasm=1             
 y1: strict=[10]         default=[10]         sasm=[10]          
 y2: strict=10           default=10           sasm=10            
 y3: strict=10           default=10           sasm=10            
