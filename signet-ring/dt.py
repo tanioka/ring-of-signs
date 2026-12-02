@@ -102,6 +102,9 @@ def main_():                                                  # CLI と同じ大
             except Exception: return None
             if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' or v is None for v in vals): return None
             if all(isinstance(v, int) for v in vals) and W0.get((src, strict)) == vals: return iv      # 答えの番地の x1 語がリストそのもの(印字と同じ所を見る)
+            M_ = (1 << 64) - 1
+            if all(isinstance(v, int) for v in vals) and any(v >= (1 << 63) for v in vals) and W0.get((src, strict)) is not None \
+                    and len(W0[(src, strict)]) == len(vals) and all((w_ & M_) == (v & M_) for w_, v in zip(W0[(src, strict)], vals)): return iv      # UInt の要素(2^63 以上)は語のビット列で比べる
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             for k in range(len(vals) + 1):
                 s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'

@@ -453,7 +453,10 @@ def expand_aliases(nodes):
                 e = ("bin", op, x, v) if kind == "right" else ("bin", op, v, x)      # 写した答えの `!_`(0 で割る・溢れ)は器に残す(map_args)
             elems.append(("block", e, "secelem", op))
         if len(elems) == 1: return ("block", elems[0][1])       # 要素1つの器は中身と同じ(R24 の [x] ≅ x)。答えが `!_` なら器は空(`!_`)
-        return ("block", ("seq", elems), "secmap", op)
+        def lit_(y):
+            while y[0] == "block" and len(y) == 2: y = y[1]
+            return y[0] == "lit" and type(y[1]) is int or y[0] == "neg" and lit_(y[1])
+        return ("block", ("seq", elems), "secmap", op, any(lit_(x) for x in args))      # 5 つ目: 消えない実引数(字面)があり、必ず当てられる
     def sec_apply(sec, args):
         kind, op, opd = sec[1], sec[2], sec[3]
         if kind == "fold" and opd is None and len(args) == 1:      # `[+] (a , b * 2)`: 積を畳む点なしへ撒く(因子が Int の時。器の因子なら種類の確かめが断る)
@@ -2209,6 +2212,7 @@ class FnGen:
         """x が写像の点なし `[op v,] …` を当てた答え(補助 `_secm_N` の呼び・要素を並べた写像)か。名前は定義をたどる"""
         if depth > 4 or not isinstance(x, tuple) or not x: return False
         while x[0] == "block" and len(x) == 2: x = x[1]
+        if x[0] == "block" and len(x) > 4 and x[2] == "secmap" and x[4]: return False         # 必ず当てられる写像(字面の実引数がある): 答えの器の長さ 0 は要素が消えただけ(`[< 0,] a 1`)
         if x[0] == "block" and len(x) > 3 and x[2] == "secmap": return True                  # 要素を並べた写像(`[* 2,] 5`)
         if x[0] == "bin" and x[1] == "&" and isinstance(x[2], tuple) and x[2][0] == "block" and len(x[2]) > 3 and x[2][2] == "sh" \
                 and isinstance(x[2][3], tuple) and x[2][3][:1] == ("secmap",): return True       # 計算の答え 1 つを写す写像(`[* 2,] (a + 1)`)

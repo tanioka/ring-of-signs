@@ -178,3 +178,6 @@ f18: strict=[0, 1, 2, 3, 4, 9] default=[0, 1, 2, 3, 4, 9] sasm=[0, 1, 2, 3, 4, 9
 f19: strict=3            default=3            sasm=3             
 f20: strict=[0, 1, 9]    default=[0, 1, 9]    sasm=[0, 1, 9]     
 f21: strict=[0, 1, 9, 0] default=[0, 1, 9, 0] sasm=[0, 1, 9, 0]  
+f22: strict=1            default=1            sasm=1             
+f23: strict=[9223372036854775808, 7] default=[9223372036854775808, 7] sasm=[9223372036854775808, 7]
+f24: strict=0            default=0            sasm=0             
