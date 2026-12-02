@@ -153,3 +153,7 @@ e92§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎�
 e93§f : [x ~xs] ?⏎⇥||xs|| = 0 : 5⏎⇥f xs⏎⏎f \q
 e94§[1 `a` 3]
 e95§f : xs ?⏎⇥||xs|| = 0 : __⏎⇥(f (xs ' 1~))~ (f (xs ' 2~))~ 0⏎⏎f (1 2 3)
+e96§!!(0x10 + 0x20)
+e97§f : x ? x + 1⏎a : f 3⏎[+] : a b ? a * b⏎a + (f 5)
+e98§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : mk 4 5⏎⏎(pt ' q ' x) + (pt ' p)
+e99§seq2 : a b ? b⏎g : p ? (@p) > 0⏎⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) (g 0x600000)

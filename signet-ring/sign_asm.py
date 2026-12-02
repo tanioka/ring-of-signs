@@ -940,6 +940,8 @@ class FnGen:
             self.lines.append("%s:" % d_)
             return
         if k == "bnot":                                 # `!!x`: Int のビット反転(2 の補数の語)。Int の最大値の反転は INT64_MIN で、Int の値域の外 = niche(`!_`。V5 の溢れの答え)
+            if self.prog.adom(n[1], self.name) == "A" and self.prog.dom(n[1], self.name) == "I":
+                self.gen(n[1]); self.niche(); self.emit("mov x0, x13", "番地の `!!` は `!_`(R62: 番地のビット反転は域の外)"); return
             if self.prog.dom(n[1], self.name) != "I" or self.prog.adom(n[1], self.name) != "I": raise AsmError("UInt・番地の `!!` はまだ出せません")
             self.gen(n[1])
             done = self.prog.label() if self.mu(n[1]) else None
@@ -5585,6 +5587,33 @@ class Program:
         if f == "_.main": f = None
         return self._dom(n, f) or "I"
 
+    def param_const(self, f, j):
+        """関数 f の j 番目の仮引数に、呼ぶ所がどれも同じ定数(番地か数)を渡すなら、その値。関数の名前を値として使う所があれば None"""
+        memo = self.__dict__.setdefault("_pconst", {})
+        if (f, j) in memo: return memo[(f, j)]
+        memo[(f, j)] = None
+        vals = set(); bad = [False]
+        def walk(x):
+            if bad[0]: return
+            if isinstance(x, list):
+                for y in x: walk(y)
+                return
+            if not isinstance(x, tuple) or not x: return
+            if x[0] == "seq" and x[1] and self.strip(x[1][0]) == ("id", f):
+                if len(x[1]) - 1 != len(self.fns[f]): bad[0] = True; return
+                c_ = self.aconst(x[1][1 + j])
+                if c_ is None or c_ == "unit": bad[0] = True; return
+                vals.add(c_[0])
+                for y in x[1][1:]: walk(y)
+                return
+            if x == ("id", f): bad[0] = True; return
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): walk(y)
+        for n in self.nodes: walk(n[2] if n[0] == "def" else n)
+        r = vals.pop() if not bad[0] and len(vals) == 1 else None
+        memo[(f, j)] = r
+        return r
+
     def cell_doms(self):
         """`#` で書く定数の番地(幅 8)ごとに、書く値の域の集まり。UInt だけを書く番地の読み `@番地` は UInt の域(インタープリタの記憶と同じく、
         書いた値をその域で読み返す)。value_representation.md §5.8: 読めた結果はその幅の数で、データの側から `!_` は来ない"""
@@ -5609,6 +5638,10 @@ class Program:
                         except Exception: d_ = None
                         acc.setdefault(c[0], set()).add(d_ or "I")
                     else: acc.setdefault(c[0], set()).add("I")
+                elif c is None:
+                    try: d_ = self._dom(x[3], f)
+                    except Exception: d_ = None
+                    if d_ in ("U", "M"): r["__anyu"] = True        # 定数でない番地へ UInt を書く
             for y in x[1:]:
                 if isinstance(y, (tuple, list)): walk(y, f)
         for f, b in getattr(self, "bodies", {}).items(): walk(b, f)
@@ -5715,7 +5748,13 @@ class Program:
         if k == "input" and m == "U":                     # `@番地`: UInt だけを書く定数の番地の読みは UInt(cell_doms)
             c_ = self.aconst(n[1])
             if c_ is not None and c_ != "unit": return self.cell_doms().get(c_[0], "I")
-            return "I"
+            a1_ = n[1]
+            while isinstance(a1_, tuple) and a1_[0] == "block" and len(a1_) == 2: a1_ = a1_[1]
+            if a1_[:1] == ("id",) and f is not None and f in self.fns and a1_[1] in self.fns[f]:
+                pc_ = self.param_const(f, self.fns[f].index(a1_[1]))      # 呼ぶ所がどれも同じ定数の番地を渡す仮引数の読み
+                if pc_ is not None: return self.cell_doms().get(pc_, "I")
+            cd_ = self.cell_doms()                            # 番地が定数でない読み: どこかに UInt を書くなら、UInt も Int も来うる
+            return "M" if any(v_ in ("U", "M") for k_, v_ in cd_.items() if k_ != "__final") or cd_.get("__anyu") else "I"
         if k == "cases":
             r_ = None
             for _, v in n[1]: r_ = self._dj(r_, self._dom(v, f, d + 1, m))
@@ -11513,19 +11552,25 @@ def lower_opdef(nodes):
         if not (isinstance(r, tuple) and r and r[0] == "lam" and isinstance(r[1], list) and len(r[1]) == 2 and all(isinstance(sp, tuple) and sp and sp[0] == "name" and (len(sp) < 3 or sp[2] is None) for sp in r[1])):
             raise AsmError("演算子 `%s` の上書きは、口が2つの名前の関数(`[%s] : a b ? …`)だけ出せます" % (op, op))
         if uses(r[2], op, set()) or has_opdef(r[2]): raise AsmError("演算子 `%s` の上書きの本体が `%s` を使う形は出せません(上書きが自分を呼び続けて終わらない)" % (op, op))
-        for m in nodes[:i]:
-            d = m[1] if m[0] == "export" else m
-            if d[0] == "def" and isinstance(d[2], tuple) and d[2] and d[2][0] == "lam": continue
-            if d[0] == "opdef": continue
-            if uses(d, op, set()): raise AsmError("演算子 `%s` の上書きの行より前で `%s` を評価する形はまだ出せません(前と後で読みが変わる)" % (op, op))
         k = 0
         while "opdef%d_q" % k in taken: k += 1
         fname = "opdef%d_q" % k; taken.add(fname); ovr[op] = fname; order.append((i, op))
-    def walk(x, act):
-        if isinstance(x, list): return [walk(y, act) for y in x]
+    full_ = frozenset(ovr)
+    variants = {}; vdefs = []                 # (関数, 効いている上書きの集まり) → 実体の名前(上書きの行より前に評価する所が呼ぶ関数は、その時の読みの実体を作る)
+    def vname(f, key):
+        if key == full_: return f
+        if (f, key) not in variants:
+            nm = "%s$ops%d" % (f, len(variants)); variants[(f, key)] = nm
+            lam = fns[f]
+            vdefs.append(("def", nm, (lam[0], lam[1], walk(lam[2], {o: ovr[o] for o in key}, key)) + tuple(lam[3:])))
+        return variants[(f, key)]
+    def walk(x, act, key=None):
+        if isinstance(x, list): return [walk(y, act, key) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "opdef": raise AsmError("演算子の上書きは、ファイルのいちばん外の行だけ出せます")
-        y = tuple(x[:1]) + tuple(walk(z, act) if isinstance(z, (tuple, list)) else z for z in x[1:])
+        if key is not None and key != full_ and x[0] == "id" and len(x) == 2 and x[1] in fns and any(uses(fns[x[1]], o, set()) for o in ovr):
+            return ("id", vname(x[1], key))
+        y = tuple(x[:1]) + tuple(walk(z, act, key) if isinstance(z, (tuple, list)) else z for z in x[1:])
         if y[0] == "bin" and len(y) == 4 and y[1] in act: return ("seq", [("id", act[y[1]]), y[2], y[3]])
         return y
     out = []
@@ -11537,8 +11582,8 @@ def lower_opdef(nodes):
             continue
         d = n[1] if n[0] == "export" else n
         is_fn = d[0] == "def" and isinstance(d[2], tuple) and d[2] and d[2][0] == "lam"
-        out.append(walk(n, ovr if is_fn else act_now))
-    return out
+        out.append(walk(n, ovr) if is_fn else walk(n, act_now, frozenset(act_now)))
+    return out + vdefs
 
 def dedup_defs(nodes, path):
     """設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外で同じ名前を2回定義したら、知らせて、その名前は `!_`(どの定義も使わない)"""
@@ -11717,6 +11762,55 @@ def drop_fn_factors(nodes):
             return ("prod", keep)
         return tuple(x[:1]) + tuple(walk(y, sc) if isinstance(y, (tuple, list)) else y for y in x[1:])
     return [walk(n, frozenset()) for n in nodes]
+
+def inline_struct_fields(nodes):
+    """最上位の構造体の定義 `pt :` の欄に関数の呼び(`q : mk 1 2`)があり、pt を欄の名前で引く形(`pt ' q ' y`)だけで使うなら、
+    引いた所へ欄の式を置き、定義は出さない(欄の値は定義の時に1回求める物だが、呼ぶ関数が外に何も起こさなければ、置いた所で求めても同じ)"""
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    def effects(x):
+        if isinstance(x, list): return any(effects(y) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] in ("input", "dev", "write", "print", "import", "importspread", "export", "dyn", "opdef") or (x[0] == "bin" and len(x) > 1 and x[1] in ("#", "@")): return True
+        return any(effects(y) for y in x[1:] if isinstance(y, (tuple, list)))
+    if effects(nodes): return nodes
+    cands = {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
+                and any(unb(v)[:1] == ("seq",) for _, v in n[2][1]):
+            cands[n[1]] = dict(n[2][1])
+    if not cands: return nodes
+    bad = set()
+    def scan(x, parent_ok):
+        if isinstance(x, list):
+            for y in x: scan(y, False)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in cands:
+            k_ = unb(x[3])
+            if not (k_[:1] == ("id",) and k_[1] in cands[unb(x[2])[1]]): bad.add(unb(x[2])[1])
+            scan(x[3], False); return
+        if x[0] == "id" and len(x) == 2 and x[1] in cands: bad.add(x[1]); return
+        if x[0] == "lam" and x[1]:
+            for q in x[1]:
+                if isinstance(q, tuple) and len(q) > 1 and q[1] in cands: bad.add(q[1])
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): scan(y, False)
+    for n in nodes:
+        if n[0] == "def" and n[1] in cands: continue
+        scan(n, False)
+    ok = {k: v for k, v in cands.items() if k not in bad}
+    if not ok: return nodes
+    def rw(x):
+        if isinstance(x, list): return [rw(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in ok:
+            return ("block", ok[unb(x[2])[1]][unb(x[3])[1]])
+        return tuple(x[:1]) + tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    out = [rw(n) for n in nodes if not (n[0] == "def" and n[1] in ok)]
+    if not any(n[0] != "def" for n in out): return nodes
+    return out
 
 def lower_addr_prod(nodes):
     """`$[inc , double]`・`$[_ , _]`: `,` の積は値の並び(関数の因子は値の後ろに残って消える、R47)で、関数でない。`$` が受けるのは関数だけなので、
@@ -12333,6 +12427,7 @@ def main(argv):
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
         nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
         nodes_ = drop_fn_factors(nodes_)                      # 当てない `,` の積の関数の因子は消える(R47。`inc , n` は n)
+        nodes_ = inline_struct_fields(nodes_)                 # 欄に呼びを持つ構造体を欄の名前で引くだけの形は、引いた所へ欄の式を置く
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
