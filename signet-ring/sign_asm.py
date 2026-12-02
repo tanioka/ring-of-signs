@@ -12204,6 +12204,97 @@ def undef_to_unit(nodes, names):
         return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
     return [walk(n) for n in nodes]
 
+def norm_of_seq_call(nodes):
+    """`||f a||` で、f の本体が Int の項だけを並べた並び(`f : a ? a (a * 2)`)なら、器を組み立てずに項ごとの長さの和
+    `||a|| + ||(a * 2)||` にする(`!_` の項は並びから消えるので 0、ほかは 1)。実引数は名前・字面だけ(2 度読んでも同じ)"""
+    fns = {n[1]: n[2] for n in nodes if n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)
+           and all(isinstance(q, tuple) and q[0] == "name" for q in n[2][1])}
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    def arith_ids(x, acc):
+        if isinstance(x, tuple) and x:
+            if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%"):
+                for y in (x[2], x[3]):
+                    if unb(y)[:1] == ("id",): acc.add(unb(y)[1])
+            for y in x:
+                if isinstance(y, (tuple, list)): arith_ids(y, acc)
+        elif isinstance(x, list):
+            for y in x: arith_ids(y, acc)
+        return acc
+    shape = {}
+    for f, lam in fns.items():
+        ps = [q[1] for q in lam[1]]; b = unb(lam[2])
+        if b[0] != "seq" or len(b[1]) < 2: continue
+        ints = arith_ids(b, set()) & set(ps)
+        def intish(y):
+            y = unb(y)
+            if y[0] == "lit": return type(y[1]) is int
+            if y[0] == "neg": return intish(y[1])
+            if y[0] == "id": return y[1] in ints
+            if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%"): return intish(y[2]) and intish(y[3])
+            return False
+        if all(intish(y) for y in b[1]): shape[f] = (ps, b[1])
+    if not shape: return nodes
+    def subst(x, m):
+        if isinstance(x, list): return [subst(y, m) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "id" and len(x) == 2 and x[1] in m: return m[x[1]]
+        return tuple(x[:1]) + tuple(subst(y, m) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    def rw(x):
+        if isinstance(x, list): return [rw(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "norm" and len(x) == 2:
+            c = unb(x[1])
+            if c[0] == "seq" and c[1] and unb(c[1][0])[:1] == ("id",) and unb(c[1][0])[1] in shape:
+                ps, its = shape[unb(c[1][0])[1]]
+                args = [unb(a) for a in c[1][1:]]
+                if len(args) == len(ps) and all(a[0] in ("id", "lit") and a != ("id", "_") for a in args):
+                    m = dict(zip(ps, args)); out = None
+                    for it in its:
+                        t = ("norm", ("block", subst(it, m)))
+                        out = t if out is None else ("bin", "+", out, t)
+                    return ("block", out)
+        return tuple(x[:1]) + tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    return [rw(n) for n in nodes]
+
+def check_g16(nodes):
+    """処理系の G16(括りの関数の本体の根が、空の流れで口の開いた関数のまま。N14)を、字面で分かる所だけ出す側でも断る:
+    括りの口 `[~t]` 1つだけの関数 g の本体が `F t~`(F は口を持つ最上位の関数)で、g に字面から必ず `!_`・空の器の実引数を渡す呼び。
+    処理系は走らせて断るので、出す側が値を出すと食い違う"""
+    fns = {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[1], str) and isinstance(n[2], tuple) and n[2][:1] == ("lam",): fns[n[1]] = n[2]
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    gs = set()
+    for g, lam in fns.items():
+        ps = lam[1]
+        if len(ps) != 1 or not (isinstance(ps[0], tuple) and ps[0][0] == "destr" and not ps[0][1] and isinstance(ps[0][2], str)): continue
+        b = unb(lam[2])
+        if b[0] == "seq" and len(b[1]) == 2 and unb(b[1][0])[:1] == ("id",) and unb(b[1][0])[1] in fns and fns[unb(b[1][0])[1]][1] \
+                and unb(b[1][1]) == ("post", "~", ("id", ps[0][2])):
+            gs.add(g)
+    if not gs: return
+    def sunit(a):
+        a = unb(a)
+        if a == ("id", "__"): return True
+        if a[0] == "cmp" and len(a[1]) == 2 and all(unb(y)[0] == "lit" and type(unb(y)[1]) is int for y in a[1]) and len(a[2]) == 1:
+            x_, y_ = unb(a[1][0])[1], unb(a[1][1])[1]
+            return not {"<": x_ < y_, "<=": x_ <= y_, ">": x_ > y_, ">=": x_ >= y_, "=": x_ == y_, "!=": x_ != y_}.get(a[2][0], True)
+        return False
+    def walk(x):
+        if isinstance(x, list):
+            for y in x: walk(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "seq" and len(x[1]) == 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in gs and sunit(x[1][1]):
+            raise AsmError("G16: 括りの関数 %s の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る。N14・R84)" % unb(x[1][0])[1])
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): walk(y)
+    walk(nodes)
+
 def fold_float_consts(nodes):
     """Float の道: 最上位の式で、字面と、字面だけの値の定義の名前だけでできた物は、処理系で畳む(定数の畳み込み)。
     答えが Vector(4 つの Float の字面の並び。レーンごとの算術)なら ("vconst", 値の組) に、Float・Int なら字面にする。畳んで使われなくなった値の定義は出さない"""
@@ -12970,6 +13061,8 @@ def main(argv):
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
+        check_g16(nodes_)                                     # 処理系の G16 と同じ形を字面で見て断る
+        nodes_ = norm_of_seq_call(nodes_)                     # `||f a||`(f は Int の項を並べる)は項ごとの長さの和
         nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
         nodes_ = drop_fn_factors(nodes_)                      # 当てない `,` の積の関数の因子は消える(R47。`inc , n` は n)
         nodes_ = inline_struct_fields(nodes_)                 # 欄に呼びを持つ構造体を欄の名前で引くだけの形は、引いた所へ欄の式を置く
