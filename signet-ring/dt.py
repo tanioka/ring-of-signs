@@ -27,7 +27,7 @@ def interp(src, strict):
         if S.is_unit(v): return "!_"
         return S.show(v)
     except BaseException as e: return "ERR " + str(e)[:50].replace("\n", " ")
-S0 = {}
+S0 = {}; W0 = {}
 def asm(src, strict):
     open('t.sn', 'w').write(src)
     cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else [])
@@ -46,7 +46,9 @@ def asm(src, strict):
     if m.group(1) != "ret": return "END " + m.group(1)
     x = int(m.group(2))
     ms = re.search(r" x1=(\d+) m0=\S+ s0=([0-9a-f]+)", e.stdout)
-    if ms: S0[(src, strict)] = bytes.fromhex(ms.group(2))         # 答えの番地から x1 バイト(文字列の答えをバイトで比べる: strchk)
+    if ms: S0[(src, strict)] = bytes.fromhex(ms.group(2))
+    mw = re.search(r" w0=(-?[0-9,-]+)(\s|$)", e.stdout)
+    if mw: W0[(src, strict)] = [int(v) for v in mw.group(1).split(',')]      # 答えの番地から x1 語(Int のリストの答えを語で比べる: listchk)         # 答えの番地から x1 バイト(文字列の答えをバイトで比べる: strchk)
     mf = re.search(r" x1=(\d+) m0=(-?\d+)", e.stdout)
     if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
@@ -66,6 +68,7 @@ def main_():                                                  # CLI と同じ大
             try: vals = eval(iv2)
             except Exception: return None
             if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' or v is None for v in vals): return None
+            if all(isinstance(v, int) for v in vals) and W0.get((src, strict)) == vals: return iv      # 答えの番地の x1 語がリストそのもの(印字と同じ所を見る)
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             for k in range(len(vals) + 1):
                 s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'

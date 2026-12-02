@@ -97,3 +97,21 @@ e36§inc : x ? x + 1⏎f : g x ? @g x⏎f $_ 7
 e37§f : g ? @g [7]⏎f $[[x] ? x + 1]
 e38§add3 : a b c ? a * 100 + b * 10 + c⏎ap : f x y ? @f x y⏎ap $(add3 _ 1) 2 3
 e39§add3 : a b c ? a * 100 + b * 10 + c⏎ap : f x y ? @f x y⏎ap $(add3 1 _) 2 3
+e40§g : xs i ? xs ' i⏎l : 4 5 6⏎g l 2
+e41§f : a b ? a + b⏎f (1 2 3) (4 5) 9
+e42§f : xs n ? xs ' n~⏎f (1 2 3) 1
+e43§f : s acc ?⏎⇥||s|| = 1 : acc⏎⇥f (s ' 1~) (acc 0)⏎⏎f `abc` `x`
+e44§g : x ? x + 1⏎n : xs ? ||xs||⏎f : xs ? 1 (n (xs ' 1~)) 7 8⏎⏎f [4]
+e45§sq : x ? x * x⏎map : f [h ~t] ? (@f h) (map f t)~⏎map $sq (1 2 3)
+e46§add : a b ? a + b⏎(add 1 _) 5
+e47§m : (1 2) (3 4)⏎m~
+e48§zzz + 1
+e49§inc : x ? x + 1⏎map inc [1 2 3]
+e50§s : `abc`⏎s == s
+e51§s : `a\nb`⏎||s||
+e52§f : s ? s~ s⏎f `ab`
+e53§xs : 1 2 3 4 5⏎xs ' [3 ~ 1]
+e54§f : n ? [n ~- 1]⏎(f 5) ' 2
+e55§K : 2⏎`ab` * K
+e56§mk : n ? [1 ~ n]⏎(mk 3) + 1
+e57§xs : 10 20⏎(xs ' 1~) + 1

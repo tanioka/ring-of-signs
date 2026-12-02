@@ -1304,7 +1304,7 @@ class FnGen:
                 except AsmError: return False
             if rep_(l) and op != "*": kl_ = "S" if kl_ == "I" else kl_
             if rep_(r): kr_ = "S" if kr_ == "I" else kr_
-            if (kl_ in ("L", "N", "S") or kr_ in ("L", "N", "S")) and kl_ in ("I", "L", "N", "S") and kr_ in ("I", "L", "N", "S") and not (op == "*" and kl_ in ("L", "N", "S")):
+            if (kl_ in ("L", "N", "S", "R") or kr_ in ("L", "N", "S", "R")) and kl_ in ("I", "L", "N", "S", "R") and kr_ in ("I", "L", "N", "S", "R") and not (op == "*" and kl_ in ("L", "N", "S")):
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
                 def effect_(x_, k_):
@@ -1319,7 +1319,8 @@ class FnGen:
                             effect_(y_, ky_)
                         return
                     if k_ == "I": self.gen(x_)
-                    elif self.prog.effect_free(x_): return            # 外に何も起こさない器の項は作らない(答えは式ごと `!_`。止まらない計算も行の答えは `!_` で同じ、V10)
+                    elif self.prog.effect_free(x_): return
+                    elif k_ == "R": raise AsmError("規則(範囲)を算術の項に置く形で、項が外に何かを起こす物はまだ出せません")            # 外に何も起こさない器の項は作らない(答えは式ごと `!_`。止まらない計算も行の答えは `!_` で同じ、V10)
                     else:
                         o_, self.ext_ok = self.ext_ok, True
                         try: self.load_list(x_, "x9", "x10")
@@ -4770,7 +4771,7 @@ class Program:
             return out if has else None
         if n[0] != "lit" or not isinstance(n[1], str) or isinstance(n[1], Char) or len(n) != 2: return None
         t = n[1]
-        if "\\" in t: raise AsmError("文字列の中のエスケープ(\\)はまだ出せません")
+        # `\` は文字列の中でも普通の文字(処理系は逆斜線を解かない: `\`a\\nb\`` は 4 文字)
         if any(not char_ok(ord(c)) for c in t): raise AsmError(char_msg())
         return [ord(c) for c in t]
 
@@ -4853,7 +4854,7 @@ class Program:
             return self.const_val(n[3]) if a is None else a
         return self.NOF
 
-    RANGE_LIMIT = 4096
+    RANGE_LIMIT = 1 << 17
 
     def range_values(self, n):
         """n が端も刻みも定数の範囲 `[a ~ b]` `[a ~+ s ~ b]` なら要素の並び(.rodata に広げる)、でなければ None。"""
@@ -6576,6 +6577,9 @@ class Program:
             if isinstance(n[1], Char) and len(n) == 2: return "C"
             return "S" if self.str_value(n) is not None else "I"
         if k == "bin" and n[1] == "'":
+            if isinstance(n[3], tuple) and n[3][:2] == ("post", "~"):
+                bk_ = self.kind(n[2], env)
+                if bk_ in ("I", "C"): return bk_          # Int・文字の末尾の切り出しは、要素1つの器の切り出し(R24: x か `!_`。fold_int_len が仮引数なら畳む)
             tl = self.tail_of(n)
             if tl is not None:
                 ik = self.kind(tl[0], env)
@@ -7629,7 +7633,41 @@ class Program:
         for n in self.nodes:                     # 節の本体と bodies は同じ物でなければならない(lift_args などが同一性で見る)
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam": self.bodies[n[1]] = n[2][2]
 
-    def fold_int_len(self):
+    def lit_param_kinds(self):
+        """関数の外からの呼びが、どれも口へ数・文字の字面を渡す仮引数 {関数: {名前}}(種類を解く前の見積もり。fold_int_len の先回り)"""
+        seen = {}
+        def lk(a):
+            while isinstance(a, tuple) and a and a[0] == "block": a = a[1]
+            if a[0] == "lit" and isinstance(a[1], Char): return "C"
+            if a[0] == "lit" and type(a[1]) is int: return "I"
+            if a[0] == "neg" and self.strip(a[1])[0] == "lit" and type(self.strip(a[1])[1]) is int: return "I"
+            return None
+        def walk(x, caller):
+            if isinstance(x, list):
+                for y in x: walk(y, caller)
+                return
+            if not isinstance(x, tuple) or not x: return
+            if x[0] == "seq" and x[1] and self.strip(x[1][0])[:1] == ("id",) and self.strip(x[1][0])[1] in self.fns:
+                f = self.strip(x[1][0])[1]
+                if f != caller:
+                    ks = [lk(a) for a in x[1][1:]] if len(x[1]) - 1 == len(self.fns[f]) else [None] * len(self.fns[f])
+                    seen.setdefault(f, []).append(ks)
+                for y in x[1][1:]: walk(y, caller)               # 頭の名前は呼び(値として渡す所ではない)
+                return
+            elif x[0] == "id" and len(x) == 2 and x[1] in self.fns and x[1] != caller: seen.setdefault(x[1], []).append([None] * len(self.fns[x[1]]))
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): walk(y, caller)
+        for n in self.nodes:
+            if n[0] == "def" and n[2][0] == "lam": walk(n[2][2], n[1])
+            elif n[0] != "def": walk(n, None)
+        out = {}
+        for f, rows in seen.items():
+            for j, pn in enumerate(self.fns[f]):
+                ks = {r[j] for r in rows}
+                if len(ks) == 1 and None not in ks: out.setdefault(f, {})[pn] = ks.pop()
+        return out
+
+    def fold_int_len(self, guess=None):
         """Int の仮引数 x(裸の口)の長さ `||x||` は 1(R24: `x ≅ [x]`。`!_` の実引数は口に入らず消える、V3)。長さで枝を分ける関数が
         Int だけを受けるとき(器を撒いて呼ばれた `a (9 4 5)` の a 9 など)、枝の条件を畳み、通らない枝(その再帰)を落とす。
         種類が決まったあとに呼ぶ。直す所が無ければ何もしない。"""
@@ -7641,17 +7679,65 @@ class Program:
                     op = c[2][0]
                     return {"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b, "=": a == b, "==": a == b, "!=": a != b}.get(op)
             return None
+        def sc_(y, ps):                     # 畳める物: Int・文字だけを受ける仮引数か、数・文字の字面(R24 で要素1つの器)
+            y = self.strip(y)
+            return (y[:1] == ("id",) and y[1] in ps) or (y[0] == "lit" and (isinstance(y[1], Char) or type(y[1]) is int))
         def walk(x, ps):
             if isinstance(x, tuple) and x:
+                if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~") and not sc_(x[2], ps):
+                    k3_ = self.strip(x[3])
+                    return (x[0], x[1], walk(x[2], ps), ("post", "~", walk(k3_[2], ps)))      # 末尾の切り出しの鍵 `a~` は撒きでない
+                if x[0] == "post" and x[1] == "~" and len(x) == 3 and isinstance(x[2], tuple) and sc_(x[2], ps):
+                    return self.strip(x[2])                    # Int・文字の撒き `s~` は s そのもの(R24)。鍵の `a~`(末尾の切り出し)は下で除く
                 if x[0] == "norm" and isinstance(x[1], tuple) and self.strip(x[1])[:1] == ("id",) and self.strip(x[1])[1] in ps: return ("lit", 1)
-                if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and self.strip(x[2])[:1] == ("id",) and self.strip(x[2])[1] in ps:
+                if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and sc_(x[2], ps) \
+                        and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~"):
+                    k_ = self.strip(x[3])[2]                                   # 末尾の切り出し `x ' k~`: `[x]` の k 番目から(k は 0 か -1 なら x、ほかは空で `!_`)
+                    c_ = self.const_int(k_) if isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") else None
+                    if c_ is not None: return self.strip(x[2]) if c_ in (0, -1) else FOLDED_UNIT
+                    k_ = walk(k_, ps)
+                    return ("cases", [(("cmp", [("neg", ("lit", 1)), k_, ("lit", 0)], ["<=", "<="]), self.strip(x[2])), (None, ("id", "__"))])     # 枝の値の `!_` は次の行へ落ちるので、`!_` は既定の行に置く
+                if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and sc_(x[2], ps):
                     c_ = self.const_int(x[3]) if isinstance(x[3], tuple) and self.strip(x[3])[0] in ("lit", "neg") else None
                     if c_ == 0 or c_ == -1: return self.strip(x[2])        # Int・文字 x は `[x]`(R24): 前からも後ろからも 1 番目は x
                     if c_ is not None: return FOLDED_UNIT                  # ほかの位置は範囲の外で `!_`
                 t = tuple(walk(y, ps) if isinstance(y, (tuple, list)) else y for y in x)
+                def ub_(y):
+                    while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or (len(y) > 3 and y[2] == "spid")): y = y[1]
+                    return y
+                def chars_(y):                     # 文字の字面だけの並び(畳んでできた文字列)。外の文字列の連結へ開いてよい
+                    y = ub_(y)
+                    return isinstance(y, tuple) and y and y[0] == "seq" and len(y[1]) >= 2 and all(ub_(z)[0] == "lit" and isinstance(ub_(z)[1], Char) for z in y[1])
+                if t[0] == "seq" and isinstance(t[1], list) and t[1] != x[1] and any(chars_(y) for y in t[1]) \
+                        and all(ub_(z)[0] == "lit" and isinstance(ub_(z)[1], str) or chars_(z) for z in t[1]):
+                    t = (t[0], [w for y in t[1] for w in (ub_(y)[1] if chars_(y) else [y])]) + t[2:]
                 def gone_(y):
-                    while isinstance(y, tuple) and len(y) == 2 and y[0] == "block": y = y[1]
-                    return isinstance(y, tuple) and (y == FOLDED_UNIT or cfold(y) is False)      # 書いた `__` はそのまま(`~5` は `5 __` と読まれる)
+                    y = ub_(y)
+                    return isinstance(y, tuple) and (y == FOLDED_UNIT or cfold(y) is False)
+                def opened_(y):                    # 畳んだ `!_` の実引数で口が開いた呼び: (頭, 残る実引数, 開いた口の数)
+                    y = ub_(y)
+                    if isinstance(y, tuple) and y and y[0] == "seq" and y[1] and ub_(y[1][0])[:1] == ("id",) and ub_(y[1][0])[1] in self.fns \
+                            and len(y[1]) - 1 == len(self.fns[ub_(y[1][0])[1]]):
+                        k_ = sum(1 for a in y[1][1:] if ub_(a) == FOLDED_UNIT)
+                        if k_: return y[1][0], [a for a in y[1][1:] if ub_(a) != FOLDED_UNIT], k_
+                    return None
+                def safe_(y):                      # 後ろの要素を口へ取らせてよい物(数・文字の字面、畳める仮引数): 器なら口へ撒く読みになるので外す
+                    y = ub_(y)
+                    return isinstance(y, tuple) and ((y[0] == "lit" and (isinstance(y[1], Char) or type(y[1]) is int)) or (y[:1] == ("id",) and y[1] in ps))
+                if t[0] == "seq" and isinstance(t[1], list) and len(t[1]) >= 2 and any(opened_(y) for y in t[1][1:]) \
+                        and not (self.strip(t[1][0])[:1] == ("id",) and self.strip(t[1][0])[1] in self.fns):
+                    its_ = list(t[1]); i_ = 1; done_ = True
+                    while i_ < len(its_):
+                        o_ = opened_(its_[i_])
+                        if o_ is None: i_ += 1; continue
+                        h_, rest_, k_ = o_
+                        nxt_ = its_[i_ + 1:i_ + 1 + k_]
+                        if not nxt_: del its_[i_]; continue            # 後ろに要素が無い: 口が開いたままの関数は値の後ろに残って消える(R47)
+                        if len(nxt_) < k_ or not all(safe_(z) for z in nxt_): done_ = False; break
+                        its_[i_:i_ + 1 + k_] = [("block", ("seq", [h_] + rest_ + nxt_))]       # V3: `!_` の実引数は消えて、関数が後ろの要素を取る
+                        i_ += 1
+                    if done_ and its_ != list(t[1]):
+                        t = (t[0], its_) + t[2:]      # 書いた `__` はそのまま(`~5` は `5 __` と読まれる)
                 if t[0] == "seq" and isinstance(t[1], list) and len(t[1]) >= 2 and (t[1] != x[1] or not ps) and any(gone_(y) for y in t[1]) \
                         and not (self.strip(t[1][0])[:1] == ("id",) and self.strip(t[1][0])[1] in self.fns):      # 関数の呼びの実引数は消さない(口が開いたまま残る形は、消す前の形のまま出す側に任せる)
                     its_ = [y for y in t[1] if not gone_(y)]          # 畳んで `!_` になった要素・字面の外れた比べ(`(1 < 0)`)は並びから消える(V3)
@@ -7684,9 +7770,10 @@ class Program:
             return out
         self._folded = []; changed = False; out = []
         for n in self.nodes:
-            if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and n[1] in self.pkind and n[2][1] is not None:
-                ps = {sp[1] for sp, k in zip(n[2][1], self.pkind[n[1]]) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
-                if ps:
+            pk_ = (lambda f: [guess.get(f, {}).get(sp[1]) for sp in n[2][1]]) if guess is not None else (lambda f: self.pkind[f])
+            if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and (guess is not None or n[1] in self.pkind) and n[2][1] is not None:
+                ps = {sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
+                if True:                            # 仮引数が無くても、数・文字の字面の添字・切り出しは畳む
                     b2 = walk(n[2][2], ps)
                     if b2 != n[2][2]:
                         self._folded += [(n[1], i_) for i_, sp in enumerate(n[2][1]) if sp[0] == "name" and sp[1] in ps]
@@ -7993,6 +8080,20 @@ class Program:
         self.expand_defaults()
         self.find_live()
         try: self.solve_kinds()
+        except AsmError as e0:
+            if getattr(self, "prefolded", False) or not self.fold_int_len(self.lit_param_kinds()):      # 数・文字の字面だけを受ける仮引数の長さの枝を先に畳み(通らない枝が種類を揃えさせない)、解き直す
+                if not isinstance(e0, KindConflict): raise
+                e = e0
+                nn = self.split_kind(e)
+                if nn is None: raise
+                sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
+                out = sub.generate(target, source)
+                self.__dict__.update(sub.__dict__)
+                return out
+            sub = Program(self.nodes); sub.prefolded = True; sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0)
+            out = sub.generate(target, source)
+            self.__dict__.update(sub.__dict__)
+            return out
         except KindConflict as e:
             nn = self.split_kind(e)
             if nn is None: raise
@@ -8115,6 +8216,7 @@ class Program:
         if self.deep_check: self.row_cut = True
         for i, e in enumerate(exprs):
             tk = self.kind(e, {})
+            if i < len(exprs) - 1 and tk != "I" and self.effect_free(e): continue      # 捨てる行(V9)で外に何も起こさない器の行は走らせない(止まらない計算も、次の行は走る、V10)
             if cut_:
                 cl_, el_ = self.label(), self.label(); g.row_arm(cl_)
             if i < len(exprs) - 1 or tk == "I":
@@ -9042,7 +9144,8 @@ def key_lower(nodes):
             kind_, v = elems; vals = list(v); i = 0; new = []; ok = True; extra = None
             while i < len(vals):
                 if q >= n_:                                                  # 余る: 答えの後ろに積む(`f [1 2 3]` は `[(f 1 2) 3]` の積み)
-                    if a is not its[-1]: ok = False; break                   # 余りの後ろにまだ実引数がある形は開かない
+                    later_ = list(its[2 + ai_:])
+                    if not all(scalar_arg(b) or (kind_ == "s" and unb(b)[0] == "lit" and isinstance(unb(b)[1], str)) or (kind_ == "l" and isinstance(litv(b, bound), list) and all(isinstance(e, int) for e in litv(b, bound))) for b in later_): ok = False; break     # 余りの後ろの実引数も積む(R142)。器かもしれない実引数がある形は開かない(文字列の余りの後ろの文字列の字面は連結)
                     extra = vals[i:]; i = len(vals)
                     break
                 if lastd(q):
@@ -9058,8 +9161,30 @@ def key_lower(nodes):
             if not ok: return its
             out.extend(new); opened = True
             if extra:
-                return ("__stack__", out, [("lit", sign_interp.Char(e)) if kind_ == "s" else tonode(e) for e in extra])
+                later_ = []
+                for b_ in its[2 + ai_:]:
+                    v_ = litv(b_, bound)
+                    if isinstance(v_, list) and all(isinstance(e, int) for e in v_): later_ += [tonode(e) for e in v_]     # 積む器の字面は要素を並べる(`h x y 2` の y。処理系の積みは要素を足す)
+                    else: later_.append(b_)
+                return ("__stack__", out, [("lit", sign_interp.Char(e)) if kind_ == "s" else tonode(e) for e in extra] + later_)
         return out
+    def keylit(k):
+        """鍵が字面だけ(数・負の数・数の算術・範囲 `a ~ b`)か"""
+        u = unb(k)
+        if not isinstance(u, tuple) or not u: return False
+        if u[0] == "lit": return type(u[1]) is int
+        if u[0] == "neg": return keylit(u[1])
+        if u[0] == "bin" and u[1] in ("+", "-", "*", "~") and len(u) == 4: return keylit(u[2]) and keylit(u[3])
+        return False
+    def scalar_arg(b):
+        """積む実引数が器でない(数の字面・字面の外れた比べ・数の算術・器の字面でない名前の引き)か"""
+        u = unb(b)
+        if isinstance(litv(b), int): return True
+        if lit_unit(b): return True
+        if isinstance(u, tuple) and u and u[0] == "bin" and u[1] in ("+", "-", "*", "/", "%"): return all(scalar_arg(y) for y in u[2:4])
+        if isinstance(u, tuple) and u and u[0] == "bin" and u[1] == "'" and unb(u[3])[0] == "lit" and isinstance(unb(u[3])[1], int):
+            v = litv(u[2]); return isinstance(v, list) and all(isinstance(e, int) for e in v)       # 数の器の字面の名前の要素
+        return False
     def low(x, bound=frozenset()):
         if isinstance(x, list): return [low(y, bound) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -9074,6 +9199,56 @@ def key_lower(nodes):
             # 括った鍵 `xs ' (1~)` と、切り出しの鍵 `xs ' [1 ~]`(`~` の点なしの席 = 関数)は末尾の切り出しでない。処理系は鍵が関数・撒いた数で `!_`
             return (x[0], x[1], low(x[2], bound), ("id", "__"))
         x = tuple(low(y, bound) if isinstance(y, (tuple, list)) else y for y in x)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "~-":               # 引く刻みの終端の無い規則 `n ~- 1` は、足す刻み `n ~+ (0 - 1)`(x - s = x + (-s))
+            return ("bin", "~+", x[2], ("block", ("bin", "-", ("lit", 0), x[3])))
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(litv(x[2], bound), list) and keylit(x[3]):
+            # 数の器の字面(その定義の名前)を、字面の鍵(範囲 `[3 ~ 1]`・負の端 `[(0 - 2) ~ (0 - 1)]`)で引く形は、処理系で畳んで字面にする(定数の畳み込み)
+            try:
+                env_ = sign_interp.Env(); names_ = set()
+                def nm_(z):
+                    if isinstance(z, tuple) and z:
+                        if z[0] == "id" and z[1] in ldefs: names_.add(z[1])
+                        for w in z[1:]:
+                            if isinstance(w, (tuple, list)): nm_(w)
+                    elif isinstance(z, list):
+                        for w in z: nm_(w)
+                nm_(x)
+                for nm in names_:
+                    v_ = litv(("id", nm))
+                    if v_ is None: raise ValueError
+                    env_.set(nm, v_)
+                r_ = sign_interp.quiet_ev(x, env_)
+                if sign_interp.is_unit(r_): return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+                if type(r_) is int or (isinstance(r_, list) and len(r_) >= 2 and all(type(e) is int for e in r_)):      # 長さ1の切り出しは器のまま(list_model §2.5)なので畳まない
+                    nd_ = tonode(r_)
+                    if nd_ is not None: return nd_
+            except Exception: pass
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'":                 # 文字列の字面(その定義の名前)の字面の添字 `s ' 1` は文字の字面
+            u_ = unb(x[2])
+            if u_[0] == "id" and u_[1] in ldefs and u_[1] not in bound: u_ = unb(ldefs[u_[1]])
+            k_ = unb(x[3])
+            if u_[0] == "lit" and isinstance(u_[1], str) and not isinstance(u_[1], sign_interp.Char) and k_[0] == "lit" and type(k_[1]) is int:
+                st_ = u_[1]; i_ = k_[1]
+                if 0 <= i_ < len(st_): return ("lit", sign_interp.Char(st_[i_]))
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("==", "!=="): x_ = ("cmp", [x[2], x[3]], [x[1]])
+        else: x_ = x
+        if x_[0] == "cmp" and len(x_[1]) == 2 and len(x_[2]) == 1 and x_[2][0] in ("=", "==", "!=", "!=="):      # 文字列の字面どうしの比べ(`s == s`)を字面に畳む
+            def sv_(y):
+                u = unb(y)
+                if u[0] == "id" and u[1] in ldefs and u[1] not in bound: u = unb(ldefs[u[1]])
+                return u[1] if u[0] == "lit" and isinstance(u[1], str) and not isinstance(u[1], sign_interp.Char) else None
+            a_, b_ = sv_(x_[1][0]), sv_(x_[1][1])
+            if a_ is not None and b_ is not None:
+                eq_ = a_ == b_
+                keep_ = eq_ if x_[2][0] in ("=", "==") else not eq_
+                return ("lit", a_) if keep_ else ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # 成り立てば左、外れれば `!_`
+        if x[0] == "bin" and len(x) == 4 and x[1] == "*":                  # 文字列の字面の繰り返し `\`ab\` * K`(K は数の字面か、その定義の名前)を字面に畳む
+            ls_ = unb(x[2])
+            if ls_[0] == "id" and ls_[1] in ldefs and ls_[1] not in bound: ls_ = unb(ldefs[ls_[1]])
+            if ls_[0] == "lit" and isinstance(ls_[1], str) and not isinstance(ls_[1], sign_interp.Char):
+                k_ = unb(x[3]); kv_ = litv(k_, bound) if not (k_[0] == "id" and k_[1] in bound) else None
+                if k_[0] == "id" and k_[1] in ldefs and k_[1] not in bound: kv_ = litv(ldefs[k_[1]], bound)
+                if type(kv_) is int and 1 <= kv_ and len(ls_[1]) * kv_ <= 4096: return ("lit", ls_[1] * kv_)
         if x[0] == "seq" and x[1] and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fparams and unb(x[1][0])[1] not in bound:
             f_ = unb(x[1][0])[1]; its = list(x[1])
             for k_ in range(1, len(its)):
@@ -9128,7 +9303,15 @@ def key_lower(nodes):
                 if nd is not None: return nd
         if STRICT[0] and x[0] == "post" and x[1] == "~" and scal(x[2]): return unb(x[2])      # --strict の読み(既定は前置 `~` の結び方が違う)
         return x
-    return [low(nd) for nd in nodes]
+    def top_flat(nd):                     # 最上位の `m~`(m は数のリストを並べた字面の入れ子): 1段下ろした字面の並び(`(1 2) (3 4)` の `m~` は `1 2 3 4`)
+        u = unb(nd) if isinstance(nd, tuple) and nd and nd[0] not in ("def", "export", "import", "dyn") else None
+        if u is not None and u[0] == "post" and u[1] == "~":
+            v = litv(u[2])
+            if isinstance(v, list) and len(v) >= 1 and all(isinstance(e, int) or (isinstance(e, list) and e and all(isinstance(z, int) for z in e)) for e in v):
+                flat = [z for e in v for z in (e if isinstance(e, list) else [e])]
+                return tonode(flat) if len(flat) >= 2 else tonode(flat[0])
+        return nd
+    return [top_flat(low(nd)) for nd in nodes]
 
 
 def struct_lower(nodes, strict, mono=0, cmap0=None):
@@ -9832,7 +10015,7 @@ def defunc(nodes):
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def": defs.setdefault(d[1], d[2])
-    arity = {f: len(r[1]) for f, r in defs.items() if r[0] == "lam" and r[1] is not None and all(isinstance(q, tuple) and q[0] == "name" for q in r[1])}
+    arity = {f: len(r[1]) for f, r in defs.items() if r[0] == "lam" and r[1] is not None and all(isinstance(q, tuple) and (q[0] == "name" or (q[0] == "destr" and isinstance(q[1], list))) for q in r[1])}      # 括りの仮引数(`[h ~t]`)の口は番地を運ばない(pn は名前を持たない印にする)
     used = set(defs)
     def fresh(base):
         k = 1
@@ -10025,7 +10208,7 @@ def defunc(nodes):
         r_ = defs.get(f_)
         if r_ and r_[0] == "lam" and r_[1]:
             for i_, q_ in enumerate(r_[1]):
-                if isinstance(q_, tuple) and len(q_) > 1 and q_[1] in ps_: FN_PARAMS.add((f_, i_))
+                if isinstance(q_, tuple) and len(q_) > 1 and isinstance(q_[1], str) and q_[1] in ps_: FN_PARAMS.add((f_, i_))
     # 番地と数が同じ所に来ないか・番地が数として使われないか
     def unitlit(e):
         e = unb(e)
@@ -11043,6 +11226,40 @@ def fold_fn_addr_eq(nodes):
         return y
     return [walk(nd) for nd in nodes]
 
+def undef_to_unit(nodes, names):
+    """読む段が name-undefined と知らせた名前(定義も仮引数も無い名前)を、`!_` と分かる名前 `__` に置き換える(R21: 値は `!_`)。
+    どこかで定義・仮引数・欄の名前として使う名前と、鍵の位置(`x ' k` の k)は置き換えない"""
+    bound = set()
+    def coll(x):
+        if isinstance(x, list):
+            for y in x: coll(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "def" and isinstance(x[1], str): bound.add(x[1])
+        if x[0] == "lam" and x[1] is not None:
+            for q in x[1]:
+                if isinstance(q, tuple) and len(q) > 1:
+                    if isinstance(q[1], str): bound.add(q[1])
+                    elif isinstance(q[1], list): bound.update(z for z in q[1] if isinstance(z, str))
+                    if len(q) > 2 and isinstance(q[2], str): bound.add(q[2])
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): coll(y)
+    coll(nodes)
+    names = set(names) - bound - {"__", "_"}
+    if not names: return nodes
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "id" and len(x) == 2 and x[1] in names: return ("id", "__")
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'": return (x[0], x[1], walk(x[2]), x[3])
+        if x[0] == "seq" and isinstance(x[1], list) and any(isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names for y in x[1]):
+            its = [walk(y) for y in x[1] if not (isinstance(y, tuple) and y[:1] == ("id",) and len(y) == 2 and y[1] in names)]     # 空白の並びの `!_` は消える(V3)
+            if not its: return ("id", "__")
+            if len(its) == 1: return ("block", its[0])
+            return ("seq", its) + tuple(x[2:])
+        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    return [walk(n) for n in nodes]
+
 def lower_addr_prod(nodes):
     """`$[inc , double]`・`$[_ , _]`: `,` の積は値の並び(関数の因子は値の後ろに残って消える、R47)で、関数でない。`$` が受けるのは関数だけなので、
     その `$` の項は `!_`(R99。処理系は dollar-non-function と知らせる)。積の中身は外に何も起こさない名前と穴だけの時に限る(評価を飛ばしてよい)"""
@@ -11098,6 +11315,11 @@ def lower_hole_calls(nodes):
         if x[0] == "addr" and len(x) == 2:
             l_ = holed(x[1])
             if l_ is not None: return ("addr", ("block", l_))
+        if x[0] == "seq" and len(x[1]) >= 2 and isinstance(x[1][0], tuple) and x[1][0][0] == "block":
+            l_ = holed(x[1][0])                          # `(add 1 _) 5`: 括った穴の呼びに後ろの実引数を当てる(穴の口を左から、残りは後ろの口へ)
+            if l_ is not None and len(x[1]) - 1 == len(l_[1]):
+                sub_ = dict(zip([q[1] for q in l_[1]], [walk(y) for y in x[1][1:]]))
+                return ("seq", [y if not (isinstance(y, tuple) and y[0] == "id" and y[1] in sub_) else sub_[y[1]] for y in l_[2][1]]) + tuple(x[2:])
         return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
     out = []
     for nd in nodes:
@@ -11578,8 +11800,10 @@ def main(argv):
         else:                                                  # 既定(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の読みで出す(表示は既定のまま)。断る源は前からの既定の読み
             ok_, _ = sign_interp.strict_read(src, path)
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
+        undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = sign_interp.parse_source(src)
         nodes_ = dedup_defs(nodes_, path)
+        if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
         nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
