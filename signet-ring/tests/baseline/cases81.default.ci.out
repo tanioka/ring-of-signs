@@ -83,3 +83,11 @@ e22: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=[10, 6, 3]
 e23: strict=`2bc`        default=`2bc`        sasm=`2bc`         
 e24: strict=`2yz`        default=`2yz`        sasm=`2yz`         
 e25: strict=2            default=2            sasm=2             
+e26: strict=1            default=1            sasm=1             
+e27: strict=3            default=3            sasm=3             
+e28: strict=1            default=1            sasm=1             
+e29: strict=\a           default=\a           sasm=\a            
+e30: strict=[1, 4, 3]    default=[1, 4, 3]    sasm=[1, 4, 3]     
+e31: strict=!_           default=!_           sasm=!_            
+e32: strict=18           default=18           sasm=18            
+e33: strict=!_           default=!_           sasm=!_            
