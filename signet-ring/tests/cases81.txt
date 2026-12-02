@@ -157,3 +157,7 @@ e96§!!(0x10 + 0x20)
 e97§f : x ? x + 1⏎a : f 3⏎[+] : a b ? a * b⏎a + (f 5)
 e98§mk : a b ? [⏎⇥x : a⏎⇥y : b⏎]⏎pt :⏎⇥p : 3⏎⇥q : mk 4 5⏎⏎(pt ' q ' x) + (pt ' p)
 e99§seq2 : a b ? b⏎g : p ? (@p) > 0⏎⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) (g 0x600000)
+f01§t : x ? x > 1 & x⏎f : a b ? a + b⏎(f [(t 0) 1]) + 1
+f02§t : x ? x > 1 & x⏎f : a b ? a + b⏎(f [(t 5) 1]) < 9
+f03§t : x ? x > 1 & x⏎f : a b ? (a > 9) & a⏎(f [(t 0) 1 2]) + 1
+f04§t : x ? x > 1 & x⏎f : a b ? a + b⏎(f [(t 5) (t 0) 2]) * 3

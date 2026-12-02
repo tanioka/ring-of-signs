@@ -740,9 +740,68 @@ class FnGen:
             return t[1]
         return None
 
+    def spsel_of(self, n):
+        """撒く包み(upto)の呼び `__spr_f_0_0_uL [e1 … en]` で、要素を書き並べた器を f の口へ撒く形なら (f, 口の数, 要素の並び)。
+        要素が `!_` で消えるかで、残る数 k が実行時に決まる: k = 口の数なら答え(Int)、少なければ関数(算術・比べの項では `!_`)、
+        多ければ答えのあとに余りを積んだ器(算術・比べ全体が `!_`)"""
+        y_ = self.prog.strip(n)
+        if not (y_[0] == "seq" and len(y_[1]) == 2 and y_[1][0][0] == "id"): return None
+        m_ = re.fullmatch(r"__spr_(.+)_0_0(_u\d+)?", y_[1][0][1])
+        if not m_ or m_.group(1) not in self.prog.fns: return None
+        f = m_.group(1)
+        a_ = self.prog.strip(y_[1][1])
+        while a_[0] == "block" and len(a_) > 3 and a_[2] == "spid": a_ = self.prog.strip(a_[1])
+        if a_[0] == "seq" and a_[1] and self.prog.strip(a_[1][0])[:1] == ("id",) and self.prog.strip(a_[1][0])[1] in self.prog.bodies:
+            g_ = self.prog.strip(a_[1][0])[1]                 # 行を持ち上げた関数(mkrowN_q)の呼び: 本体が仮引数を使わない並びなら、その並び
+            b_ = self.prog.strip(self.prog.bodies[g_])
+            ids_ = set()
+            def ids(z):
+                if isinstance(z, tuple):
+                    if z[:1] == ("id",) and len(z) == 2: ids_.add(z[1])
+                    for w in z: ids(w)
+                elif isinstance(z, list):
+                    for w in z: ids(w)
+            ids(b_)
+            if ids_ & set(self.prog.fns[g_]): return None
+            a_ = b_
+        its = self.prog.builds(a_)
+        if its is None or len(its) > 16: return None
+        xs = []
+        for it in its:
+            t_, x_ = self.prog.item_info(it)
+            if t_ != "scalar" or self.prog.kind(x_, self.kinds) != "I": return None
+            xs.append(x_)
+        if self.prog.retk.get(f) != "I" or any(k_ != "I" for k_ in self.prog.pkind.get(f, [])): return None
+        return f, len(self.prog.fns[f]), xs
+
+    def gen_spsel(self, sp_, unit_label):
+        """spsel_of の形の値を x0 へ: 消えなかった要素の数 k が口の数なら f の答え、少なければ `!_`(関数)、多ければ unit_label へ"""
+        f_, m_, es_ = sp_
+        at_ = [self.tmp() for _ in es_]                # 消えなかった要素を前から詰める置き場(続いたセル)
+        ct_ = self.tmp()
+        self.emit("str xzr, [x29, #%d]" % self.off(ct_), "残った要素の数 k")
+        for e_ in es_:
+            sk_ = self.prog.label()
+            self.gen(e_)
+            if self.mu(e_): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk_, "`!_` の要素は消える(V3)")
+            self.emit("ldr x11, [x29, #%d]" % self.off(ct_)); self.emit("add x9, x29, #%d" % self.off(at_[0]))
+            self.emit("str x0, [x9, x11, lsl #3]"); self.emit("add x11, x11, #1"); self.emit("str x11, [x29, #%d]" % self.off(ct_))
+            self.lines.append("%s:" % sk_)
+        ex_, st_ = self.prog.label(), self.prog.label()
+        self.emit("ldr x11, [x29, #%d]" % self.off(ct_)); self.emit("cmp x11, #%d" % m_)
+        if len(es_) > m_: self.emit("b.hi %s" % unit_label, "口より多い: 答えのあとに余りを積んだ器(算術・比べは `!_`。R142)")
+        self.emit("b.eq %s" % ex_)
+        self.niche(); self.emit("mov x0, x13", "口より少ない: 関数(値の段では `!_`)"); self.emit("b %s" % st_)
+        self.lines.append("%s:" % ex_)
+        for j_ in range(m_):
+            self.slot["_spsel%d" % at_[j_]] = at_[j_]; self.kinds["_spsel%d" % at_[j_]] = "I"
+        self.gen(("seq", [("id", f_)] + [("id", "_spsel%d" % at_[j_]) for j_ in range(m_)]))
+        self.lines.append("%s:" % st_)
+
     def coll(self, n):
         y_ = self.prog.strip(n)
         g_ = y_[1][0][1] if y_[0] == "seq" and y_[1] and y_[1][0][0] == "id" else None
+        if g_ is not None and g_ in self.prog.upto_taint() and self.spsel_of(n) is not None: return True
         if g_ is not None and g_ in self.prog.upto_taint():
             raise AsmError("答えのあとに余りを積むか(器)、余りが無く答えそのもの(Int)かが、実行時の長さで決まる呼び `%s …` を、算術・比べの項にする形はまだ出せません(R142)" % g_)
         oc_ = self.prog.cur_fn; self.prog.cur_fn = None if self.name == "_.main" else self.name
@@ -759,6 +818,39 @@ class FnGen:
         for i, x in enumerate(xs):
             if i > max(idx): break
             t_ = self.tmp(); nm_ = "_unwrap%d" % t_
+            sp_ = self.spsel_of(x) if i in idx else None
+            if sp_ is not None:
+                self.gen_spsel(sp_, unit_label)
+                self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+                self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.prog.maybe_ids.add(nm_)
+                out[i] = ("id", nm_)
+                continue
+            if False:
+                f_, m_, es_ = sp_
+                at_ = [self.tmp() for _ in es_]                # 消えなかった要素を前から詰める置き場(続いたセル)
+                ct_ = self.tmp()
+                self.emit("str xzr, [x29, #%d]" % self.off(ct_), "残った要素の数 k")
+                for e_ in es_:
+                    sk_ = self.prog.label()
+                    self.gen(e_)
+                    if self.mu(e_): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk_, "`!_` の要素は消える(V3)")
+                    self.emit("ldr x11, [x29, #%d]" % self.off(ct_)); self.emit("add x9, x29, #%d" % self.off(at_[0]))
+                    self.emit("str x0, [x9, x11, lsl #3]"); self.emit("add x11, x11, #1"); self.emit("str x11, [x29, #%d]" % self.off(ct_))
+                    self.lines.append("%s:" % sk_)
+                ex_, st_ = self.prog.label(), self.prog.label()
+                self.emit("ldr x11, [x29, #%d]" % self.off(ct_)); self.emit("cmp x11, #%d" % m_)
+                self.emit("b.hi %s" % unit_label, "口より多い: 答えのあとに余りを積んだ器(算術・比べは `!_`。R142)")
+                self.emit("b.eq %s" % ex_)
+                self.niche(); self.emit("mov x0, x13", "口より少ない: 関数(算術・比べの項では `!_`)"); self.emit("b %s" % st_)
+                self.lines.append("%s:" % ex_)
+                for j_ in range(m_):
+                    self.slot["_spsel%d" % at_[j_]] = at_[j_]; self.kinds["_spsel%d" % at_[j_]] = "I"
+                self.gen(("seq", [("id", f_)] + [("id", "_spsel%d" % at_[j_]) for j_ in range(m_)]))
+                self.lines.append("%s:" % st_)
+                self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
+                self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.prog.maybe_ids.add(nm_)
+                out[i] = ("id", nm_)
+                continue
             if i in idx:
                 o_, self.ext_ok = self.ext_ok, True
                 try: self.load_list(x, "x9", "x10")
@@ -900,6 +992,10 @@ class FnGen:
                 return self.gen(n[1], tail)
             if (len(n) == 2 or n[2] in ("spid", "inrange")) and self.faware(): self._freq = True        # 括り(器の渡し方の印つきも)は印をそのまま中へ頼む
             return self.gen(n[1], tail)
+        if k == "seq" and n[1] and n[1][0][:1] == ("id",) and re.fullmatch(r"__spr_.+_0_0", n[1][0][1]):
+            sp_ = self.spsel_of(n)                      # 口の数ちょうどの要素を書き並べた器を撒く呼びで、要素が `!_` で消えうる: 消えた数で答えが決まる(罠にしない)
+            if sp_ is not None and len(sp_[2]) == sp_[1] and any(self.mu(e_) for e_ in sp_[2]):
+                self.gen_spsel(sp_, None); return
         if k == "cases":
             if self.prog.kind(n, self.kinds) != "I": raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
             return self.gen_cases(n, tail)
