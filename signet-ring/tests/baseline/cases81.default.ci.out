@@ -91,3 +91,9 @@ e30: strict=[1, 4, 3]    default=[1, 4, 3]    sasm=[1, 4, 3]
 e31: strict=!_           default=!_           sasm=!_            
 e32: strict=18           default=18           sasm=18            
 e33: strict=!_           default=!_           sasm=!_            
+e34: strict=!_           default=!_           sasm=!_            
+e35: strict=[$inc, $inc, $_] default=[$inc, $inc, $_] sasm=[$inc, $inc, $_]
+e36: strict=7            default=7            sasm=7             
+e37: strict=8            default=8            sasm=8             
+e38: strict=213          default=213          sasm=213           
+e39: strict=123          default=123          sasm=123           

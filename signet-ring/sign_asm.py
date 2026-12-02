@@ -9504,11 +9504,17 @@ def defunc(nodes):
         x = unb(x)
         return isinstance(x, tuple) and x and (x[0] == "lit" or (x[0] == "neg" and lit_only(x[1])))
     ncap = {}                                            # 補助の関数 → 掴んだ値の数(先頭の仮引数)
+    ident = {}
     def target(a, scope):
         """`$…` の先を (番地を取れる関数の名前, 掴む値の式の並び) に。部分適用・`?` の括りは補助の関数に切り出し、
         囲む関数の仮引数を掴む括り(閉包)と、式を実引数にした部分適用は、その値を番地と一緒に持つ"""
         t = unb(a[1])
         if t[0] == "id" and t[1] in arity: return t[1], []
+        if t == ("not", ("hole",)) or t == ("hole",):                 # `$_`: 恒等射の番地(口1つ。R49)
+            if "id" not in ident: 
+                nm = fresh("ident"); ident["id"] = nm
+                extra.append(("def", nm, ("lam", [("name", "x_q", None)], ("id", "x_q")))); arity[nm] = 1
+            return ident["id"], []
         if t[0] == "seq" and t[1]:
             h = unb(t[1][0])
             if h[0] == "id" and h[1] in arity and 0 < len(t[1]) - 1 < arity[h[1]]:
@@ -9524,8 +9530,12 @@ def defunc(nodes):
                 nm = fresh(h[1] + "_pa")
                 extra.append(("def", nm, ("lam", cs + ps, ("seq", [("id", h[1])] + [("id", c[1]) for c in cs] + [("id", p[1]) for p in ps]))))
                 arity[nm] = len(caps) + k; ncap[nm] = len(caps); return nm, caps
-        if t[0] == "lam" and t[1] is not None and all(isinstance(q, tuple) and q[0] == "name" for q in t[1]):
-            free = ids_in(t[2], set()) - set(q[1] for q in t[1]) - set(defs) - {"__"}
+        def pnm(q):                                    # 仮引数が束ねる名前(括りの仮引数 `[x ~r]` は中の名前)
+            if q[0] == "name": return {q[1]}
+            if q[0] == "destr" and isinstance(q[1], list) and all(isinstance(z, str) for z in q[1]): return set(q[1]) | ({q[2]} if len(q) > 2 and isinstance(q[2], str) else set())
+            return None
+        if t[0] == "lam" and t[1] is not None and all(isinstance(q, tuple) and pnm(q) is not None for q in t[1]):
+            free = ids_in(t[2], set()) - set().union(*[pnm(q) for q in t[1]]) - set(defs) - {"__"}
             if free and not free <= scope: return None, None          # 囲む関数の仮引数でない名前を掴む括りは出せない
             caps = sorted(free)
             nm = fresh("lam")
@@ -9572,7 +9582,7 @@ def defunc(nodes):
         caller[0] = d[1] if d[0] == "def" and d[2][0] == "lam" else None
         scan(nd)
     Fpar, Ffun, Fdef, LFdef, LFpar = {}, set(), set(), set(), {}
-    def pn(f): return [q[1] for q in defs[f][1]]
+    def pn(f): return [q[1] if isinstance(q[1], str) else "__destr%d_q" % i for i, q in enumerate(defs[f][1])]      # 括りの仮引数は名前で追わない(番地を運ぶ口にしない)
     def isF(e, f):
         e = unb(e)
         if not isinstance(e, tuple) or not e: return False
@@ -10671,6 +10681,27 @@ def fold_fn_addr_eq(nodes):
         return y
     return [walk(nd) for nd in nodes]
 
+def lower_addr_prod(nodes):
+    """`$[inc , double]`・`$[_ , _]`: `,` の積は値の並び(関数の因子は値の後ろに残って消える、R47)で、関数でない。`$` が受けるのは関数だけなので、
+    その `$` の項は `!_`(R99。処理系は dollar-non-function と知らせる)。積の中身は外に何も起こさない名前と穴だけの時に限る(評価を飛ばしてよい)"""
+    UNIT_ = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block": x = x[1]
+        return x
+    def plain(y):
+        y = unb(y)
+        return isinstance(y, tuple) and (y[0] == "id" or y == ("not", ("hole",)) or y == ("hole",))
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "addr" and len(x) == 2:
+            t = unb(x[1])
+            if isinstance(t, tuple) and t and t[0] == "prod" and len(t[1]) >= 2 and all(plain(y) for y in t[1]): return UNIT_
+        if x[0] == "prod" and len(x[1]) >= 2 and all(isinstance(unb(y), tuple) and unb(y)[0] == "addr" and len(unb(y)) == 2 and plain(unb(y)[1]) for y in x[1]):
+            return ("seq", [walk(y) for y in x[1]]) + tuple(x[2:])       # 番地(`!_` にならない値)だけの `,` の積は、空白の並びと同じ器(V4)
+        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    return [walk(n) for n in nodes]
+
 def lower_hole_calls(nodes):
     """点なしの穴 `_` で口を空けた呼び(`add 1 _`・`sub3 10 _ 2`・`add3 1 _ _`)を、穴ごとに仮引数を持つラムダ
     `[h1 h2 ? f … h1 … h2]` に直す(処理系の読み: 穴の口を左から順に受ける関数。R44・R46)。出す側はラムダ(外の名前を掴む物も)を出せる。
@@ -10689,12 +10720,15 @@ def lower_hole_calls(nodes):
         while isinstance(u, tuple) and u and u[0] == "block" and len(u) == 2: u = u[1]
         if not (isinstance(u, tuple) and u and u[0] == "seq" and u[1] and u[1][0][0] == "id" and u[1][0][1] in fdefs): return None
         args = u[1][1:]
-        if HOLE_ not in args or len(args) != fdefs[u[1][0][1]]: return None
+        args = [a[1] if isinstance(a, tuple) and a and a[0] == "block" and len(a) > 3 and a[2] == "spid" and a[1] == HOLE_ else a for a in args]
+        if HOLE_ not in args or len(args) > fdefs[u[1][0][1]]: return None
         ps, out = [], [u[1][0]]
         for a in args:
             if a == HOLE_:
                 k_[0] += 1; nm = "_h%d_q" % k_[0]; ps.append(("name", nm, None)); out.append(("id", nm))
             else: out.append(a)
+        for _ in range(fdefs[u[1][0][1]] - len(args)):           # 書かなかった後ろの口は、穴の口のあとに受ける(`add3 _ 1` に 2 3 は `add3 2 1 3`)
+            k_[0] += 1; nm = "_h%d_q" % k_[0]; ps.append(("name", nm, None)); out.append(("id", nm))
         return ("lam", ps, ("seq", out))
     def walk(x):
         if isinstance(x, list): return [walk(y) for y in x]
@@ -11186,6 +11220,7 @@ def main(argv):
         nodes_ = dedup_defs(nodes_, path)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
+        nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
