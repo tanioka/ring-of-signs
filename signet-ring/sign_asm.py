@@ -385,6 +385,14 @@ def expand_aliases(nodes):
         実引数は書いた順に1回ずつ評価する(2回読む所は共通部分式のスロットに預ける)。相手 v は字面か名前だけ(当てるたびに読む)"""
         if not is_simple_arg(v) or not args: return None
         if op not in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "<", "<=", ">", ">=", "=", "!=", "&", "|"): return None
+        def unitname(a):                              # 名前の定義が `!_` になりうる値(`w : 3 < 2`): 実引数が消えると写像は当てられずに残る(`[* 2,] w` は点なしのまま)
+            while a[0] == "block" and len(a) == 2: a = a[1]
+            if a[0] == "cmp" or (a[0] == "bin" and a[1] in ("&", "|")): return True       # 比べ・`&` の実引数(`[* 2,] (3 < 2)`)も同じ
+            if a[0] != "id" or a[1] not in top_defs: return a[0] == "id" and a[1] == "__"
+            b_ = top_defs[a[1]][2] if len(top_defs[a[1]]) > 2 else None
+            while isinstance(b_, tuple) and b_[0] == "block" and len(b_) == 2: b_ = b_[1]
+            return isinstance(b_, tuple) and (b_[0] == "cmp" or (b_[0] == "bin" and b_[1] in ("&", "|")) or b_ == ("id", "__"))
+        if op != "|" and any(unitname(a) for a in args): return None       # `|` は `!_` を捕まえる(`[| 5,] (3 < 2)` は 5)
         def scal1(a):                                 # 実引数1つが数(字面・計算): 要素1つの器を作る(`[- 1,] 5` は [4]。R137)
             while a[0] == "block" and len(a) == 2: a = a[1]
             if a[0] == "lit" and isinstance(a[1], int) and not isinstance(a[1], bool): return True
@@ -687,6 +695,10 @@ class FnGen:
         return None
 
     def coll(self, n):
+        y_ = self.prog.strip(n)
+        g_ = y_[1][0][1] if y_[0] == "seq" and y_[1] and y_[1][0][0] == "id" else None
+        if g_ is not None and g_ in self.prog.upto_taint():
+            raise AsmError("答えのあとに余りを積むか(器)、余りが無く答えそのもの(Int)かが、実行時の長さで決まる呼び `%s …` を、算術・比べの項にする形はまだ出せません(R142)" % g_)
         oc_ = self.prog.cur_fn; self.prog.cur_fn = None if self.name == "_.main" else self.name
         try: return self.prog.collapsible(n)
         finally: self.prog.cur_fn = oc_
@@ -2950,7 +2962,11 @@ class FnGen:
         for i, (t, x) in enumerate(infos[:-1]):
             if t != "scalar" or not self.is_call(x) or (id(n), i) in v3ok: continue
             c_ = self.prog.strip(x)
-            ms_ = [a for a in c_[1][1:] if self.mu(a)]
+            def nonempty_(a):                          # 長さが出す時に決まって 1 以上の器(`[/ a,] 6 8` を返す呼び)は消えない: V3 に当たらない
+                if self.prog.kind(a, self.kinds) != "L": return False
+                try: return (self.prog.static_len(a, {}) or 0) >= 1
+                except AsmError: return False
+            ms_ = [a for a in c_[1][1:] if self.mu(a) and not nonempty_(a)]
             if not ms_: continue
             if not all(light(a) and self.prog.kind(a, self.kinds) == "I" for a in ms_):
                 # V3: 実引数の `!_` は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。出す側は呼びごと `!_` にするので食い違う
@@ -7666,13 +7682,14 @@ class Program:
             elif isinstance(x, list):
                 for y in x: locals_(y, out)
             return out
-        changed = False; out = []
+        self._folded = []; changed = False; out = []
         for n in self.nodes:
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and n[1] in self.pkind and n[2][1] is not None:
                 ps = {sp[1] for sp, k in zip(n[2][1], self.pkind[n[1]]) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
                 if ps:
                     b2 = walk(n[2][2], ps)
                     if b2 != n[2][2]:
+                        self._folded += [(n[1], i_) for i_, sp in enumerate(n[2][1]) if sp[0] == "name" and sp[1] in ps]
                         n = (n[0], n[1], (n[2][0], n[2][1], b2) + tuple(n[2][3:])) + tuple(n[3:]); changed = True
             elif n[0] not in ("def", "dyn", "export", "import"):
                 n2 = walk(n, set())                     # 最上位の式(関数を開いて入れた形 `\a (1 < 0)` など)の並びの `!_` も消す
@@ -7770,7 +7787,13 @@ class Program:
         if self.lit_maxlen(a) is None: return False
         def lit_(t):
             while isinstance(t, tuple) and t and t[0] == "block" and len(t) == 2: t = t[1]
-            return t[0] == "lit" or (t[0] == "neg" and t[1][0] == "lit")
+            if t[0] == "lit" or (t[0] == "neg" and t[1][0] == "lit"): return True
+            if t[0] == "post" and t[1] == "~": t = t[2]                 # 撒いた名前(`acc~`。lit_maxlen が Int の項と見た物)は、名前が `!_` でなければ消えない
+            while isinstance(t, tuple) and t and t[0] == "block" and len(t) == 2: t = t[1]
+            if t[0] == "id" and isinstance(t[1], str):
+                try: return not self.maybe(t)
+                except Exception: return False
+            return False
         return not all(lit_(it) for it in a[1])          # 字面でない要素は `!_` になりうるとみる(ならなければ、長さ L ちょうどの器と同じ答え)
 
     def lit_maxlen(self, a):
@@ -7794,8 +7817,12 @@ class Program:
         """器の式 e の長さが出す時に決まれば、その数(決まらなければ None)。字面の並び・`__` にならない Int を並べた並び・
         本体がそういう式だけの関数(枝の無い本体)の呼び"""
         if depth > 8: return None
-        e = self.strip(e)
+        while e[0] == "block" and len(e) == 2: e = e[1]
+        if not (e[0] == "block" and len(e) > 3 and e[2] == "secmap"): e = self.strip(e)
         while e[0] == "block" and len(e) > 3 and e[2] == "spid": e = self.strip(e[1])      # 撒く器の印(spread_check)の包み
+        if e[0] == "block" and len(e) > 3 and e[2] == "secmap" and e[3] not in ("<", "<=", ">", ">=", "=", "!=", "|", "&"):
+            b_ = self.strip(e[1])                     # 算術の写像の点なし(`[/ a,] 6 8`): 写した答えの `!_` も器に残るので、長さは書いた要素の数
+            if b_[0] == "seq" and all(isinstance(z, tuple) and z[0] == "block" and len(z) > 3 and z[2] == "secelem" for z in b_[1]): return len(b_[1])
         try:
             sv = self.str_value(e)
             if sv is not None: return len(sv)
@@ -7813,6 +7840,9 @@ class Program:
         if e[0] == "seq" and e[1] and self.strip(e[1][0])[0] == "id" and self.strip(e[1][0])[1] in self.bodies:
             g = self.strip(e[1][0])[1]
             if len(e[1]) - 1 != len(self.fns.get(g, ())): return None
+            rb_ = self.bodies[g]
+            while rb_[0] == "block" and len(rb_) == 2: rb_ = rb_[1]
+            if rb_[0] == "block" and len(rb_) > 3 and rb_[2] == "secmap": return self.static_len(rb_, {}, depth + 1)
             b = self.strip(self.bodies[g])
             if b[0] == "cases": return None
             return self.static_len(b, dict(zip(self.fns[g], self.pkind.get(g, []))), depth + 1)
@@ -7912,12 +7942,14 @@ class Program:
                                     rw.add((a[3], "r143")); continue        # R143(alpha1 0114ac8a): 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
                                 if not later:
                                     L_ = self.static_len(a, env)                 # 長さが出す時に分かれば、合わない形はここで断る(実行時の罠にしない)
-                                    if L_ is None and h[1] == f: L_ = self.self_spread_len(f, SPREAD_SITES[a[3]][1], a)
+                                    selfl_ = False
+                                    if L_ is None and h[1] == f:
+                                        L_ = self.self_spread_len(f, SPREAD_SITES[a[3]][1], a); selfl_ = L_ is not None      # 帰納法で長さが決まる(撒いた仮引数は Int 1 個): 実行時に縮まない
                                     if L_ is None: L_ = self.head_items_len(h[1], SPREAD_SITES[a[3]], a, env)
                                     if L_ is not None:
                                         _, k0_, t_ = SPREAD_SITES[a[3]]; n0_ = len(self.fns[h[1]]); m_ = n0_ - k0_ - t_
                                         lastd_ = t_ == 0 and (h[1], n0_ - 1) not in SPREAD_POS
-                                        if L_ > m_ and not lastd_ and t_ == 0 and self.lit_may_shrink(a):
+                                        if L_ > m_ and not lastd_ and t_ == 0 and not selfl_ and self.lit_may_shrink(a):
                                             rw.add((a[3], ("upto", L_))); continue   # 要素が `!_` で消えうる字面の器: 長さは実行時に決まる(下の upto)
                                         if L_ > m_ and not lastd_:
                                             rw.add((a[3], L_)); continue        # 余りが出す時に分かる: 答えのあとに余りの要素を積む包みにする
@@ -7972,9 +8004,14 @@ class Program:
             import copy as _cp
             _cp.deepcopy(self).spread_check()      # 種類を調べると覚え書き(返す種類など)が残るので、写しの上で調べる
             SPREAD_DONE[0] = True
-        if self.fold_int_len():                    # 畳んで本体が変わった: 種類を解き直す(畳んだ形は畳む前の形より種類が細かく決まる。`(s ' 0) (s ' 5)` は s)
+        nodes0_ = list(self.nodes)
+        if not getattr(self, "nofold", False) and self.fold_int_len():      # 畳んで本体が変わった: 種類を解き直す(畳んだ形は畳む前の形より種類が細かく決まる。`(s ' 0) (s ' 5)` は s)
             sub = Program(self.nodes); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0)
             out = sub.generate(target, source)
+            if any((sub.pkind.get(f_) or [None] * (i_ + 1))[i_] not in ("I", "C") for f_, i_ in self._folded):
+                # 畳んだ仮引数が、解き直すと Int でなかった(撒いた器を前から取る口は、包みに直すと器を受ける): 畳みは誤り。畳まずに出し直す
+                sub = Program(nodes0_); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0); sub.nofold = True
+                out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
         self.fold_nest_pick()

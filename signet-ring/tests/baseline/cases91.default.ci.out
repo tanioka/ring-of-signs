@@ -36,7 +36,7 @@ s83p8: strict=[4611686018427387907] default=[4611686018427387907] sasm=[46116860
 s83p9: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p10: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
 s83p11: strict=4611686018427387904 default=4611686018427387904 sasm=4611686018427387904
-s83p12: strict=3            default=3            sasm=ASMERR t.sn: 出せません: _foldCS_lt の第 1 引数に、種類の違う物(Int・リスト・文字列・規則)が渡されて  <<<
+s83p12: strict=3            default=3            sasm=3             
 s83r1: strict=!_           default=!_           sasm=!_            
 s83r2: strict=3            default=3            sasm=3             
 s83r3: strict=3            default=3            sasm=3             
