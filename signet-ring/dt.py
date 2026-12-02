@@ -62,13 +62,14 @@ def main_():                                                  # CLI と同じ大
         def listchk(src, iv, strict):
             """答えがリストの時: 最後の行を `(行) ' k` にして、要素ごとに比べる(長さは、1つ先が `!_` かで見る)"""
             iv2 = re.sub(r"\$(<fn/\d+>|[A-Za-z_][\w$]*)", "'F'", iv)      # 関数の番地(`$inc`)は、出す側では印の数(利用者の決め 2026-11-29): 正の数なら通す
+            iv2 = re.sub(r"(?<![\w`])!_(?![\w`])", "None", iv2)                 # 要素の `!_`(写像の点なしが器に残す答え): 出す側では niche の要素で、`(行) ' k` が `!_`
             try: vals = eval(iv2)
             except Exception: return None
-            if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' for v in vals): return None
+            if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' or v is None for v in vals): return None
             ls = src.rstrip('\n').split('\n'); last = ls[-1]
             for k in range(len(vals) + 1):
                 s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'
-                a = asm(s2, strict); want = str(vals[k]) if k < len(vals) else "!_"
+                a = asm(s2, strict); want = ("!_" if vals[k] is None else str(vals[k])) if k < len(vals) else "!_"
                 if k < len(vals) and vals[k] == 'F' and a.isdigit() and int(a) > 0: continue
                 if a != want: return "LIST[%d]=%s want %s" % (k, a, want)
             return iv
@@ -88,10 +89,17 @@ def main_():                                                  # CLI と同じ大
         def fnok(iv, sa): return re.fullmatch(r"\$(<fn/\d+>|[A-Za-z_][\w$]*)", iv) is not None and sa.isdigit() and int(sa) > 0
         def charok(iv, sa): return len(iv) == 2 and iv[0] == '\\' and sa == str(ord(iv[1]))
         def unitok(src, iv, sa, strict):
-            """答えが `!_` で、出す側が 0(器の `__` は長さ 0 の器、x0 = 0): `(行) ' 0` も `!_` なら同じ答え(Int の 0 なら 0 になる)"""
-            if iv != "!_" or sa != "0": return False
+            """答えが `!_` で、出す側が 0(器の `__` は長さ 0 の器、x0 = 0): `(行) ' 0` も `!_` なら同じ答え(Int の 0 なら 0 になる)。
+            出す側が 0 でない数なら、空の器(要素が全部消えた器。x0 は置き場の番地)かを `(行) ' 0` が `!_` で `||(行)||` が 0 かで見る(Int なら長さは絶対値)"""
+            if iv != "!_" or not sa.lstrip("-").isdigit(): return False
             ls = src.rstrip('\n').split('\n')
-            return asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) == "!_"
+            if asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) != "!_": return False
+            return sa == "0" or asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "0"
+        def oneok(src, iv, sa, strict):
+            """答えが Int で、出す側が器(長さ 1 になりうる器の番地。根の印字では旗 x2 で Int として出す): `||(行)||` が 1 で `(行) ' 0` が同じ数なら同じ答え(R24 の [x] ≅ x)"""
+            if not iv.lstrip("-").isdigit() or not sa.lstrip("-").isdigit() or iv == sa: return False
+            ls = src.rstrip('\n').split('\n')
+            return asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "1" and asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) == iv
         def addrok(iv, sa): return iv.startswith("0x") and sa.lstrip("-").isdigit() and int(iv, 16) == int(sa)
         def parse_show(t):
             """インタープリタの表示(`[x: 3, y: [a: 7]]`・`[[1, 2], 3]`・数・`!_`)を読む。読めなければ None"""
@@ -158,13 +166,13 @@ def main_():                                                  # CLI と同じ大
             sa = asm(src, False)
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
             if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
-            if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
+            if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
             if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
-            if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
+            if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") else "  <<<"
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")
 S.run_with_big_stack(main_)

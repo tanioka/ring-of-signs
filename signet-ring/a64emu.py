@@ -308,9 +308,15 @@ class Emu:
                 if "Ltrap" in raw or self.ins[pc][0] == "b" and "trap" in self.ins[pc][1][0]: return "trap"
                 return "wfi"
             elif mn in ("nop", "dmb", "dsb", "isb", "yield"): pass
-            elif mn == "svc":                                   # linux の write(64)・exit(93)・exit_group(94)だけ
+            elif mn == "svc":                                   # linux の read(63)・write(64)・exit(93)・exit_group(94)だけ
                 n8 = self.r[8]
-                if n8 == 64:
+                if n8 == 63:                                    # read: 標準入力(fd 0)は入力のファイルから。ほかの fd は 0(終わり)
+                    n_ = 0
+                    if self.r[0] == 0:
+                        while n_ < self.r[2] and self.ip < len(self.inp):
+                            self.wmem(self.r[1] + n_, self.inp[self.ip], 1); self.ip += 1; n_ += 1
+                    self.r[0] = n_
+                elif n8 == 64:
                     bs = bytes(self.rmem(self.r[1] + i, 1) for i in range(self.r[2]))
                     (self.out if self.r[0] == 1 else self.err).extend(bs); self.r[0] = self.r[2]
                 elif n8 in (93, 94): return "exit"
