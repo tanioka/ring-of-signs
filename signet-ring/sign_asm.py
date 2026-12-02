@@ -534,8 +534,11 @@ def expand_aliases(nodes):
         return True
     def rw(t):
         if isinstance(t, tuple):
-            if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
-                mapseen_.clear(); m_ = mapapp_(t[2]); mapseen_.clear(); m_ = m_ or mapapp_(t[3]); mapseen_.clear()
+            if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"):
+                mapseen_.clear(); ml_ = mapapp_(t[2]); mapseen_.clear(); m_ = ml_ or mapapp_(t[3]); mapseen_.clear()
+                if ml_ and t[1] in ("*", "/", "^"):
+                    # 器 * Int は繰り返し・器 / Int は分け・器 ^ Int は入れ子の繰り返し(器の答え。インタープリタの binop)。器を作る形はまだ無い
+                    raise AsmError("写像の点なしの答え(器)を `%s` で繰り返す・分ける形はまだ出せません" % t[1])
                 if m_:
                     # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8: 段を変えるのは書き方で、長さではない)。器と Int の算術は `!_`、比べは持ち上げて比べる
                     if not (pure_(t[2]) and pure_(t[3])): raise AsmError("写像の点なしの答えを算術の項にして、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
@@ -557,9 +560,24 @@ def expand_aliases(nodes):
                 h_ = t[1][0]
                 while isinstance(h_, tuple) and h_[0] == "block" and len(h_) == 2: h_ = h_[1]
                 if h_[:1] == ("sec",) and h_[1] == "fold" and h_[2] not in ("=", "==", "!=", "!==", "|", "&"):      # 等しさは持ち上げて比べる・`|` `&` は値を選ぶだけ
+                    ms_ = []
                     for y_ in t[1][1:]:
-                        mapseen_.clear(); m_ = mapapp_(y_); mapseen_.clear()
-                        if m_: raise AsmError("写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳む)")
+                        mapseen_.clear(); ms_.append(mapapp_(y_)); mapseen_.clear()
+                    if any(ms_):
+                        # 写像の答え(器)を項に持つ畳む点なし: R31 で `[op] x1 … xn` は中置を結合の向きに並べた物と同じ(`_` も中置の被演算子と同じに読む)。
+                        # 大小の比べは min・max(2項は `(a < b) | b | a`、項の `!_` は除く)。中置に開いて、上の算術・比べの決まり(器と Int は `!_`)に任せる
+                        args_ = list(t[1][1:]); op_ = h_[2]
+                        if not all(pure_(y_) for y_ in args_):
+                            raise AsmError("写像の点なしの答えを、呼びのある項と一緒に畳む点なしへ渡す形はまだ出せません")
+                        if op_ in ("+", "-", "*", "/", "%"):
+                            acc_ = args_[0]
+                            for b_ in args_[1:]: acc_ = ("bin", op_, acc_, b_)
+                            return rw(("block", acc_))
+                        if op_ in ("<", "<=", ">", ">="):
+                            acc_ = args_[0]
+                            for b_ in args_[1:]: acc_ = ("bin", "|", ("bin", "|", ("block", ("cmp", [acc_, b_], [op_])), b_), acc_)
+                            return rw(("block", acc_))
+                        raise AsmError("写像の点なしの答えを `[%s]` で畳む形はまだ出せません" % op_)
             if t[:1] == ("lam",) and len(t) > 2 and isinstance(t[2], tuple) and t[2][:1] in (("cases",), ("block",)):
                 t = t[:2] + (ret_id(t[2]),) + t[3:]
             if t[:1] == ("id",) and len(t) == 2 and t[1] in final: return final[t[1]]
@@ -1593,7 +1611,12 @@ class FnGen:
                     raise AsmError("Int を 0 番目から切り出す形(答えは長さ 1 の器)はまだ出せません")
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
-        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (self.map_result(l) or self.map_result(r) or self.itail0(l) or self.itail0(r)):
+        if op in ("*", "/", "^") and self.prog.kind(r, self.kinds) == "I" and (self.map_result(l) or self.itail0(l)
+                or (self.prog.kind(l, self.kinds) == "L" and not self.prog.collapsible(l) and (self.prog.strip(l)[0] == "id"
+                    or (self.prog.strip(l)[0] == "seq" and self.prog.strip(l)[1][:1] and self.prog.strip(l)[1][0][:1] != ("id",))))):      # 名前・字面の器(呼びの答えは別の道)        # 書いた並びで `!_` が消えて 1 つ残る形(collapsible)は値として掛ける
+            # 器 * Int は繰り返し・器 / Int は分け・器 ^ Int は入れ子の繰り返し(答えは器。インタープリタの binop)。器を作る形はまだ無い
+            raise AsmError("器を `%s` で繰り返す・分ける形(答えは器)はまだ出せません" % op)
+        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^") and (self.map_result(l) or self.map_result(r) or self.itail0(l) or self.itail0(r)):
             # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8)。器と Int の算術は `!_`(map_args)、比べは持ち上げて比べる
             for y_ in (l, r):                       # 項は書いた順に評価する(呼びの働きを残す)。答えは捨てる
                 if self.itail0(y_): y_ = self.prog.strip(y_)[2]
