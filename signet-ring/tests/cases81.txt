@@ -123,3 +123,11 @@ e62§f : [a ~i l m] ? l⏎f (7 8)
 e63§f : n ? n n⏎9 , (f 3) , -2
 e64§i : _⏎i , i
 e65§||_|| 3 4 5
+e66§add : a b ? a + b⏎ap : f x ? @f x⏎ap $add 3
+e67§add : a b ? a + b⏎ap : f x ? (@f x) 4⏎ap $add 3
+e68§sq : x ? x * x⏎k : f x ? (@f) + x⏎k $sq 3
+e69§add : a b ? a + b⏎mk : a ? add a _⏎ap : f x ? @f x⏎ap $(mk 5) 3
+e70§g : a b ?⏎⇥[+] (a , b * 2)⏎⏎(g 3 4)
+e71§fq : [a ~r] ? $a == $a⏎fq (5 6)
+e72§inc : x ? x + 1⏎fq : a ? @($a) 4⏎fq $inc
+e73§f : n ? n + 1⏎0x1000 # 11⏎z : $n⏎f (@0x1000)

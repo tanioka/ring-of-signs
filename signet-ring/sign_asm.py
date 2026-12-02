@@ -380,6 +380,10 @@ def expand_aliases(nodes):
     def is_simple_arg(a):
         while a[0] == "block" and len(a) == 2: a = a[1]
         return a[0] == "lit" or (a[0] == "neg" and a[1][0] == "lit") or (a[0] == "id" and isinstance(a[1], str))
+    def scal_(y):
+        while y[0] == "block" and len(y) == 2: y = y[1]
+        return y[0] == "lit" and isinstance(y[1], int) or y[0] == "neg" and scal_(y[1]) or y[0] == "id" and isinstance(y[1], str) and y[1] not in ("_", "__") \
+            or y[0] == "bin" and y[1] in ("+", "-", "*", "/", "%") and scal_(y[2]) and scal_(y[3])
     def map_apply(kind, op, v, args):
         """写像の点なし `[op v,] a b …`・`[v op,] a b …`(R137・R95、sign_interp.map_args)を、要素を並べた器に書き直す。
         `!_` の実引数は消える(器を組む時に消える)。比べは選択写像で、成り立った実引数を残す。`|` は `!_` を捕まえる(`[| 0,]`)。
@@ -434,6 +438,10 @@ def expand_aliases(nodes):
         return ("block", ("seq", elems), "secmap", op)
     def sec_apply(sec, args):
         kind, op, opd = sec[1], sec[2], sec[3]
+        if kind == "fold" and opd is None and len(args) == 1:      # `[+] (a , b * 2)`: 積を畳む点なしへ撒く(因子が Int の時。器の因子なら種類の確かめが断る)
+            a1 = args[0]
+            while a1[0] == "block" and len(a1) == 2: a1 = a1[1]
+            if a1[0] == "prod" and len(a1) == 2 and len(a1[1]) >= 2 and all(scal_(y) for y in a1[1]): args = list(a1[1])
         if kind in ("right", "left") and opd is not None and len(sec) > 4 and sec[4]: return map_apply(kind, op, opd, args)
         # 畳む点なしの比べ・`!=`・`[&]`・`[|]`(R31): 書いた実引数を書いた順に1回ずつ評価してから畳む(短絡しない)。比べは min・max・全部等しい(fold_cmp)で、
         # 中置の連鎖比較とは違う。コード生成(gen_secfold)が実引数を預けてから畳む。中の木は解析(`!_` になりうるか・域・種類)のための形
@@ -11394,19 +11402,58 @@ def lower_addr_prod(nodes):
         if y[0] in ("seq", "prod"): return all(litonly_(z) for z in y[1])
         return False
     litdefs = {n[1] for n in nodes if n[0] == "def" and isinstance(n[1], str) and litonly_(n[2])}
-    def walk(x):
-        if isinstance(x, list): return [walk(y) for y in x]
+    farity = {}
+    for n_ in nodes:
+        d_ = n_[1] if n_[0] == "export" and len(n_) > 1 and isinstance(n_[1], tuple) else n_
+        if d_[0] == "def" and isinstance(d_[1], str) and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and d_[2][1] and d_[1] not in farity: farity[d_[1]] = len(d_[2][1])
+    def pnames_(ps):
+        out = set()
+        for q in ps or []:
+            if isinstance(q, tuple) and len(q) > 1:
+                if isinstance(q[1], str): out.add(q[1])
+                elif isinstance(q[1], list): out.update(z for z in q[1] if isinstance(z, str))
+                if q[0] == "destr":
+                    if len(q) > 2 and isinstance(q[2], str): out.add(q[2])
+                    if len(q) > 4 and isinstance(q[4], (list, tuple)): out.update(z for z in q[4] if isinstance(z, str))
+        return out
+    other_ = [False]
+    def scan_(x, sc=frozenset()):                     # 仮引数の `$p` のほかに、番地の値の出どころ(`$関数`・`@`)があるか
+        if isinstance(x, list):
+            for y in x: scan_(y, sc)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "lam" and len(x) > 2:
+            for y in x[2:]: scan_(y, sc | pnames_(x[1]))
+            return
+        if x[0] == "addr" and len(x) == 2:
+            t0 = unb(x[1])
+            if not (isinstance(t0, tuple) and t0[:1] == ("id",) and t0[1] in sc and t0[1] not in fdefs): other_[0] = True
+        if x[0] in ("input", "faddr"): other_[0] = True
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): scan_(y, sc)
+    scan_(nodes)
+    def walk(x, sc=frozenset()):
+        params = sc
+        if isinstance(x, list): return [walk(y, sc) for y in x]
         if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) > 2:
+            sc2 = sc | pnames_(x[1])
+            return (x[0], x[1]) + tuple(walk(y, sc2) if isinstance(y, (tuple, list)) else y for y in x[2:])
         if x[0] == "addr" and len(x) == 2:
             t = unb(x[1])
             if isinstance(t, tuple) and t and t[0] == "prod" and len(t[1]) >= 2 and all(plain(y) for y in t[1]): return UNIT_
             if t == ("id", "__"): return UNIT_                               # `$!_` は `!_`
+            if not other_[0] and isinstance(t, tuple) and t[:1] == ("id",) and t[1] in sc and t[1] not in fdefs:
+                return UNIT_          # 番地の出どころの無いファイルの仮引数の `$p`: 仮引数は関数を持てないので `!_`(R99)
+            if isinstance(t, tuple) and t[:1] == ("seq",) and t[1] and unb(t[1][0])[:1] == ("id",) and unb(t[1][0])[1] in farity and unb(t[1][0])[1] not in params \
+                    and len(t[1]) - 1 >= farity[unb(t[1][0])[1]] and all(unb(y)[:1] in (("lit",), ("id",)) and unb(y) not in (("id", "_"),) for y in t[1][1:]):
+                return UNIT_          # `$(inc 5)`・`$(mk 5)`: 口を全部埋めた呼びの答えは関数でない(関数を返しても裸の関数は `!_`、R125)ので `!_`(R99)
             if isinstance(t, tuple) and t[:1] == ("id",) and t[1] not in fdefs and t[1] not in params and t[1] not in ("_", "__") \
                     and (t[1] in litdefs or t[1] not in vdefs):
                 return UNIT_          # `$K`(K は数の字面の定義)・定義の無い名前の `$`: 関数でないので `!_`(R99)
         if x[0] == "prod" and len(x[1]) >= 2 and all(isinstance(unb(y), tuple) and unb(y)[0] == "addr" and len(unb(y)) == 2 and plain(unb(y)[1]) for y in x[1]):
-            return ("seq", [walk(y) for y in x[1]]) + tuple(x[2:])       # 番地(`!_` にならない値)だけの `,` の積は、空白の並びと同じ器(V4)
-        return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+            return ("seq", [walk(y, sc) for y in x[1]]) + tuple(x[2:])       # 番地(`!_` にならない値)だけの `,` の積は、空白の並びと同じ器(V4)
+        return tuple(x[:1]) + tuple(walk(y, sc) if isinstance(y, (tuple, list)) else y for y in x[1:])
     return [walk(n) for n in nodes]
 
 def lower_hole_calls(nodes):
