@@ -145,3 +145,7 @@ e84§f : s xs ? s xs⏎f `ab` (1 2)
 e85§xs : 1 2⏎ys : 3 4⏎xs ys \a
 e86§xs : 1 2⏎`ab` xs `cd`
 e87§xs : 1 2⏎(3 < 2) xs \a
+e88§f : s i ? s ' i⏎(f `hello` 1) == \e
+e89§f : x ? x⏎(f `e`) == \e
+e90§h : t l ? ||t|| + (l ' 1)⏎h `abc` (5 6 7)
+e91§h : t l ? ||t|| + 4⏎h `abc` (5 6)

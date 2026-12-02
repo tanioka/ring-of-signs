@@ -1,7 +1,7 @@
 p01: strict=3            default=3            sasm=3             
 p02: strict=123          default=123          sasm=123           
 p03: strict=6            default=6            sasm=6             
-p04: strict=!_           default=!_           sasm=0               <<<
+p04: strict=!_           default=!_           sasm=!_            
 p05: strict=20           default=20           sasm=20            
 p06: strict=789          default=789          sasm=789           
 p07: strict=125          default=125          sasm=125           

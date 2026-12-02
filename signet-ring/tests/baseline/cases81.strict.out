@@ -55,7 +55,7 @@ d54: strict=64           default=64           sasm=64
 d55: strict=4            default=4            sasm=4             
 d56: strict=2            default=2            sasm=2             
 d57: strict=1            default=1            sasm=1             
-d58: strict=!_           default=!_           sasm=0               <<<
+d58: strict=!_           default=!_           sasm=!_            
 d59: strict=`llo1`       default=`llo1`       sasm=`llo1`        
 d60: strict=12           default=12           sasm=12            
 e01: strict=[0, 1, 2, 3] default=[0, 1, 2, 3] sasm=[0, 1, 2, 3]  
@@ -145,3 +145,7 @@ e84: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=[\a, \b, 1, 2]
 e85: strict=[1, 2, 3, 4, \a] default=[1, 2, 3, 4, \a] sasm=[1, 2, 3, 4, \a]
 e86: strict=[\a, \b, 1, 2, \c, \d] default=[\a, \b, 1, 2, \c, \d] sasm=[\a, \b, 1, 2, \c, \d]
 e87: strict=[1, 2, \a]   default=[1, 2, \a]   sasm=[1, 2, \a]    
+e88: strict=!_           default=!_           sasm=!_            
+e89: strict=\e           default=\e           sasm=\e            
+e90: strict=[\1, \c, 5, 6, 7] default=[\1, \c, 5, 6, 7] sasm=[\1, \c, 5, 6, 7]
+e91: strict=[\5, \c, 5, 6] default=[\5, \c, 5, 6] sasm=[\5, \c, 5, 6]
