@@ -5,7 +5,10 @@ S.DEF_END_BLANK[0] = True          # CLI と同じく、定義の終わりの空
 VIA_SIR = os.environ.get("DT_VIA_SIR") == "1"           # コンパイラを --via-sir(SIR を通す別の道)で走らせる
 CHECKINT = os.environ.get("DT_CHECKINT") == "1"          # 既定のモードのインタープリタを --check-int で走らせる(コンパイラと比べる時の約束)
 _ARITH, _FAST = S.arith, S.FAST[0]
+def needs_utf32(src):                                          # ASCII でない文字(日本語など)を使う源は --charset=utf32 を付けて走らせる(仕様: 既定の ascii では U+0080 以上はコンパイルエラー。option_ms_schema.md §4.2)
+    return any(ord(c) > 127 for c in src)
 def interp(src, strict):
+    S.CHARSET[0] = "utf32" if needs_utf32(src) else "ascii"
     S.STRICT_GATES = strict
     ci = CHECKINT and not strict
     S.INTCHK[0] = ci; S.arith = S.arith_checked if ci else _ARITH
@@ -30,7 +33,7 @@ def interp(src, strict):
 S0 = {}; W0 = {}
 def asm(src, strict):
     open('t.sn', 'w').write(src)
-    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else [])
+    cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else [])
 
     r = subprocess.run(cmd + ['t.sn'], capture_output=True, text=True, timeout=300)
     if VIA_SIR:                                                # どちらの道で出したかの 1 行は比べから外す(DT_SIR_LOG があればそこへ書く)
