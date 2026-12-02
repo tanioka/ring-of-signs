@@ -205,13 +205,13 @@ k204: strict=6            default=6            sasm=ASMERR t.sn: 出せません
 k205: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
 k206: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
 k207: strict=12           default=12           sasm=12            
-k208: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: _fold_add$k2C$k2C$k2C の第 3 引数に、種類の違う物(Int・リスト・文  <<<
+k208: strict=`ab`         default=`ab`         sasm=`ab`          
 k209: strict=[3, 0]       default=[3, 0]       sasm=[3, 0]        
 k210: strict=1            default=1            sasm=1             
 k211: strict=2            default=2            sasm=2             
 k212: strict=[0, 1, 2, 3] default=[0, 1, 2, 3] sasm=[0, 1, 2, 3]  
 k213: strict=[0, 1, 2, 3, 4] default=[0, 1, 2, 3, 4] sasm=[0, 1, 2, 3, 4]
-k214: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: 文字列とリストが混ざる入れ子の要素の取り出しはまだ出せません(要素が文字列かリストかで、その先  <<<
+k214: strict=`ab`         default=`ab`         sasm=`ab`          
 k215: strict=6            default=6            sasm=6             
 k216: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k217: strict=[3, 3, 1, 2] default=[3, 3, 1, 2] sasm=[3, 3, 1, 2]  
@@ -361,9 +361,9 @@ k360: strict=[1, 10, 7, 8] default=[1, 10, 7, 8] sasm=[1, 10, 7, 8]
 k361: strict=[1, 11, 8]   default=[1, 11, 8]   sasm=[1, 11, 8]    
 k362: strict=[1, 13, 7, 8] default=[1, 13, 7, 8] sasm=[1, 13, 7, 8] 
 k363: strict=`azzb`       default=`azzb`       sasm=`azzb`        
-k364: strict=`azzbyz`     default=`azzbyz`     sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k365: strict=`azzby`      default=`azzby`      sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
-k366: strict=`azzbyz`     default=`azzbyz`     sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+k364: strict=`azzbyz`     default=`azzbyz`     sasm=`azzbyz`      
+k365: strict=`azzby`      default=`azzby`      sasm=`azzby`       
+k366: strict=`azzbyz`     default=`azzbyz`     sasm=`azzbyz`      
 k367: strict=[1, 1, 8, 5, 6] default=[1, 1, 8, 5, 6] sasm=[1, 1, 8, 5, 6]
 k368: strict=7            default=7            sasm=7             
 k369: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
@@ -388,7 +388,7 @@ k387: strict=150          default=150          sasm=150
 k388: strict=2.0          default=2.0          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
 k389: strict=4.5          default=4.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
 k390: strict=!_           default=!_           sasm=!_            
-k391: strict=\~           default=\~           sasm=ASMERR t.sn: 出せません: c$k1C$k1C$k1C の第 2 引数に、種類の違う物(Int・リスト・文字列・規則)が渡  <<<
+k391: strict=\~           default=\~           sasm=\~            
 k392: strict=!_           default=!_           sasm=!_            
 k393: strict=!_           default=!_           sasm=!_            
 k394: strict=13           default=13           sasm=13            
@@ -422,7 +422,7 @@ k421: strict=7            default=7            sasm=7
 k422: strict=5            default=5            sasm=5             
 k423: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=ASMERR t.sn: 出せません: 整数でない字面([])はまだ出せません 
 k424: strict=[3.5, 3, 0]  default=[3.5, 3, 0]  sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
-k425: strict=`30`         default=`30`         sasm=ASMERR t.sn: 出せません: sx$k1C$k1C$k1C の第 2 引数に、種類の違う物(Int・リスト・文字列・規則)が  <<<
+k425: strict=`30`         default=`30`         sasm=ASMERR t.sn: 出せません: sx$k0C$k0C$k0C の第 1 引数に、種類の違う物(Int・リスト・文字列・規則)が  <<<
 k426: strict=[3, 3, 0]    default=[3, 3, 0]    sasm=[3, 3, 0]     
 k427: strict=[4, 5, 6]    default=[4, 5, 6]    sasm=[4, 5, 6]     
 k428: strict=[3, 3, 4, 5, 6, 0] default=[3, 3, 4, 5, 6, 0] sasm=[3, 3, 4, 5, 6, 0]

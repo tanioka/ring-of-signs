@@ -135,3 +135,9 @@ e74: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]
 e75: strict=!_           default=!_           sasm=!_            
 e76: strict=[4, 3]       default=[4, 3]       sasm=[4, 3]        
 e77: strict=4            default=4            sasm=4             
+e78: strict=`ab`         default=`ab`         sasm=`ab`          
+e79: strict=\~           default=\~           sasm=\~            
+e80: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+e81: strict=`azzbyz`     default=`azzbyz`     sasm=`azzbyz`      
+e82: strict=`llo1`       default=`llo1`       sasm=`llo1`        
+e83: strict=`ba0`        default=`ba0`        sasm=`ba0`         
