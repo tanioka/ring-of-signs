@@ -501,12 +501,12 @@ k500: strict=18           default=18           sasm=18
 k501: strict=[7, 7, 0]    default=[7, 7, 0]    sasm=[7, 7, 0]     
 k502: strict=9            default=9            sasm=9             
 k503: strict=!_           default=!_           sasm=!_            
-k504: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: ap$add: `@` で呼ぶ関数 add は引数 2 個ですが、1 個しか当てていません(関  <<<
-k505: strict=3            default=3            sasm=ASMERR t.sn: 出せません: k$sq: `@` で呼ぶ関数 sq に引数を当てていません(関数を返す形はまだ出せません)   <<<
+k504: strict=!_           default=!_           sasm=!_            
+k505: strict=3            default=3            sasm=3             
 k506: strict=1            default=1            sasm=1             
 k507: strict=3            default=3            sasm=3             
-k508: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mk の中]   <<<
-k509: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: ap$top$lam1: `@` で呼ぶ関数 top$lam1 は引数 2 個ですが、1 個し  <<<
+k508: strict=!_           default=!_           sasm=!_            
+k509: strict=!_           default=!_           sasm=!_            
 k510: strict=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) default=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) sasm=ASMERR t.sn: 出せません: 範囲が 1000000000 個あり、大きすぎます(.rodata に広げるので 131072  (両方断る)
 k511: strict=ERR 派生範囲が長すぎます default=ERR 派生範囲が長すぎます sasm=ASMERR t.sn: 出せません: 範囲が 1000000000000 個あり、大きすぎます(.rodata に広げるので 131  (両方断る)
 k512: strict=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) default=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  (両方断る)
@@ -556,7 +556,7 @@ k556: strict=[100, 2]     default=[100, 2]     sasm=ASMERR t.sn: 出せません
 k557: strict=100          default=100          sasm=100           
 k558: strict=1            default=1            sasm=1             
 k559: strict=6            default=6            sasm=6             
-k560: strict=100          default=100          sasm=ASMERR t.sn: 出せません: z: 値が字面でない定義はまだ出せません   <<<
+k560: strict=100          default=100          sasm=100           
 k561: strict=100          default=100          sasm=100           
 k562: strict=200          default=200          sasm=200           
 k563: strict=2            default=2            sasm=2             
@@ -609,7 +609,7 @@ k609: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)�
 k610: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(§4 R1 default=3            sasm=ASMERR エラー: t.sn:2:2: G22: 本体の枝の条件が `!_` と分かる値です(`k`)。呼ばない定義でも断ります(  (両方断る)
 k611: strict=2            default=2            sasm=2             
 k612: strict=3            default=3            sasm=3             
-k613: strict=11           default=11           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+k613: strict=11           default=11           sasm=11            
 k614: strict=7            default=7            sasm=7             
 k615: strict=[10, 6, 3]   default=[10, 6, 3]   sasm=[10, 6, 3]    
 k616: strict=3            default=3            sasm=3             
@@ -661,8 +661,8 @@ k661: strict=[10]         default=[10]         sasm=ASMERR t.sn: 出せません
 k662: strict=6            default=6            sasm=6             
 k663: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
 k664: strict=!_           default=!_           sasm=!_            
-k665: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr) [関数 fq の中]   <<<
-k666: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr) [関数 fq の中]   <<<
+k665: strict=!_           default=!_           sasm=!_            
+k666: strict=!_           default=!_           sasm=!_            
 k667: strict=5            default=5            sasm=5             
 k668: strict=6            default=6            sasm=6             
 k669: strict=10           default=10           sasm=10            
