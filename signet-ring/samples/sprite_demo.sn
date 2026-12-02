@@ -41,11 +41,11 @@ colorof : ch ?
 
 lrow : r s i ?
 	i >= ||s|| : 0
-	seq2 (((IMG + (W4 * ((r * 8) + i))) # (colorof (s ' (i)))) | 0) (lrow r s (i + 1))
+	seq2 (((IMG + (W4 * ((r * 8) + i))) # (colorof (s ' (i)))) | 0) (lrow r (~s) (i + 1))
 
 lart : r ?
 	r >= 8 : 0
-	seq2 (lrow r (ART ' (r)) 0) (lart (r + 1))
+	seq2 (lrow r (~(ART ' (r))) 0) (lart (r + 1))
 
 clear : c ? seq2 (color # c) (cmd # 2)
 present : z ? cmd # 3
