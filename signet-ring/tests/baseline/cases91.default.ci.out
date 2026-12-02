@@ -2,8 +2,8 @@ s83a1: strict=3            default=3            sasm=3
 s83a2: strict=1            default=1            sasm=1             
 s83a3: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 s83a4: strict=[4]          default=[4]          sasm=[4]           
-s83a5: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-s83a6: strict=[8, 5]       default=[8, 5]       sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+s83a5: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+s83a6: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
 s83a7: strict=3            default=3            sasm=3             
 s83a8: strict=!_           default=!_           sasm=!_            
 s83a9: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        

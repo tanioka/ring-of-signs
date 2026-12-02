@@ -218,15 +218,15 @@ k217: strict=[3, 3, 1, 2] default=[3, 3, 1, 2] sasm=[3, 3, 1, 2]
 k218: strict=[2, 0, 1, 2] default=[2, 0, 1, 2] sasm=[2, 0, 1, 2]  
 k219: strict=[0, 1, 2]    default=[0, 1, 2]    sasm=[0, 1, 2]     
 k220: strict=[3, 1]       default=[3, 1]       sasm=[3, 1]        
-k221: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k222: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k223: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 3, 4]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k224: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[4, 4, 1, 2, 5] sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
-k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+k221: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 2, 3]    sasm=[0, 2, 3]     
+k222: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=[1, 2, 3]     
+k223: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 3, 4]    sasm=[0, 3, 4]     
+k224: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[4, 4, 1, 2, 5] sasm=[4, 4, 1, 2, 5]
+k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=!_              (処理系は解釈できない形。出す側は打ち切りで !_)
 k226: strict=[2, 1, 3, 5, 5] default=[2, 1, 3, 5, 5] sasm=[2, 1, 3, 5, 5]
 k227: strict=[2, 3, 5, 5] default=[2, 3, 5, 5] sasm=[2, 3, 5, 5]  
 k228: strict=[0, 2, 3]    default=[0, 2, 3]    sasm=[0, 2, 3]     
-k229: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k229: strict=!_           default=!_           sasm=!_            
 k230: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 k231: strict=[1, 1, 2, 3] default=[1, 1, 2, 3] sasm=[1, 1, 2, 3]  
 k232: strict=`bcx`        default=`bcx`        sasm=`bcx`         
@@ -251,7 +251,7 @@ k250: strict=`ab`         default=`ab`         sasm=`ab`
 k251: strict=5            default=5            sasm=5             
 k252: strict=`aab`        default=`aab`        sasm=`aab`         
 k253: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=[\a, \b, 1, 2]
-k254: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+k254: strict=!_           default=!_           sasm=!_            
 k255: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k256: strict=3            default=3            sasm=3             
 k257: strict=`hello`      default=`hello`      sasm=`hello`       
@@ -375,7 +375,7 @@ k374: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 k375: strict=0            default=0            sasm=0             
 k376: strict=!_           default=!_           sasm=!_            
 k377: strict=[1, 9, 2, 3] default=[1, 9, 2, 3] sasm=[1, 9, 2, 3]  
-k378: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k378: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=[1, 2, 3]     
 k379: strict=8            default=8            sasm=8             
 k380: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
 k381: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=3            sasm=ASMERR t.sn: 出せません: 展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの  <<<
@@ -422,7 +422,7 @@ k421: strict=7            default=7            sasm=7
 k422: strict=5            default=5            sasm=5             
 k423: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=ASMERR t.sn: 出せません: 整数でない字面([])はまだ出せません 
 k424: strict=[3.5, 3, 0]  default=[3.5, 3, 0]  sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
-k425: strict=`30`         default=`30`         sasm=ASMERR t.sn: 出せません: sx$k0C$k0C$k0C の第 1 引数に、種類の違う物(Int・リスト・文字列・規則)が  <<<
+k425: strict=`30`         default=`30`         sasm=`30`          
 k426: strict=[3, 3, 0]    default=[3, 3, 0]    sasm=[3, 3, 0]     
 k427: strict=[4, 5, 6]    default=[4, 5, 6]    sasm=[4, 5, 6]     
 k428: strict=[3, 3, 4, 5, 6, 0] default=[3, 3, 4, 5, 6, 0] sasm=[3, 3, 4, 5, 6, 0]
@@ -487,7 +487,7 @@ k486: strict=26           default=26           sasm=26
 k487: strict=1005         default=1005         sasm=1005          
 k488: strict=[1, 4, 9]    default=[1, 4, 9]    sasm=[1, 4, 9]     
 k489: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
-k490: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k490: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]     
 k491: strict=15           default=15           sasm=15            
 k492: strict=14           default=14           sasm=14            
 k493: strict=12           default=12           sasm=12            

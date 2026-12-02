@@ -181,12 +181,14 @@ def main_():                                                  # CLI と同じ大
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
             if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
-            flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
+            flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
+                else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
             if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
-            flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") else "  <<<"
+            flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
+                else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"
         print(f"{k}: strict={si:12} default={di:12} sasm={sa:14}{flag}")
 S.run_with_big_stack(main_)
