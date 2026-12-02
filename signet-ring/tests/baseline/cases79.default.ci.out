@@ -246,11 +246,11 @@ k245: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]
 k246: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k247: strict=[2, 0, 2, 2] default=[2, 0, 2, 2] sasm=[2, 0, 2, 2]  
 k248: strict=!_           default=!_           sasm=!_            
-k249: strict=[\b, \a, \0, 1, 2] default=[\b, \a, \0, 1, 2] sasm=ASMERR t.sn: 出せません: 文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1   <<<
+k249: strict=[\b, \a, \0, 1, 2] default=[\b, \a, \0, 1, 2] sasm=[\b, \a, \0, 1, 2]
 k250: strict=`ab`         default=`ab`         sasm=`ab`          
 k251: strict=5            default=5            sasm=5             
 k252: strict=`aab`        default=`aab`        sasm=`aab`         
-k253: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=ASMERR t.sn: 出せません: 文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1   <<<
+k253: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=[\a, \b, 1, 2]
 k254: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: f$k0C$k0C$k0C の第 1 引数に、種類の違う物(Int・リスト・文字列・規則)が渡  <<<
 k255: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k256: strict=3            default=3            sasm=3             

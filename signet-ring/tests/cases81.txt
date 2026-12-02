@@ -141,3 +141,7 @@ e80§m : [`ab` , [1 2]]⏎m ' 1
 e81§m : s ? (s ' 0)⏎f : s ? `a` (m (s ' 1~)) `zz` `b`⏎f `xyz`
 e82§f : s i ? s ' i⏎f `hello` 1
 e83§f : s xs ? xs s 0⏎f `ab`
+e84§f : s xs ? s xs⏎f `ab` (1 2)
+e85§xs : 1 2⏎ys : 3 4⏎xs ys \a
+e86§xs : 1 2⏎`ab` xs `cd`
+e87§xs : 1 2⏎(3 < 2) xs \a
