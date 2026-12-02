@@ -397,7 +397,8 @@ def expand_aliases(nodes):
             b_ = top_defs[a[1]][2] if len(top_defs[a[1]]) > 2 else None
             while isinstance(b_, tuple) and b_[0] == "block" and len(b_) == 2: b_ = b_[1]
             return isinstance(b_, tuple) and (b_[0] == "cmp" or (b_[0] == "bin" and b_[1] in ("&", "|")) or b_ == ("id", "__"))
-        if op != "|" and any(unitname(a) for a in args): return None       # `|` は `!_` を捕まえる(`[| 5,] (3 < 2)` は 5)
+        if op != "|" and fol[0] and any(unitname(a) for a in args): return None       # `|` は `!_` を捕まえる(`[| 5,] (3 < 2)` は 5)。
+        # 実引数が消えて写像が当てられずに残っても、答えの所(後ろに項が続かない)なら裸の関数で `!_`(R125)なので、`!_` を出してよい
         def scal1(a):                                 # 実引数1つが数(字面・計算): 要素1つの器を作る(`[- 1,] 5` は [4]。R137)
             while a[0] == "block" and len(a) == 2: a = a[1]
             if a[0] == "lit" and isinstance(a[1], int) and not isinstance(a[1], bool): return True
@@ -487,6 +488,7 @@ def expand_aliases(nodes):
         if kind == "left" and opd is not None: return mk(op, opd, args[0])
         return None
     ID_ = ("not", ("hole",))
+    fol = [False]
     def ret_id(b):
         """R125: `?` の本体の返す所(枝の値)に残った恒等射 `_` は裸の関数で、答えは `!_`(ball.sn の `ovl` の既定の行 `_`)"""
         while b[0] == "block" and len(b) == 2: b = b[1]
@@ -499,7 +501,11 @@ def expand_aliases(nodes):
                 t = t[:2] + (ret_id(t[2]),) + t[3:]
             if t[:1] == ("id",) and len(t) == 2 and t[1] in final: return final[t[1]]
             if t and t[0] == "seq" and len(t) > 1 and isinstance(t[1], list) and len(t[1]) >= 2:
-                items = [rw(x) for x in t[1]]
+                me_ = fol[0]                              # この並びの後ろに項が続くか(名前の定義の本体も、呼ばれうるので続くとみる)
+                items = []
+                for i_, x_ in enumerate(t[1]):
+                    fol[0] = i_ < len(t[1]) - 1; items.append(rw(x_))
+                fol[0] = me_
                 if items[0][:1] == ("sec",):
                     r = sec_apply(items[0], items[1:])
                     if r is not None:
@@ -507,13 +513,19 @@ def expand_aliases(nodes):
                         rest = items[2:] if k in ("right", "left") and not (len(items[0]) > 4 and items[0][4]) else []
                         return r if not rest else ("seq", [r] + rest) + tuple(rw(y) for y in t[2:])
                 return ("seq", items) + tuple(rw(y) for y in t[2:])
-            return tuple(rw(x) for x in t)
+            if t[0] == "block" and len(t) == 2: return (t[0], rw(t[1]))   # 括りは後ろに続くかを持ち越す
+            me_ = fol[0]; fol[0] = False
+            try: return tuple(rw(x) for x in t)
+            finally: fol[0] = me_
         if isinstance(t, list): return [rw(x) for x in t]
         return t
     out = []
     for n in nodes:
         if n[0] == "def" and n[1] in final: continue
-        out.append(rw(n))
+        if n[0] == "def" and len(n) > 2 and isinstance(n[2], tuple) and n[2][:1] != ("lam",):
+            fol[0] = True; b_ = rw(n[2]); fol[0] = False         # 値の名前の本体: 名前は後ろに項を付けて呼ばれうる(`v 5`)
+            out.append(n[:2] + (b_,) + tuple(rw(y) for y in n[3:]))
+        else: out.append(rw(n))
     if used or used_r or xsrc:
         import sign_interp
         helpers = []
@@ -1917,6 +1929,18 @@ class FnGen:
         o, self.ext_ok = self.ext_ok, True
         try: self.load_list(n[1], "x9", "x0")
         finally: self.ext_ok = o
+        if self.map_result(n[1]):
+            # 写像の点なしが実引数を1つも受けなければ、当てられずに点なしのまま残る(関数)。関数の長さは `!_`(インタープリタと同じ)。
+            # 出す側は空の器で持つので、長さ 0 を `!_` に読み替える(写像の答えの器は、受けた実引数の数だけ要素を持つ)
+            lz = self.prog.label(); self.emit("cbnz x0, %s" % lz); self.niche("x0"); self.lines.append("%s:" % lz)
+
+    def map_result(self, x, depth=0):
+        """x が写像の点なし `[op v,] …` を当てた答え(補助 `_secm_N` の呼び・要素を並べた写像)か。名前は定義をたどる"""
+        if depth > 4: return False
+        x = self.prog.strip(x)
+        if x[0] == "id" and isinstance(x[1], str) and x[1] in getattr(self.prog, "dyn", {}): return self.map_result(self.prog.dyn[x[1]], depth + 1)
+        if x[0] == "seq" and x[1] and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and isinstance(x[1][0][1], str) and x[1][0][1].startswith("_secm_"): return True
+        return False
 
     def secelem_check(self, n):
         """写像の点なしの要素(map_apply): 実引数は Int、写した答えは `!_` にならない(インタープリタは答えの `!_` を器に残すが、器の要素は `!_` を持てない)"""
