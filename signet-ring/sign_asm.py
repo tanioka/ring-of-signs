@@ -512,8 +512,31 @@ def expand_aliases(nodes):
         if b[0] == "cases":
             return ("cases", [(c, ("id", "__") if v == ID_ else ret_id(v)) for c, v in b[1]]) + tuple(b[2:])
         return b
+    def mapapp_(y):                                   # 写像の点なしを当てた形(`[* 2,] 5`)か、それを本体にした値の名前か
+        while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
+        if not isinstance(y, tuple) or not y: return False
+        if y[0] == "id" and isinstance(y[1], str) and y[1] in top_defs and len(top_defs[y[1]]) > 2 and top_defs[y[1]][2][:1] != ("lam",):
+            return mapapp_(top_defs[y[1]][2]) if y[1] not in mapseen_ and not mapseen_.add(y[1]) else False
+        if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2:
+            h_ = y[1][0]
+            while isinstance(h_, tuple) and h_[0] == "block" and len(h_) == 2: h_ = h_[1]
+            return h_[:1] == ("sec",) and h_[1] in ("right", "left") and h_[3] is not None and len(h_) > 4 and bool(h_[4])
+        return False
+    mapseen_ = set()
+    def pure_(y):
+        if isinstance(y, tuple):
+            if y[:1] == ("seq",) and isinstance(y[1], list) and y[1] and isinstance(y[1][0], tuple) and y[1][0][:1] == ("id",) and y[1][0][1] in bound: return False
+            return all(pure_(z) for z in y[1:])
+        if isinstance(y, list): return all(pure_(z) for z in y)
+        return True
     def rw(t):
         if isinstance(t, tuple):
+            if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
+                mapseen_.clear(); m_ = mapapp_(t[2]); mapseen_.clear(); m_ = m_ or mapapp_(t[3]); mapseen_.clear()
+                if m_:
+                    # 【実装】インタープリタの写像の答えは書いた長さの器でないので、要素 1 つでも算術の項にすると `!_`(map_args。比べは中身で比べる)
+                    if not (pure_(t[2]) and pure_(t[3])): raise AsmError("写像の点なしの答えを算術の項にして、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
+                    return ("block", ("id", "__"))
             if t[:1] == ("lam",) and len(t) > 2 and isinstance(t[2], tuple) and t[2][:1] in (("cases",), ("block",)):
                 t = t[:2] + (ret_id(t[2]),) + t[3:]
             if t[:1] == ("id",) and len(t) == 2 and t[1] in final: return final[t[1]]
@@ -1536,6 +1559,15 @@ class FnGen:
             if kb_ == "I":
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
+        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (self.map_result(l) or self.map_result(r)):
+            # 【実装】インタープリタの写像の答えは書いた長さの器(WLen)でないので、要素 1 つでも算術の項にすると `!_`(map_args。比べは中身で比べる)
+            for y_ in (l, r):                       # 項は書いた順に評価する(呼びの働きを残す)。答えは捨てる
+                if self.prog.kind(y_, self.kinds) in WIDE:
+                    o_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(y_, "x9", "x10")
+                    finally: self.ext_ok = o_
+                else: self.gen(y_)
+            self.niche(); self.emit("mov x0, x13", "写像の答えの算術は `!_`"); return
         if tail and op in ("|", "&") and self.entry and PAR[0] is None and self.prog.kind(l, self.kinds) == "I" and self.prog.kind(r, self.kinds) == "I" \
                 and self.prog.dom(l, self.name) == "I" and self.prog.dom(r, self.name) == "I":      # UInt の `!_` は値の語と印の対で運ぶので(signet-ring の uint-pair)、この道は Int の域だけ
             return self.gen_bin_tail(op, l, r)
@@ -2175,10 +2207,18 @@ class FnGen:
 
     def map_result(self, x, depth=0):
         """x が写像の点なし `[op v,] …` を当てた答え(補助 `_secm_N` の呼び・要素を並べた写像)か。名前は定義をたどる"""
-        if depth > 4: return False
+        if depth > 4 or not isinstance(x, tuple) or not x: return False
+        while x[0] == "block" and len(x) == 2: x = x[1]
+        if x[0] == "block" and len(x) > 3 and x[2] == "secmap": return True                  # 要素を並べた写像(`[* 2,] 5`)
+        if x[0] == "bin" and x[1] == "&" and isinstance(x[2], tuple) and x[2][0] == "block" and len(x[2]) > 3 and x[2][2] == "sh" \
+                and isinstance(x[2][3], tuple) and x[2][3][:1] == ("secmap",): return True       # 計算の答え 1 つを写す写像(`[* 2,] (a + 1)`)
         x = self.prog.strip(x)
         if x[0] == "id" and isinstance(x[1], str) and x[1] in getattr(self.prog, "dyn", {}): return self.map_result(self.prog.dyn[x[1]], depth + 1)
-        if x[0] == "seq" and x[1] and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and isinstance(x[1][0][1], str) and x[1][0][1].startswith("_secm_"): return True
+        if x[0] == "seq" and x[1] and isinstance(x[1][0], tuple) and x[1][0][0] == "id" and isinstance(x[1][0][1], str):
+            g_ = x[1][0][1]
+            if g_.startswith("_secm_"): return True
+            if g_ in self.prog.bodies and len(x[1]) - 1 == len(self.prog.fns.get(g_, ())) and g_ != self.name:
+                return self.map_result(self.prog.bodies[g_], depth + 1)          # 本体が写像の関数の呼び(`f : x ? [* 2,] x` の `f 5`)
         return False
 
     def secelem_check(self, n):
@@ -8406,6 +8446,7 @@ class Program:
                     t = (t[0], [w for y in t[1] for w in (ub_(y)[1] if chars_(y) else [y])]) + t[2:]
                 def gone_(y):
                     y = ub_(y)
+                    if isinstance(y, tuple) and len(y) == 3 and y[0] == "post" and y[1] == "~" and ub_(y[2]) == FOLDED_UNIT: return True     # 空を撒いても何も出ない
                     return isinstance(y, tuple) and (y == FOLDED_UNIT or cfold(y) is False)
                 def opened_(y):                    # 畳んだ `!_` の実引数で口が開いた呼び: (頭, 残る実引数, 開いた口の数)
                     y = ub_(y)
@@ -8417,6 +8458,9 @@ class Program:
                 def safe_(y):                      # 後ろの要素を口へ取らせてよい物(数・文字の字面、畳める仮引数): 器なら口へ撒く読みになるので外す
                     y = ub_(y)
                     return isinstance(y, tuple) and ((y[0] == "lit" and (isinstance(y[1], Char) or type(y[1]) is int)) or (y[:1] == ("id",) and y[1] in ps))
+                if t[0] == "seq" and isinstance(t[1], list) and len(t[1]) >= 2 and ub_(t[1][0])[:1] == ("id",) and isinstance(ub_(t[1][0])[1], str) \
+                        and ub_(t[1][0])[1].startswith("_secm_") and all(gone_(y) for y in t[1][1:]):
+                    return FOLDED_UNIT                 # 写像の補助に渡す残りが畳んで空(Int の仮引数の `t~`): 写す物が無く、答えは空(補助の再帰の終わり)
                 if t[0] == "seq" and isinstance(t[1], list) and len(t[1]) >= 2 and any(opened_(y) for y in t[1][1:]) \
                         and not (self.strip(t[1][0])[:1] == ("id",) and self.strip(t[1][0])[1] in self.fns):
                     its_ = list(t[1]); i_ = 1; done_ = True
