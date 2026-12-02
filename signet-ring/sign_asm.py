@@ -534,7 +534,7 @@ def expand_aliases(nodes):
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;"):
                 mapseen_.clear(); m_ = mapapp_(t[2]); mapseen_.clear(); m_ = m_ or mapapp_(t[3]); mapseen_.clear()
                 if m_:
-                    # 【実装】インタープリタの写像の答えは書いた長さの器でないので、要素 1 つでも算術の項にすると `!_`(map_args。比べは中身で比べる)
+                    # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8: 段を変えるのは書き方で、長さではない)。器と Int の算術は `!_`、比べは持ち上げて比べる
                     if not (pure_(t[2]) and pure_(t[3])): raise AsmError("写像の点なしの答えを算術の項にして、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
                     return ("block", ("id", "__"))
             if t[:1] == ("lam",) and len(t) > 2 and isinstance(t[2], tuple) and t[2][:1] in (("cases",), ("block",)):
@@ -1560,7 +1560,7 @@ class FnGen:
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
         if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (self.map_result(l) or self.map_result(r)):
-            # 【実装】インタープリタの写像の答えは書いた長さの器(WLen)でないので、要素 1 つでも算術の項にすると `!_`(map_args。比べは中身で比べる)
+            # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8)。器と Int の算術は `!_`(map_args)、比べは持ち上げて比べる
             for y_ in (l, r):                       # 項は書いた順に評価する(呼びの働きを残す)。答えは捨てる
                 if self.prog.kind(y_, self.kinds) in WIDE:
                     o_, self.ext_ok = self.ext_ok, True
