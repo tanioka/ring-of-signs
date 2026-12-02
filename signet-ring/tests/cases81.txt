@@ -149,3 +149,7 @@ e88§f : s i ? s ' i⏎(f `hello` 1) == \e
 e89§f : x ? x⏎(f `e`) == \e
 e90§h : t l ? ||t|| + (l ' 1)⏎h `abc` (5 6 7)
 e91§h : t l ? ||t|| + 4⏎h `abc` (5 6)
+e92§sx : [x ~xs] acc ?⏎⇥⇥||xs|| = 0 : acc + x⏎⇥⇥sx xs (acc + x)⏎⏎sx [1 `a` 3] 0
+e93§f : [x ~xs] ?⏎⇥||xs|| = 0 : 5⏎⇥f xs⏎⏎f \q
+e94§[1 `a` 3]
+e95§f : xs ?⏎⇥||xs|| = 0 : __⏎⇥(f (xs ' 1~))~ (f (xs ' 2~))~ 0⏎⏎f (1 2 3)

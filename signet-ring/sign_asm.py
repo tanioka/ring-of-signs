@@ -6131,10 +6131,20 @@ class Program:
         自分への呼びは、器の引数を素通しするとき(T = T)だけ何も足さない。"""
         self.lenient = True
         rings = self.find_rings()
-        for rounds in range(200):
+        frozen_ = set(); hist_ = {}
+        for rounds in range(400):
             changed = False
             loc = {}
+            if rounds in (150, 250) and BUDGET_SLOTS[0] and not (STRICT[0] and not DVS_ASM[0]):      # --strict は走らせて当たる門(G7 など)を出す側で見られないので、見積もりで出さない
+                # 上界が収束しない(再帰のたびに増える形): 増え続けた関数の上界を見積もり(BUDGET 個)に決めて止める。見積もりが外れたら(置き場に入らない)
+                # 処理系の計算の量の打ち切りと同じく、走っている行まで抜けてその行の答えを `!_` にする(value_spec V10・V11。仕様では上界は見積もりで足りる)
+                grow_ = {g for g, h in hist_.items() if h >= 20 and g not in frozen_}
+                for g in grow_:
+                    self.bound[g] = (BUDGET_SLOTS[0], {}); frozen_.add(g); self.__dict__.setdefault("count_est", set()).add(g)
+                    self.notes_budget = getattr(self, "notes_budget", set()) | {g}
+            before_ = dict(self.bound)
             for f, body in self.live_bodies():
+                if f in frozen_: continue
                 if self.retk.get(f) == "N":
                     if self.solve_nest_slot(f, body): changed = True
                     continue
@@ -6375,6 +6385,10 @@ class Program:
                         if self.pkind[g][e] == "N" and (gamma or X_m): co[("m", e)] = gamma + X_m
                     new = (norm(beta[g] + X_const + X_m * NC), co) if (beta[g] or co or X_const) else None
                     if new is not None and new != self.bound.get(g): self.bound[g] = new; changed = True
+            for g in frozen_: self.bound[g] = (BUDGET_SLOTS[0], {})
+            for g in set(self.bound) | set(before_):
+                if g not in frozen_ and self.bound.get(g) != before_.get(g): hist_[g] = hist_.get(g, 0) + 1
+            if frozen_: changed = any(self.bound.get(g) != before_.get(g) for g in set(self.bound) | set(before_) if g not in frozen_)
             if not changed:
                 if self.lenient: self.lenient = False; continue          # もう一度、今度は見積もれない所を断る
                 for _round in range(8):                                    # 渡すだけの辺は、累積を持つ位置が分かるたびに増える(輪を一周して決まる)ので、変わらなくなるまで繰り返す
@@ -6740,6 +6754,7 @@ class Program:
             if isinstance(n[3], tuple) and n[3][:2] == ("post", "~"):
                 bk_ = self.kind(n[2], env)
                 if bk_ in ("I", "C"): return bk_          # Int・文字の末尾の切り出しは、要素1つの器の切り出し(R24: x か `!_`。fold_int_len が仮引数なら畳む)
+                if bk_ == "?" and getattr(self, "_solving", False): return "?"      # 種類を解いている途中: 元の種類が決まるまで待つ
             tl = self.tail_of(n)
             if tl is not None:
                 ik = self.kind(tl[0], env)
@@ -6896,6 +6911,12 @@ class Program:
                     while vv[0] == "block": vv = vv[1]
                     if vv != ("id", "__") and self.kind(v_, env) == "I": n[1][i_] = (c_, ("seq", [("block", v_), ("id", "__")]))
                 ks = {"L"}
+            if ks == {"C", "S"} and isinstance(n[1], list):          # 文字の枝と文字列の枝: 文字は長さ1の文字列と同じ(R24)なので、文字の枝を文字列にして揃える(文字の `!_` は空 = `__`)
+                for i_, (c_, v_) in enumerate(n[1]):
+                    vv = v_
+                    while vv[0] == "block": vv = vv[1]
+                    if vv != ("id", "__") and self.kind(v_, env) == "C": n[1][i_] = (c_, ("block", ("seq", [("block", v_), ("lit", "")]), "c2s"))
+                ks = {"S"}
             if len(ks) > 1: raise AsmError("枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)")
             return ks.pop() if ks else "I"
         return "I"
@@ -7924,6 +7945,7 @@ class Program:
                 def ub_(y):
                     while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or (len(y) > 3 and y[2] == "spid")): y = y[1]
                     return y
+                if t[0] == "norm" and len(t) == 2 and ub_(t[1]) == FOLDED_UNIT: return ("lit", 0)      # 畳んで `!_` になった物の長さ `||!_||` は 0(`__` は長さ 0 の器)
                 def chars_(y):                     # 文字の字面だけの並び(畳んでできた文字列)。外の文字列の連結へ開いてよい
                     y = ub_(y)
                     return isinstance(y, tuple) and y and y[0] == "seq" and len(y[1]) >= 2 and all(ub_(z)[0] == "lit" and isinstance(ub_(z)[1], Char) for z in y[1])
@@ -9162,6 +9184,7 @@ def generate(nodes, target="bare", *a, **k):
 
 R143_UNIT = ("block", ("id", "__"), "r143")
 SPEC_FAILED = [None]
+BUDGET_SLOTS = [4096]      # 上界が収束しない器を返す関数の置き場の見積もり(要素の数)。0 なら断る
 FOLDED_UNIT = ("block", ("id", "__"), "folded")      # fold_int_len が畳んで `!_` にした項(並びから消す印)
 SPREAD_REST = [True]        # 長さが実行で決まる器を口へ撒く包みで、余りを答えのあとに積む(R142)。出せなければ False で罠の形へやり直す
 REST_USED = [False]
@@ -9640,6 +9663,10 @@ def key_lower(nodes):
             def chr_(y): return isinstance(y, tuple) and y and y[0] == "lit" and len(y) == 2 and isinstance(y[1], sign_interp.Char)
             if len(us_) >= 2 and any(chr_(y) for y in us_) and all(chr_(y) or scal(y) for y in us_):
                 return ("lit", "".join(str(y[1]) if chr_(y) else str(litv(y)) for y in us_))
+            def strl_(y): return isinstance(y, tuple) and y and y[0] == "lit" and len(y) == 2 and isinstance(y[1], str) and not isinstance(y[1], sign_interp.Char) and len(y[1]) > 0
+            def intl_(y): return isinstance(y, tuple) and y and y[0] == "lit" and len(y) == 2 and type(y[1]) is int
+            if len(us_) >= 2 and any(strl_(y) for y in us_) and any(intl_(y) for y in us_) and all(chr_(y) or strl_(y) or intl_(y) for y in us_):
+                return ("lit", "".join(str(y[1]) for y in us_))       # 数と文字列の字面の並置も連結した文字列の字面(`[1 \`a\` 3]` は `1a3`)
         if x[0] == "seq" and len(x[1]) >= 2:                      # 字面だけの並置は、同じ階に積んだ値に畳む(list_model.md §2.2、2026-11-20)
             its_ = [y for y in x[1] if not lit_unit(y)]                # 字面で `!_` の要素は消える(V3)
             vs = [litv(y, bound) for y in its_] if its_ else [None]
