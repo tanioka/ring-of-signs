@@ -131,3 +131,7 @@ e70: strict=11           default=11           sasm=11
 e71: strict=!_           default=!_           sasm=!_            
 e72: strict=5            default=5            sasm=5             
 e73: strict=12           default=12           sasm=12            
+e74: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
+e75: strict=!_           default=!_           sasm=!_            
+e76: strict=[4, 3]       default=[4, 3]       sasm=[4, 3]        
+e77: strict=4            default=4            sasm=4             
