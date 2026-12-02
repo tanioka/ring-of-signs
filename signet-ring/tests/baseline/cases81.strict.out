@@ -97,3 +97,21 @@ e36: strict=7            default=7            sasm=7
 e37: strict=8            default=8            sasm=8             
 e38: strict=213          default=213          sasm=213           
 e39: strict=123          default=123          sasm=123           
+e40: strict=[6, 2]       default=[6, 2]       sasm=[6, 2]        
+e41: strict=[3, 3, 4, 5, 9] default=[3, 3, 4, 5, 9] sasm=[3, 3, 4, 5, 9]
+e42: strict=[3, 1]       default=[3, 1]       sasm=[3, 1]        
+e43: strict=`bcx`        default=`bcx`        sasm=`bcx`         
+e44: strict=[1, 1, 8]    default=[1, 1, 8]    sasm=[1, 1, 8]     
+e45: strict=[1, 4, 9]    default=[1, 4, 9]    sasm=[1, 4, 9]     
+e46: strict=6            default=6            sasm=6             
+e47: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
+e48: strict=1            default=1            sasm=1             
+e49: strict=[2, 2, 3]    default=[2, 2, 3]    sasm=[2, 2, 3]     
+e50: strict=`abc`        default=`abc`        sasm=`abc`         
+e51: strict=4            default=4            sasm=4             
+e52: strict=`aab`        default=`aab`        sasm=`aab`         
+e53: strict=[4, 3, 2]    default=[4, 3, 2]    sasm=[4, 3, 2]     
+e54: strict=3            default=3            sasm=3             
+e55: strict=`abab`       default=`abab`       sasm=`abab`        
+e56: strict=!_           default=!_           sasm=!_            
+e57: strict=!_           default=!_           sasm=!_            
