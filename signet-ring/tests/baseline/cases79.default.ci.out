@@ -657,7 +657,7 @@ k657: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません
 k658: strict=!_           default=!_           sasm=!_            
 k659: strict=3            default=3            sasm=3             
 k660: strict=64           default=64           sasm=64            
-k661: strict=[10]         default=[10]         sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
+k661: strict=[10]         default=[10]         sasm=[10]          
 k662: strict=6            default=6            sasm=6             
 k663: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
 k664: strict=!_           default=!_           sasm=!_            
@@ -673,7 +673,7 @@ k673: strict=5            default=5            sasm=5
 k674: strict=1            default=1            sasm=1             
 k675: strict=!_           default=!_           sasm=!_            
 k676: strict=3            default=3            sasm=3             
-k677: strict=9            default=9            sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+k677: strict=9            default=9            sasm=9             
 k678: strict=9            default=9            sasm=9             
 k679: strict=$f           default=$f           sasm=$f            
 k680: strict=$h           default=$h           sasm=$h            

@@ -226,6 +226,21 @@ def expand_aliases(nodes):
     - 節: `[+] a b c` → `a + b + c`(左から畳む)、`[- 2] x` → `x - 2`、`[2 -] x` → `2 - x`。演算子は `+ - * / %`、`[op]` の畳みは実引数 2 個以上、右・左の節は実引数ちょうど 1 個。
       それ以外(`[>] 3 2`・`[+ 2] 3 4` の写し・実引数 1 個の畳み)は、今までどおり断る。実引数が器・文字列のときは、`+` 等の側で断る。"""
     top_defs = {n[1]: n for n in nodes if n[0] == "def"}
+    def sunit_(a, seen=()):                           # 字面から必ず `!_` の値(`3 < 2`・`__`・その名前)
+        while isinstance(a, tuple) and a[0] == "block" and len(a) == 2: a = a[1]
+        if a == ("id", "__"): return True
+        if a[0] == "cmp" and len(a[1]) == 2 and all(isinstance(y, tuple) and y[0] == "lit" and isinstance(y[1], int) and not isinstance(y[1], bool) for y in a[1]):
+            x_, y_ = a[1][0][1], a[1][1][1]; o_ = a[2][0]
+            return not {"<": x_ < y_, "<=": x_ <= y_, ">": x_ > y_, ">=": x_ >= y_, "=": x_ == y_, "!=": x_ != y_}.get(o_, True)
+        if a[0] == "id" and a[1] in top_defs and a[1] not in seen and len(top_defs[a[1]]) > 2: return sunit_(top_defs[a[1]][2], seen + (a[1],))
+        return False
+    nodes2_ = []
+    for n in nodes:                                   # `v : [* 2,] w`(w は必ず `!_`): 実引数が消えて写像は当てられずに残る(点なしのまま。`v 5` は [10])
+        if n[0] == "def" and isinstance(n[2], tuple) and n[2][0] == "seq" and n[2][1] and n[2][1][0][:1] == ("sec",) and len(n[2][1][0]) > 4 and n[2][1][0][4] \
+                and len(n[2][1]) >= 2 and all(sunit_(y) for y in n[2][1][1:]):
+            n = ("def", n[1], n[2][1][0]) + tuple(n[3:])
+        nodes2_.append(n)
+    nodes = nodes2_; top_defs = {n[1]: n for n in nodes if n[0] == "def"}
     bound = {}
     def binders(t):
         if isinstance(t, tuple):
@@ -500,6 +515,11 @@ def expand_aliases(nodes):
             if t[:1] == ("id",) and len(t) == 2 and t[1] in final: return final[t[1]]
             if t and t[0] == "seq" and len(t) > 1 and isinstance(t[1], list) and len(t[1]) >= 2:
                 items = [rw(x) for x in t[1]]
+                h_ = items[0]
+                while h_[0] == "block" and len(h_) == 2: h_ = h_[1]
+                if h_[:1] == ("sec",): items[0] = h_
+                if h_[:1] == ("sec",) and len(h_) > 4 and h_[4] and all(sunit_(y) for y in items[1:]):
+                    return h_                                 # 実引数が全部消える写像は、当てられずに点なしのまま(`[* 2,] (3 < 2)`)
                 if items[0][:1] == ("sec",):
                     r = sec_apply(items[0], items[1:])
                     if r is not None:
@@ -513,7 +533,12 @@ def expand_aliases(nodes):
     out = []
     for n in nodes:
         if n[0] == "def" and n[1] in final: continue
-        out.append(rw(n))
+        r_ = rw(n)
+        u_ = r_
+        while isinstance(u_, tuple) and u_[0] == "block" and len(u_) == 2: u_ = u_[1]
+        if n[0] not in ("def", "export", "import") and u_[:1] == ("sec",) and len(u_) > 4 and u_[4]:
+            r_ = ("block", ("cmp", [("lit", 3), ("lit", 2)], ["<"]))      # 最上位の答えが当てない点なしの写像(関数): 裸の関数は `!_`(R125)
+        out.append(r_)
     if used or used_r or xsrc:
         import sign_interp
         helpers = []
@@ -11369,6 +11394,56 @@ def undef_to_unit(nodes, names):
         return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
     return [walk(n) for n in nodes]
 
+def drop_fn_factors(nodes):
+    """当てない `,` の積(頭に置いて実引数を当てる `(f , g) x` でない物)の、関数の因子は消える(R47: 残った関数は消える)。
+    処理系: `inc , 5` は 5、`inc , n , 2` は [n, 2]、`inc , double` は `!_`。因子が1つ残れば因子そのもの、無くなれば `!_`。
+    関数と字面で分かる因子だけ(最上位の関数の名前で仮引数に隠されない物・口の余る最上位の関数の呼び・節)"""
+    UNIT_ = ("block", ("cmp", [("lit", 3), ("lit", 2)], ["<"]))
+    ar = {}
+    for n_ in nodes:
+        d_ = n_[1] if n_[0] == "export" and len(n_) > 1 and isinstance(n_[1], tuple) else n_
+        if d_[0] == "def" and isinstance(d_[1], str) and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and d_[2][1] and d_[1] not in ar: ar[d_[1]] = len(d_[2][1])
+    if not ar: return nodes
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    def pn(ps):
+        out = set()
+        for q in ps or []:
+            if isinstance(q, tuple) and len(q) > 1:
+                if isinstance(q[1], str): out.add(q[1])
+                elif isinstance(q[1], list): out.update(z for z in q[1] if isinstance(z, str))
+                if q[0] == "destr":
+                    if len(q) > 2 and isinstance(q[2], str): out.add(q[2])
+                    if len(q) > 4 and isinstance(q[4], (list, tuple)): out.update(z for z in q[4] if isinstance(z, str))
+        return out
+    def isfn(y, sc):
+        y = unb(y)
+        if not isinstance(y, tuple) or not y: return False
+        if y[0] == "id" and y[1] in ar and y[1] not in sc: return True
+        if y[0] == "seq" and y[1] and unb(y[1][0])[:1] == ("id",) and unb(y[1][0])[1] in ar and unb(y[1][0])[1] not in sc \
+                and 1 <= len(y[1]) - 1 < ar[unb(y[1][0])[1]] and not any(unb(z)[:1] in (("hole",), ("not",), ("post",)) for z in y[1][1:]) \
+                and all(unb(z)[:1] in (("lit",), ("id",)) for z in y[1][1:]):
+            return True
+        return False
+    def walk(x, sc):
+        if isinstance(x, list): return [walk(y, sc) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and len(x) > 2:
+            sc2 = sc | pn(x[1])
+            return (x[0], x[1]) + tuple(walk(y, sc2) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "addr": return x
+        if x[0] == "seq" and len(x) >= 2 and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("prod",):
+            h = unb(x[1][0])
+            return ("seq", [("block", ("prod", [walk(y, sc) for y in h[1]]) + tuple(h[2:]))] + [walk(y, sc) for y in x[1][1:]]) + tuple(x[2:])
+        if x[0] == "prod" and len(x) >= 2 and isinstance(x[1], list) and len(x) == 2 and any(isfn(y, sc) for y in x[1]):
+            keep = [walk(y, sc) for y in x[1] if not isfn(y, sc)]
+            if not keep: return UNIT_
+            if len(keep) == 1: return ("block", keep[0])
+            return ("prod", keep)
+        return tuple(x[:1]) + tuple(walk(y, sc) if isinstance(y, (tuple, list)) else y for y in x[1:])
+    return [walk(n, frozenset()) for n in nodes]
+
 def lower_addr_prod(nodes):
     """`$[inc , double]`・`$[_ , _]`: `,` の積は値の並び(関数の因子は値の後ろに残って消える、R47)で、関数でない。`$` が受けるのは関数だけなので、
     その `$` の項は `!_`(R99。処理系は dollar-non-function と知らせる)。積の中身は外に何も起こさない名前と穴だけの時に限る(評価を飛ばしてよい)"""
@@ -11983,6 +12058,7 @@ def main(argv):
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
         nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
+        nodes_ = drop_fn_factors(nodes_)                      # 当てない `,` の積の関数の因子は消える(R47。`inc , n` は n)
         nodes_ = lower_hole_calls(nodes_)                     # 穴で口を空けた呼び `add 1 _` をラムダへ
         nodes_ = fold_fn_addr_eq(nodes_)                      # 関数の番地の比べ `$f == $g` を畳む(読んだままの木で。後の段は木に印を付ける)
         if any(n[0] == "importspread" for n in nodes_): nodes_ = expand_imports(nodes_)      # 取り込みを先に開く(鍵・器の受け方の直しが、取り込んだ定義にも届くように)
