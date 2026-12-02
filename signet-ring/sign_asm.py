@@ -540,6 +540,26 @@ def expand_aliases(nodes):
                     # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8: 段を変えるのは書き方で、長さではない)。器と Int の算術は `!_`、比べは持ち上げて比べる
                     if not (pure_(t[2]) and pure_(t[3])): raise AsmError("写像の点なしの答えを算術の項にして、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
                     return ("block", ("id", "__"))
+            if t[:1] == ("neg",) and len(t) == 2:
+                mapseen_.clear(); m_ = mapapp_(t[1]); mapseen_.clear()
+                if m_:                                  # 器の符号を反すのも型どおり `!_`(原理8)
+                    if not pure_(t[1]): raise AsmError("写像の点なしの答えの符号を反して、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
+                    return ("block", ("id", "__"))
+            if t[:1] == ("cmp",) and isinstance(t[1], list) and any(o_ in ("<", "<=", ">", ">=") for o_ in t[2]):
+                ms_ = []
+                for y_ in t[1]:
+                    mapseen_.clear(); ms_.append(mapapp_(y_)); mapseen_.clear()
+                if any(ms_):                            # 器と Int の大小の比べは `!_`(`=`・`!=` は持ち上げて比べる)
+                    if len(t[2]) != 1 or not all(pure_(y_) for y_ in t[1]):
+                        raise AsmError("写像の点なしの答えを大小の比べの項にする形(連ねた比べ・項に呼びがある物)はまだ出せません")
+                    return ("block", ("id", "__"))
+            if t[:1] == ("seq",) and isinstance(t[1], list) and len(t[1]) >= 3:
+                h_ = t[1][0]
+                while isinstance(h_, tuple) and h_[0] == "block" and len(h_) == 2: h_ = h_[1]
+                if h_[:1] == ("sec",) and h_[1] == "fold" and h_[2] not in ("=", "==", "!=", "!==", "|", "&"):      # 等しさは持ち上げて比べる・`|` `&` は値を選ぶだけ
+                    for y_ in t[1][1:]:
+                        mapseen_.clear(); m_ = mapapp_(y_); mapseen_.clear()
+                        if m_: raise AsmError("写像の点なしの答えを、ほかの項と一緒に畳む点なしへ渡す形はまだ出せません(器の項は型どおりに畳む)")
             if t[:1] == ("lam",) and len(t) > 2 and isinstance(t[2], tuple) and t[2][:1] in (("cases",), ("block",)):
                 t = t[:2] + (ret_id(t[2]),) + t[3:]
             if t[:1] == ("id",) and len(t) == 2 and t[1] in final: return final[t[1]]
@@ -1140,6 +1160,13 @@ class FnGen:
             if self.prog.kind(n, self.kinds) not in ("I", "D"): raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
             return self.gen_cases(n, tail)
         if k == "norm": return self.gen_norm(n)
+        if k == "neg" and self.itail0(n[1]):          # Int の 0 番目からの切り出しは長さ 1 の器: 符号を反すと `!_`
+            self.gen(self.prog.strip(n[1])[2]); self.niche(); self.emit("mov x0, x13"); return
+        if k == "neg" and self.map_result(n[1]):      # 写像の答え(計算の答えの器)の符号を反すのは `!_`(原理8)。項は評価する
+            o_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(n[1], "x9", "x10")
+            finally: self.ext_ok = o_
+            self.niche(); self.emit("mov x0, x13"); return
         if k == "neg" and self.prog.kind(n[1], self.kinds) == "L" and self.coll(n[1]):        # `-(q 3)`: 1つ残った答えは値として符号を反す(長さが1でなければ `!_`)
             unit_, done_ = self.prog.label(), self.prog.label()
             o2 = self.unwrap_ops([n[1]], unit_)
@@ -1560,11 +1587,16 @@ class FnGen:
             try: kb_ = self.prog.kind(l, self.kinds)
             except AsmError: kb_ = None
             if kb_ == "I":
+                tl_ = self.prog.tail_of(n); sl_ = self.prog.slice_of(n) if tl_ is None else None
+                if (tl_ is not None and tl_[1] == 0) or (sl_ is not None and sl_[1] == 0 and sl_[2] == 0):        # `[0 ~ 1]` は長さが足りず `!_`
+                    # Int は長さ 1 の器と同じに読めるので、0 番目からの切り出しは長さ 1 の器(`[10] ' 0~` は `[10]`。切り出しは段を変えない、原理8)。器を作る形はまだ無い
+                    raise AsmError("Int を 0 番目から切り出す形(答えは長さ 1 の器)はまだ出せません")
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
-        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (self.map_result(l) or self.map_result(r)):
+        if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (self.map_result(l) or self.map_result(r) or self.itail0(l) or self.itail0(r)):
             # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8)。器と Int の算術は `!_`(map_args)、比べは持ち上げて比べる
             for y_ in (l, r):                       # 項は書いた順に評価する(呼びの働きを残す)。答えは捨てる
+                if self.itail0(y_): y_ = self.prog.strip(y_)[2]
                 if self.prog.kind(y_, self.kinds) in WIDE:
                     o_, self.ext_ok = self.ext_ok, True
                     try: self.load_list(y_, "x9", "x10")
@@ -2207,6 +2239,15 @@ class FnGen:
             # 写像の点なしが実引数を1つも受けなければ、当てられずに点なしのまま残る(関数)。関数の長さは `!_`(インタープリタと同じ)。
             # 出す側は空の器で持つので、長さ 0 を `!_` に読み替える(写像の答えの器は、受けた実引数の数だけ要素を持つ)
             lz = self.prog.label(); self.emit("cbnz x0, %s" % lz); self.niche("x0"); self.lines.append("%s:" % lz)
+
+    def itail0(self, x):
+        """x が Int の末尾の切り出し `x ' 0~`(`' -1~`)か: 答えは長さ 1 の器(原理8)。算術・大小の比べでは型どおり `!_`"""
+        y = self.prog.strip(x) if isinstance(x, tuple) else x
+        if not (isinstance(y, tuple) and y[0] == "bin" and y[1] == "'"): return False
+        try:
+            tl_ = self.prog.tail_of(y)
+            return tl_ is not None and tl_[1] == 0 and self.prog.kind(y[2], self.kinds) == "I"
+        except AsmError: return False
 
     def map_result(self, x, depth=0):
         """x が写像の点なし `[op v,] …` を当てた答え(補助 `_secm_N` の呼び・要素を並べた写像)か。名前は定義をたどる"""
@@ -4091,6 +4132,18 @@ class FnGen:
         ただし `!=` `!==` は恒等射: 片方だけ `__` なら成り立ち、値は非 `__` 側。両方 `__` なら外れ(operator_table.md)。
         項はすべて Int か、すべて Char(Char の `__` は 0)。"""
         operands, ops = c[1], c[2]
+        if any(o_ in ("<", "<=", ">", ">=") for o_ in ops) and any(self.map_result(o_) or self.itail0(o_) for o_ in operands):
+            # 写像の答え(計算の答えの器)と Int の大小の比べは `!_`(原理8)。項は書いた順に評価する
+            if len(ops) != 1: raise AsmError("写像の点なしの答えを連ねた大小の比べの項にする形はまだ出せません")
+            for o_ in operands:
+                if self.itail0(o_): o_ = self.prog.strip(o_)[2]
+                if self.prog.kind(o_, self.kinds) in WIDE:
+                    sv_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(o_, "x9", "x10")
+                    finally: self.ext_ok = sv_
+                else: self.gen(o_)
+            if false_label is not None: self.emit("b %s" % false_label, "外れ(`!_`)"); return
+            self.niche(); self.emit("mov x0, x13"); return
         if FLOAT_ON[0] and any(self.prog.kind(o_, self.kinds) in ("D", "Q") for o_ in operands): return self.gen_fcmp(c, false_label)
         for o in ops:
             if o not in self.CC:
@@ -8418,8 +8471,19 @@ class Program:
         def sc_(y, ps):                     # 畳める物: Int・文字だけを受ける仮引数か、数・文字の字面(R24 で要素1つの器)
             y = self.strip(y)
             return (y[:1] == ("id",) and y[1] in ps) or (y[0] == "lit" and (isinstance(y[1], Char) or type(y[1]) is int))
+        def itail_(y, ps):                  # Int・文字 x の末尾の切り出し `x ' 0~`(`x ' -1~`): 答えは長さ 1 の器(切り出しは段を変えない、原理8)
+            y = self.strip(y) if isinstance(y, tuple) else y
+            if not (isinstance(y, tuple) and y[0] == "bin" and len(y) == 4 and y[1] == "'" and isinstance(y[2], tuple) and sc_(y[2], ps)
+                    and isinstance(y[3], tuple) and self.strip(y[3])[:2] == ("post", "~")): return False
+            k_ = self.strip(y[3])[2]
+            return isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") and self.const_int(k_) in (0, -1)
         def walk(x, ps):
             if isinstance(x, tuple) and x:
+                if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (itail_(x[2], ps) or itail_(x[3], ps))) \
+                        or (x[0] == "neg" and len(x) == 2 and itail_(x[1], ps)) \
+                        or (x[0] == "cmp" and len(x[1]) == 2 and len(x[2]) == 1 and x[2][0] in ("<", "<=", ">", ">=") and any(itail_(y, ps) for y in x[1])):
+                    if all(self.strip(y)[0] in ("id", "lit", "neg", "bin") for y in (x[1:] if x[0] != "cmp" else x[1]) if isinstance(y, tuple)):
+                        return FOLDED_UNIT              # 器(長さ 1)と Int の算術・大小の比べは型どおり `!_`(原理8 の `(xs ' 1~) + 1`)
                 if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~") and not sc_(x[2], ps):
                     k3_ = self.strip(x[3])
                     return (x[0], x[1], walk(x[2], ps), ("post", "~", walk(k3_[2], ps)))      # 末尾の切り出しの鍵 `a~` は撒きでない
