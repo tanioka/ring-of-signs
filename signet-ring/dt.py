@@ -51,6 +51,8 @@ def asm(src, strict):
     if mw: W0[(src, strict)] = [int(v) for v in mw.group(1).split(',')]      # 答えの番地から x1 語(Int のリストの答えを語で比べる: listchk)         # 答えの番地から x1 バイト(文字列の答えをバイトで比べる: strchk)
     mf = re.search(r" x1=(\d+) m0=(-?\d+)", e.stdout)
     if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
+    mk = re.search(r"// TOPKIND: (\S+)", r.stdout); mx1 = re.search(r" x1=(\d+)", e.stdout)
+    if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
     return "!_" if x == -(1 << 63) else str(x)
 mode = sys.argv[2] if len(sys.argv) > 2 else "all"
