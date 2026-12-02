@@ -174,3 +174,7 @@ f14: strict=!_           default=!_           sasm=!_
 f15: strict=[9, 8, 7]    default=[9, 8, 7]    sasm=[9, 8, 7]     
 f16: strict=!_           default=!_           sasm=!_            
 f17: strict=4            default=4            sasm=4             
+f18: strict=[0, 1, 2, 3, 4, 9] default=[0, 1, 2, 3, 4, 9] sasm=[0, 1, 2, 3, 4, 9]
+f19: strict=3            default=3            sasm=3             
+f20: strict=[0, 1, 9]    default=[0, 1, 9]    sasm=[0, 1, 9]     
+f21: strict=[0, 1, 9, 0] default=[0, 1, 9, 0] sasm=[0, 1, 9, 0]  

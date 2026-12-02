@@ -192,7 +192,7 @@ k191: strict=[2, 3, 4, 5] default=[2, 3, 4, 5] sasm=[2, 3, 4, 5]
 k192: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
 k193: strict=3            default=3            sasm=3             
 k194: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
-k195: strict=[0, 1, 9, 2, 3] default=[0, 1, 9, 2, 3] sasm=ASMERR t.sn: 出せません: f: 規則を裸の口(第 1 引数)へ渡す形は、要素を口へ撒く読み(R142)でまだ出せません。  <<<
+k195: strict=[0, 1, 9, 2, 3] default=[0, 1, 9, 2, 3] sasm=[0, 1, 9, 2, 3]
 k196: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
 k197: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
 k198: strict=!_           default=!_           sasm=!_            

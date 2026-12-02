@@ -3099,6 +3099,23 @@ class FnGen:
     def load_rule(self, n, r0, r1, r2):
         """規則を表す項 n の start, step, end を r0, r1, r2 へ。"""
         n = self.strip(n)
+        tl_ = self.prog.tail_of(n) if n[0] == "bin" and n[1] == "'" else None
+        if tl_ is not None and self.prog.kind(tl_[0], self.kinds) == "R":
+            # 規則の末尾の切り出し `r ' k~`: k が要素の数より小さければ {start + k·step, step, end}、尽きれば `!_`(要素の無い規則)
+            self.load_rule(tl_[0], "x0", "x1", "x2")
+            ts_ = [self.tmp() for _ in range(3)]
+            for t_, rg_ in zip(ts_, ("x0", "x1", "x2")): self.emit("str %s, [x29, #%d]" % (rg_, self.off(t_)))
+            self.emit_rule_count("x0", "x1", "x2", "x14")
+            u_, d_ = self.prog.label(), self.prog.label()
+            emit_imm(self.lines, "x15", tl_[1]); self.emit("cmp x15, x14"); self.emit("b.hs %s" % u_, "尽きれば `!_`")
+            self.emit("ldr x9, [x29, #%d]" % self.off(ts_[0])); self.emit("ldr x10, [x29, #%d]" % self.off(ts_[1]))
+            self.emit("madd x13, x15, x10, x9", "start + k·step"); self.emit("ldr x14, [x29, #%d]" % self.off(ts_[2]))
+            self.emit("mov %s, x13" % r0); self.emit("mov %s, x10" % r1); self.emit("mov %s, x14" % r2)
+            self.emit("b %s" % d_)
+            self.lines.append("%s:" % u_); self.emit("mov %s, #0" % r0); self.emit("mov %s, #1" % r1); self.emit("movn %s, #0" % r2, "要素の無い規則")
+            self.lines.append("%s:" % d_)
+            for _ in ts_: self.free()
+            return
         sl_ = self.prog.slice_of(n) if n[0] == "bin" and n[1] == "'" else None
         if sl_ is not None and self.prog.kind(sl_[0], self.kinds) == "R":
             # 規則の定数端のスライス `r ' [a ~ b]`: b が要素の数より小さければ {start + a·step, step, start + b·step}。はみ出せば `!_`(処理系と同じ。要素の無い規則)
@@ -3200,6 +3217,8 @@ class FnGen:
 
     def spread_total(self, x):
         """展開 `x~` の要素の総数を x12 へ(x11, x13, x14 を壊す)。入れ子は内側の長さの総和。"""
+        if self.prog.kind(x, self.kinds) == "R":
+            self.load_rule(x, "x9", "x10", "x11"); self.emit_rule_count("x9", "x10", "x11", "x12"); return      # 規則の展開: 要素の数
         if self.prog.kind(x, self.kinds) != "N": self.load_list(x, "x11", "x12"); return
         self.prog.note_unsafe("入れ子の展開 `m~`(仮引数・呼びの結果)。スカラーが混ざる入れ子があるプログラムでは、展開の結果が実行時の中身で変わる(要素がリストだけなら平ら、スカラーが混ざれば入れ子のまま)ので、結果の種類が静的に決まらない。字面の名前の入れ子の展開は出せる")
         lp, le = self.prog.label(), self.prog.label()
@@ -3250,6 +3269,13 @@ class FnGen:
     def spread_copy(self, x, cur):
         """展開 `x~` の要素を、フレームのセル cur が持つ位置から順に書き、位置を進める(入れ子は内側を端から平らに)。"""
         lp, le = self.prog.label(), self.prog.label()
+        if self.prog.kind(x, self.kinds) == "R":       # 規則の展開: start, start + step, … を数えた数だけ書く
+            self.load_rule(x, "x9", "x10", "x11"); self.emit_rule_count("x9", "x10", "x11", "x12")
+            self.emit("ldr x13, [x29, #%d]" % self.off(cur))
+            self.lines.append("%s:" % lp)
+            self.emit("cbz x12, %s" % le); self.emit("str x9, [x13]"); self.emit("add x13, x13, #8"); self.emit("add x9, x9, x10"); self.emit("sub x12, x12, #1"); self.emit("b %s" % lp)
+            self.lines.append("%s:" % le); self.emit("str x13, [x29, #%d]" % self.off(cur), "書く位置を進める")
+            return
         if self.prog.kind(x, self.kinds) != "N":
             self.load_list(x, "x11", "x12")
             self.copy_words(cur)
@@ -3283,7 +3309,7 @@ class FnGen:
             if ty == "scalar":
                 if kx != "I": raise AsmError("並びの要素にリストがあります(入れ子)。平らに繋ぐには `xs~` と展開してください(`xs ys` は入れ子、`xs~ ys~` が連結。operator_table.md の unshift / concat)")
             else:
-                if kx not in ("L", "N"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
+                if kx not in ("L", "N", "R"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
             infos.append((ty, x))
         # V3: 呼びの実引数が実行時に `!_` なら、その実引数は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。
         # 実引数が副作用の無い軽い Int の式なら、実行時に見て、書いたとおりの並びと、関数が後ろを取った並びを組み分ける
@@ -3322,7 +3348,8 @@ class FnGen:
             self.lines.append("%s:" % dlab)
             return
         hoisted = self.build_hoist(infos)            # --par: 要素の中の独立な純粋な呼び出しは、先に並列で評価して名前に置く
-        calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.is_call(x)]
+        rspr = {i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.prog.kind(x, self.kinds) == "R"}      # 規則の展開: 3 つ組を 1 度だけ求めて預ける
+        calls = [i for i, (ty, x) in enumerate(infos) if ty == "spread" and self.is_call(x) and i not in rspr]
         bcalls = [i for i in calls if self.prog.builder_call(infos[i][1]) and self.prog.kind(infos[i][1], self.kinds) == "L"]
         inpl = bcalls[0] if len(bcalls) == 1 else None
         # `__` になりうる要素(`xs ' 5` が範囲の外、など)は並びから消える: 個数が実行時に決まる。値は 1 度だけ評価してセルに預け、数える・書くで使う
@@ -3393,9 +3420,14 @@ class FnGen:
         if kind_chk:
             self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("cmp x9, #1")
             self.emit("b.eq .Ltrap_kind", "`!_` が消えて 1 つだけ残った: 答えは器でなく値(R24)。出す側は種類を変えられないので罠")
+        rcells = {i: (self.tmp(), self.tmp(), self.tmp()) for i in sorted(rspr)}
         for i, (ty, x) in enumerate(infos):
             if ty != "spread" or i == inpl: continue
-            if i in cells:
+            if i in rcells:
+                self.load_rule(x, "x9", "x10", "x11")
+                for t_, rg_ in zip(rcells[i], ("x9", "x10", "x11")): self.emit("str %s, [x29, #%d]" % (rg_, self.off(t_)), "規則の展開(1 度だけ求める)")
+                self.emit_rule_count("x9", "x10", "x11", "x12")
+            elif i in cells:
                 self.load_list(x, "x11", "x12")
                 self.emit("str x11, [x29, #%d]" % self.off(cells[i][0]), "呼びの結果(先に 1 度だけ呼ぶ)"); self.emit("str x12, [x29, #%d]" % self.off(cells[i][1]))
                 if self.prog.kind(x, self.kinds) == "N": self.flat_total_regs()          # 入れ子を返す呼びの展開: 内側を端から平らに(内側の長さの総和)
@@ -3429,6 +3461,14 @@ class FnGen:
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("add x9, x9, x1, lsl #3", "返ってきた個数ぶん位置を進める(`__` なら 0)")
                 self.emit("str x9, [x29, #%d]" % self.off(self.scur))
                 self.lines.append("%s:" % dni)
+            elif i in rcells:
+                lp_, le_ = self.prog.label(), self.prog.label()
+                for t_, rg_ in zip(rcells[i], ("x9", "x10", "x11")): self.emit("ldr %s, [x29, #%d]" % (rg_, self.off(t_)))
+                self.emit_rule_count("x9", "x10", "x11", "x12")
+                self.emit("ldr x13, [x29, #%d]" % self.off(self.scur))
+                self.lines.append("%s:" % lp_)
+                self.emit("cbz x12, %s" % le_); self.emit("str x9, [x13]"); self.emit("add x13, x13, #8"); self.emit("add x9, x9, x10"); self.emit("sub x12, x12, #1"); self.emit("b %s" % lp_)
+                self.lines.append("%s:" % le_); self.emit("str x13, [x29, #%d]" % self.off(self.scur), "書く位置を進める")
             elif i in cells:
                 self.emit("ldr x11, [x29, #%d]" % self.off(cells[i][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[i][1]))
                 if self.prog.kind(x, self.kinds) == "N": self.flat_copy_regs(self.scur)
@@ -3445,7 +3485,7 @@ class FnGen:
             sk = self.prog.label()
             self.emit("mov x2, #0", "旗: 組み立てた結果が 1 個だけ(処理系は Int)なら 1")
             if mscalar: self.emit("cmp x1, #1"); self.emit("b.ne %s" % sk); self.emit("mov x2, #1"); self.lines.append("%s:" % sk)
-        for _ in range(2 + 2 * len(cells) + len(mcells) + len(mfl)): self.free()
+        for _ in range(2 + 2 * len(cells) + len(mcells) + len(mfl) + 3 * len(rcells)): self.free()
         if hoisted:
             for nm in hoisted[0]: del self.slot[nm]; del self.kinds[nm]
             for _ in hoisted[1]: self.free()
@@ -6131,6 +6171,7 @@ class Program:
         実行時に変わる(スカラー 3 か、展開前の並び `~[4, 5]` になる。list_model.md「後置 ~ は値を返す」)。静的な種類では持てない。"""
         while x[0] == "block": x = x[1]
         if items is not None and self.items_ok(items): return
+        if items is not None and any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in items): return      # 答えのあとに余りを積む並び: 余りが尽きても答えの器のまま(畳まない)
         if x[0] == "bin" and self.tail_of(x) is not None and self.tail_nonempty(x): return       # 枝の条件から空でないと分かる末尾(撒いた器の余り、R142)
         if x[0] == "bin" and self.tail_of(x) is not None:
             raise AsmError("範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__` の展開は何も足さず、残りが 1 項だけになると結果の種類が実行時に変わるため)")
@@ -6183,6 +6224,12 @@ class Program:
             pk = self.pkind[f][j]
             if pk == "I" and intok: return (0, {j: 1})          # 回る回数を Int の値で見積もる引数: 値(負なら 0)が係数の鍵になる
             return (0, {j: 1}) if pk in ("L", "S") else (0, {("m", j): 1}) if pk == "N" else None
+        if BUDGET_SLOTS[0]:                               # 規則の要素の数は実行で決まるだけで、走らせて当たる門には関わらないので --strict でも見積もる
+            try: kx_ = self.kind(x, dict(zip(self.fns[f], self.pkind.get(f, []))) if f is not None and f in self.fns else {})
+            except AsmError: kx_ = None
+            if kx_ == "R":                               # 規則の展開: 要素の数は実行で決まる。見積もり(BUDGET 個)にし、入らなければ行の打ち切り(V10)
+                self.__dict__.setdefault("count_est", set()).add(f if f is not None else "_.main")
+                return (BUDGET_SLOTS[0], {})
         if x[0] == "id" and x[1] in self.lists: return (len(self.lists[x[1]][1]), {})
         if x[0] == "id" and x[1] in self.strs: return (len(self.strs[x[1]][1]), {})
         if x[0] == "id" and x[1] in self.nests: return (self.nests[x[1]][2], {})
@@ -7071,6 +7118,7 @@ class Program:
             if tl is not None:
                 ik = self.kind(tl[0], env)
                 if ik == "I": return "I"                # Int の切り出しは `!_`(インタープリタと同じ。出す側は gen_bin が単位にする)
+                if ik == "R": return "R"                # 規則の末尾の切り出しは規則(load_rule)
                 if ik not in ("L", "S", "N", "?"): raise AsmError("末尾の切り出しができるのはリストと文字列だけです")
                 return ik
             sl = self.slice_of(n)
@@ -7195,7 +7243,7 @@ class Program:
                     if "I" in sk: self.mixed_nest = True; self.scalar_nest = True      # スカラーとリストの混在(記述子の bit0 の印)
                     self.nest_mark("L")
                     return "N"
-                if any(x not in ("I", "?") for x in sk) or any(x not in ("L", "N", "?") for x in pk_): return "I"
+                if any(x not in ("I", "?") for x in sk) or any(x not in ("L", "N", "?", "R") for x in pk_): return "I"
                 if sk and not pk_ and "?" in sk: return "?"     # 仮引数の種類がまだ決まらない(Int の並びか、リストの並びか、文字列と数の並置か)
                 return "L"
             return "I"
@@ -7332,6 +7380,48 @@ class Program:
         e_ = ex_[-1]
         while e_[0] == "block" and len(e_) == 2: e_ = e_[1]
         return e_ is n
+
+    def rule_spread_rewrite(self):
+        """規則を、裸の口だけの関数 f(m 個の口、器を返す)へ1つだけの実引数として渡す呼び `f r` を、包み
+        `__rsp_f r : ||r|| < m : __ ⏎ (f (r ' 0) … (r ' m-1))~ (r ' m~)~` の呼びへ直した木(R142: 要素を口へ撒き、余りを答えのあとに積む。
+        足りなければ口の開いた関数で `!_`)。直す所が無ければ None"""
+        if getattr(self, "kc_depth", 0) >= 20: return None
+        targets = {f_ for f_, ks_ in self.pkind.items() if f_ in self.live and not f_.startswith("_") and "R" in ks_
+                   and all((f_, j_) in SPREAD_POS for j_ in range(len(ks_))) and self.retk.get(f_) == "L"}
+        if not targets: return None
+        sites = set()
+        def walk(x, env):
+            if isinstance(x, list):
+                for y in x: walk(y, env)
+                return
+            if not isinstance(x, tuple) or not x: return
+            if x[0] == "seq" and len(x[1]) == 2 and self.strip(x[1][0])[:1] == ("id",) and self.strip(x[1][0])[1] in targets:
+                try: ka = self.kind(x[1][1], env)
+                except AsmError: ka = None
+                if ka == "R": sites.add(id(x))
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): walk(y, env)
+        for f_, b_ in self.live_bodies(): walk(b_, dict(zip(self.fns[f_], self.pkind.get(f_, []))))
+        for n in self.nodes:
+            if n[0] != "def": walk(n, {})
+        if not sites: return None
+        made = {}
+        def rw(x):
+            if isinstance(x, list): return [rw(y) for y in x]
+            if not isinstance(x, tuple) or not x: return x
+            if id(x) in sites:
+                f_ = self.strip(x[1][0])[1]; made[f_] = len(self.fns[f_])
+                return ("seq", [("id", "__rsp_" + f_), rw(x[1][1])])
+            return tuple(x[:1]) + tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
+        nodes = [rw(n) for n in self.nodes]
+        for f_, m_ in made.items():
+            if any(n[0] == "def" and n[1] == "__rsp_" + f_ for n in nodes): continue
+            r_ = ("id", "__rspr")
+            call = ("seq", [("id", f_)] + [("block", ("bin", "'", r_, ("lit", j))) for j in range(m_)])
+            body = ("cases", [(("cmp", [("norm", r_), ("lit", m_)], ["<"]), ("id", "__")),
+                              (None, ("seq", [("post", "~", ("block", call)), ("post", "~", ("block", ("bin", "'", r_, ("post", "~", ("lit", m_))))), ("block", ("id", "__"), "stackrest")]))])      # 印の `__`(消える): 答えのあとに余りを積む並び
+            nodes.append(("def", "__rsp_" + f_, ("lam", [("destr", [], "__rspr", {}, [])], body)))
+        return nodes
 
     def float_cells(self):
         """`#` で定数の番地へ書く値の種類の集まり(Float の読みを決める)"""
@@ -8713,6 +8803,12 @@ class Program:
             nn = self.split_kind(e)
             if nn is None: raise
             sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
+            out = sub.generate(target, source)
+            self.__dict__.update(sub.__dict__)
+            return out
+        rw_ = self.rule_spread_rewrite()
+        if rw_ is not None:                                # 規則を裸の口へ撒く呼びを包み(__rsp_f)へ向けて、作り直す
+            sub = Program(rw_); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0) + 1
             out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
             return out
