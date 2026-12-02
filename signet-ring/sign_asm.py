@@ -8271,6 +8271,7 @@ class Program:
         OPEN_USED[0] = self.open_used
         if self.open_used: self.trap_used = True          # 終端の無い規則を数える・並べると罠(実装の選択)
         if getattr(self, "row_cut", False):
+            self.trap_used = True; self.work_trap = True      # 預けていない所での打ち切りは .Ltrap_work へ飛ぶ: 罠の札を必ず出す(無いと組み立てで「Undefined temporary symbol」)
             out += ["_sign_rowcut:  // 行の打ち切り(V10): 行の始めに預けた sp・x29・x19〜x28 へ戻り、その行の打ち切りの所へ飛ぶ。預けていなければ罠",
                     "\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]", "\tcbz x10, .Ltrap_work"]
             if self.target == "linux":
