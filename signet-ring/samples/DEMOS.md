@@ -58,6 +58,8 @@ Raspberry Pi 4(64 ビットの Raspberry Pi OS、カーネル 6.18.60+rpt-rpi-v8
 
 iot\_demo(2026-12-02): Pi の上で gcc と libsqlite3 で組み立て(`--pi-bundle`。SQLite の中継は `sign_db.c`)、試しのブローカー(`tools/pi-kit/broker.py`)を相手に走らせた。AHT25 で 6 回測り(24.91〜24.95 ℃)、`iot.db` に 6 件記録し、要約 `記録 件数・最低・最高(×100): 6 2491 2495` を出した。ブローカーに届いた包みは CONNECT 1・SUBSCRIBE 1・PUBLISH 13(温度と湿度を 6 回ずつ、LED の状態を初めの 1 回)・DISCONNECT 1 で、インタープリタで作り物の AHT25 を相手にしたときと同じ数・同じ並びだった。【実装】の `sign_db.c` が本物の libsqlite3 と動いたのは、これが初めて。
 
+統合後の確かめ(2026-12-02): tanioka/signet-ring を ring-of-signs に混ぜた後のコンパイラ(ring-of-signs PR #28・#30)でキットを作り直し、Raspberry Pi 4(カーネル 6.18.65+rpt-rpi-v8)で走らせた。配線の要らない 13 本はすべて基準と一致し、aht25\_demo(25.0 ℃・27 % 前後を 5 回)・spi\_loopback(`1 2 3 4`)・i2c\_scan(`0x38`)・mqtt\_demo(出力と包みが一致)・iot\_demo(測定 6・記録 6・PUBLISH 13)も前と同じに動いた。led\_gpio と morse\_led は、このときは走らせていない。
+
 ## mqtt.sn の「無し」の印(2026-12-01)
 
 【仕様】N12 の答え(alpha1 R62、U 2026-11-15): 番地と数を混ぜた比べ・算術は `!_`。`mqtt.sn` はユーザー名・パスワードの番地 `um`・`pm` に「無し」の印として数の `0` を渡し、`um > 0` で見ていた。番地を渡すと `um > 0` が番地と数の混ぜで `!_` になり、`mqtt_connect_auth` のユーザー名とパスワードが黙って落ちていた(インタープリタでも。CONNECT の旗が 0x02 のまま)。無しの印を番地の `0x0` にし、比べも `um > 0x0` にした。これで `mqtt_connect_auth` は旗 0xC2 でユーザー名とパスワードを送り、仮引数に番地と数の両方が来なくなったので、`iot_demo.sn`・`mqtt_demo.sn` も実機向けにコンパイルできる。小さな MQTT のブローカー(試しに書いた物)を相手に、インタープリタで CONNECT・SUBSCRIBE・PUBLISH 5 回・DISCONNECT が出ることを確かめた。コンパイルしたもの(`--target=linux --real-dev`)も、Raspberry Pi 4 の上で同じ試しのブローカー(`tools/pi-kit/broker.py`)を相手に走らせ、出力(`受信 sign/in: hello`)とブローカーに届いた包みが、インタープリタと一致した(2026-12-01)。
