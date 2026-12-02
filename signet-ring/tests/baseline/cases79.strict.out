@@ -235,10 +235,10 @@ k234: strict=[1, 100, 3, 4, 5, 6, 7] default=[1, 100, 3, 4, 5, 6, 7] sasm=[1, 10
 k235: strict=[1, 5, 2, 3, 4, 5, 6, 7, 8] default=[1, 5, 2, 3, 4, 5, 6, 7, 8] sasm=[1, 5, 2, 3, 4, 5, 6, 7, 8]
 k236: strict=[5, 4, 6, 1, 2] default=[5, 4, 6, 1, 2] sasm=[5, 4, 6, 1, 2]
 k237: strict=[2, 1, 3, 3, 4, 5, 6, 7, 7, 8, 9, 1, 1, 5, 5] default=[2, 1, 3, 3, 4, 5, 6, 7, 7, 8, 9, 1, 1, 5, 5] sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を b の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(lis  <<<
-k238: strict=[1, 2, 3, 4, 5, 6] default=[1, 2, 3, 4, 5, 6] sasm=LIST[0]=ASMERR t.sn: 出せません: まだ出せない形です(post)  want 1  <<<
-k239: strict=[1, 2, 3, 4, 5, 6] default=[1, 2, 3, 4, 5, 6] sasm=LIST[0]=ASMERR t.sn: 出せません: まだ出せない形です(post)  want 1  <<<
-k240: strict=`abc`        default=`abc`        sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k241: strict=`abc`        default=`abc`        sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+k238: strict=[1, 2, 3, 4, 5, 6] default=[1, 2, 3, 4, 5, 6] sasm=[1, 2, 3, 4, 5, 6]
+k239: strict=[1, 2, 3, 4, 5, 6] default=[1, 2, 3, 4, 5, 6] sasm=[1, 2, 3, 4, 5, 6]
+k240: strict=`abc`        default=`abc`        sasm=`abc`         
+k241: strict=`abc`        default=`abc`        sasm=`abc`         
 k242: strict=[1, 1, 2, 3] default=[1, 1, 2, 3] sasm=[1, 1, 2, 3]  
 k243: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=[9, 5, 6]     
 k244: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=[9, 5, 6]     
@@ -444,13 +444,13 @@ k443: strict=[4, 5, 6, 7] default=[4, 5, 6, 7] sasm=[4, 5, 6, 7]
 k444: strict=[1, 2, 4, 5] default=[1, 2, 4, 5] sasm=LIST[0]=ASMERR t.sn: 出せません: まだ出せない形です(post)  want 1  <<<
 k445: strict=2            default=2            sasm=2             
 k446: strict=!_           default=!_           sasm=!_            
-k447: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k448: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k449: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k450: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k451: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k452: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-k453: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+k447: strict=!_           default=!_           sasm=!_            
+k448: strict=!_           default=!_           sasm=!_            
+k449: strict=!_           default=!_           sasm=!_            
+k450: strict=!_           default=!_           sasm=!_            
+k451: strict=!_           default=!_           sasm=!_            
+k452: strict=!_           default=!_           sasm=!_            
+k453: strict=!_           default=!_           sasm=!_            
 k454: strict=8            default=8            sasm=8             
 k455: strict=54           default=54           sasm=54            
 k456: strict=11           default=11           sasm=11            
@@ -662,7 +662,7 @@ k662: strict=6            default=6            sasm=6
 k663: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
 k664: strict=!_           default=!_           sasm=!_            
 k665: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr) [関数 fq の中]   <<<
-k666: strict=!_           default=!_           sasm=ASMERR t.sn: 読めません(TypeError): unhashable type: 'list'   <<<
+k666: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr) [関数 fq の中]   <<<
 k667: strict=5            default=5            sasm=5             
 k668: strict=6            default=6            sasm=6             
 k669: strict=10           default=10           sasm=10            

@@ -582,12 +582,18 @@ class FnGen:
                 o_, self.ext_ok = self.ext_ok, True
                 try: self.load_list(x, "x9", "x10")
                 finally: self.ext_ok = o_
-                self.emit("cmp x10, #1"); self.emit("b.ne %s" % unit_label, "長さ1でなければ器のまま(器と値で答えが変わる所は `!_`)")
+                one_, st_ = self.prog.label(), self.prog.label()
+                self.emit("cmp x10, #1"); self.emit("b.eq %s" % one_)
+                self.emit("cbnz x10, %s" % unit_label, "長さ2以上は器のまま(器と値で答えが変わる所は `!_`)")
+                self.niche(); self.emit("mov x0, x13", "全部消えた並びは `!_` そのもの(値の `!_`。算術では単位)"); self.emit("b %s" % st_)
+                self.lines.append("%s:" % one_)
                 self.emit("ldr x0, [x9]", "1つだけ残った要素は値そのもの(operator_table 10.0)")
+                self.lines.append("%s:" % st_)
             elif self.prog.kind(x, self.kinds) == "I": self.gen(x)
             else: continue
             self.emit("str x0, [x29, #%d]" % self.off(t_), "預ける(仮の名前 %s)" % nm_)
             self.slot[nm_] = t_; self.kinds[nm_] = "I"
+            if i in idx: self.prog.maybe_ids.add(nm_)            # 全部消えた並びは `!_`: 仮の名前は `!_` になりうる
             out[i] = ("id", nm_)
         return out
 
@@ -1178,6 +1184,7 @@ class FnGen:
                             effect_(y_, ky_)
                         return
                     if k_ == "I": self.gen(x_)
+                    elif self.prog.effect_free(x_): return            # 外に何も起こさない器の項は作らない(答えは式ごと `!_`。止まらない計算も行の答えは `!_` で同じ、V10)
                     else:
                         o_, self.ext_ok = self.ext_ok, True
                         try: self.load_list(x_, "x9", "x10")
@@ -6587,6 +6594,28 @@ class Program:
         self.nlabel += 1
         return ".L%d" % self.nlabel
 
+    def effect_free(self, x):
+        """x を評価しても外に何も起こさないか(メモリ・装置の読み書き・入力・外の名前の呼びが無い。呼ぶ関数も同じ。再帰は仮に起こさないと置く)。"""
+        memo = self.__dict__.setdefault("_effect_memo", {})
+        def fn_ok(f):
+            if f in memo: return memo[f]
+            memo[f] = True
+            b = self.bodies.get(f)
+            memo[f] = b is not None and walk(b)
+            return memo[f]
+        def walk(y):
+            if isinstance(y, list): return all(walk(z) for z in y)
+            if not isinstance(y, tuple) or not y: return True
+            k = y[0]
+            if k in ("input", "addr", "import", "export", "dev", "write", "print"): return False
+            if k == "bin" and len(y) > 1 and y[1] in ("#", "@"): return False
+            if k == "id" and len(y) == 2 and isinstance(y[1], str):
+                if y[1] in self.fns: return fn_ok(y[1])
+                return True
+            return all(walk(z) for z in y[1:] if isinstance(z, (tuple, list)))
+        try: return walk(x)
+        except RecursionError: return False
+
     def par_elig(self):                                # --par: 並列にできる純粋な整数関数 {名前: 仮引数の数}(最初に聞かれた時に求める)
         if not hasattr(self, "_par_elig"):
             import sign_asmpar
@@ -7338,7 +7367,20 @@ class Program:
         def walk(x, ps):
             if isinstance(x, tuple) and x:
                 if x[0] == "norm" and isinstance(x[1], tuple) and self.strip(x[1])[:1] == ("id",) and self.strip(x[1])[1] in ps: return ("lit", 1)
+                if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and self.strip(x[2])[:1] == ("id",) and self.strip(x[2])[1] in ps:
+                    c_ = self.const_int(x[3]) if isinstance(x[3], tuple) and self.strip(x[3])[0] in ("lit", "neg") else None
+                    if c_ == 0 or c_ == -1: return self.strip(x[2])        # Int・文字 x は `[x]`(R24): 前からも後ろからも 1 番目は x
+                    if c_ is not None: return FOLDED_UNIT                  # ほかの位置は範囲の外で `!_`
                 t = tuple(walk(y, ps) if isinstance(y, (tuple, list)) else y for y in x)
+                def gone_(y):
+                    while isinstance(y, tuple) and len(y) == 2 and y[0] == "block": y = y[1]
+                    return isinstance(y, tuple) and (y == FOLDED_UNIT or cfold(y) is False)      # 書いた `__` はそのまま(`~5` は `5 __` と読まれる)
+                if t[0] == "seq" and isinstance(t[1], list) and len(t[1]) >= 2 and (t[1] != x[1] or not ps) and any(gone_(y) for y in t[1]) \
+                        and not (self.strip(t[1][0])[:1] == ("id",) and self.strip(t[1][0])[1] in self.fns):      # 関数の呼びの実引数は消さない(口が開いたまま残る形は、消す前の形のまま出す側に任せる)
+                    its_ = [y for y in t[1] if not gone_(y)]          # 畳んで `!_` になった要素・字面の外れた比べ(`(1 < 0)`)は並びから消える(V3)
+                    if not its_: return ("id", "__")
+                    if len(its_) == 1: return ("block", its_[0])
+                    return ("seq", its_) + t[2:]
                 if t[0] == "cases" and isinstance(t[1], list) and all(isinstance(r, tuple) and len(r) == 2 for r in t[1]):
                     rows = []; folded = False
                     for g, v in t[1]:
@@ -7366,17 +7408,18 @@ class Program:
         changed = False; out = []
         for n in self.nodes:
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and n[1] in self.pkind and n[2][1] is not None:
-                ps = {sp[1] for sp, k in zip(n[2][1], self.pkind[n[1]]) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k == "I"} - locals_(n[2][2], set())
+                ps = {sp[1] for sp, k in zip(n[2][1], self.pkind[n[1]]) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
                 if ps:
                     b2 = walk(n[2][2], ps)
                     if b2 != n[2][2]:
                         n = (n[0], n[1], (n[2][0], n[2][1], b2) + tuple(n[2][3:])) + tuple(n[3:]); changed = True
+            elif n[0] not in ("def", "dyn", "export", "import"):
+                n2 = walk(n, set())                     # 最上位の式(関数を開いて入れた形 `\a (1 < 0)` など)の並びの `!_` も消す
+                if n2 != n: n = n2; changed = True
             out.append(n)
-        if not changed: return
+        if not changed: return False
         self.nodes = out
-        for n in self.nodes:
-            if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam": self.bodies[n[1]] = n[2][2]
-        self.find_live()
+        return True
 
     def fold_nest_pick(self):
         """`((x 2) 3) ' 0` のように、中身が全部 `__` にならない入れ子の並びの字面から、定数の添字で入れ子の並びを選ぶ形は、選んだ内側の並び `(x 2)` に
@@ -7627,7 +7670,11 @@ class Program:
             import copy as _cp
             _cp.deepcopy(self).spread_check()      # 種類を調べると覚え書き(返す種類など)が残るので、写しの上で調べる
             SPREAD_DONE[0] = True
-        self.fold_int_len()
+        if self.fold_int_len():                    # 畳んで本体が変わった: 種類を解き直す(畳んだ形は畳む前の形より種類が細かく決まる。`(s ' 0) (s ' 5)` は s)
+            sub = Program(self.nodes); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); sub.kc_depth = getattr(self, "kc_depth", 0)
+            out = sub.generate(target, source)
+            self.__dict__.update(sub.__dict__)
+            return out
         self.fold_nest_pick()
         nn = self.inline_wide_dyn()
         if nn is None: nn = self.lift_args()
@@ -8391,6 +8438,7 @@ def generate(nodes, target="bare", *a, **k):
 
 
 R143_UNIT = ("block", ("id", "__"), "r143")
+FOLDED_UNIT = ("block", ("id", "__"), "folded")      # fold_int_len が畳んで `!_` にした項(並びから消す印)
 SPREAD_REST = [True]        # 長さが実行で決まる器を口へ撒く包みで、余りを答えのあとに積む(R142)。出せなければ False で罠の形へやり直す
 REST_USED = [False]
 def spread_rewrite(nodes, ns):
@@ -8605,6 +8653,10 @@ def key_lower(nodes):
         if x[0] == "prod" and x[1]:
             vs = [litv(y, bound) for y in x[1]]
             return None if any(v is None for v in vs) else sign_interp.align_rows(vs)
+        if x[0] == "bin" and x[1] == "~" and len(x) == 4:                     # 字面の範囲 `[1 ~ 5]`(上り・下り。長すぎる物は開かない)
+            a_, b_ = litv(x[2], bound), litv(x[3], bound)
+            if isinstance(a_, int) and isinstance(b_, int) and abs(b_ - a_) < 64:
+                return list(range(a_, b_ + 1)) if a_ <= b_ else list(range(a_, b_ - 1, -1))
         return None
     def tonode(v, top=False):
         if isinstance(v, int): return ("lit", v) if v >= 0 else ("neg", ("lit", -v))
@@ -8833,6 +8885,8 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         d = nd[1] if nd[0] == "export" else nd
         caller[0] = d[1] if d[0] == "def" and d[2][0] == "lam" else None
         scan_calls(nd)
+    for f in arity:                                     # 括りの仮引数(`[a ~r]`)を持つ関数は、構造体の型を置かない(仮引数が名前1つでない)
+        if f in defs and any(not isinstance(q[1], str) for q in defs[f][1]): escaped.add(f)
     def pnames(f): return [q[1] for q in defs[f][1]]
     def rets(b):
         b = unb(b)
