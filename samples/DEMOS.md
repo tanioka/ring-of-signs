@@ -56,6 +56,8 @@ GPIO17(11 番ピン)── 330Ω ── LED の長い足、LED の短い足 ─�
 
 Raspberry Pi 4(64 ビットの Raspberry Pi OS、カーネル 6.18.60+rpt-rpi-v8)で、`--target=linux --real-dev --charset=utf32 --elf` で作った静的な実行ファイルを走らせ、インタープリタ(既定のモード + `--check-int`)の標準出力と比べた。次の 13 本はすべて一致した: draw\_circle・fib\_bench・lt・mt・primes・robust\_csv・se・std\_demo・rot13・echo・robust\_csv\_stdin・wordfreq・sys\_demo(標準入力は UART の読み、標準出力は UART の書き、ファイルはシステムコール装置の中継)。配線の要る見本のうち、aht25\_demo(I2C の AHT25。温度 24.5 ℃・湿度 28 % 前後を 5 回)・spi\_loopback(MOSI と MISO をつないで `1 2 3 4`)・i2c\_scan(AHT25 の `0x38` を見つけた)・led\_gpio と morse\_led(GPIO17 の LED の点滅)も実機で動いた。キットに入れた見本は、すべて実機で確かめた。
 
+iot\_demo(2026-12-02): Pi の上で gcc と libsqlite3 で組み立て(`--pi-bundle`。SQLite の中継は `sign_db.c`)、試しのブローカー(`tools/pi-kit/broker.py`)を相手に走らせた。AHT25 で 6 回測り(24.91〜24.95 ℃)、`iot.db` に 6 件記録し、要約 `記録 件数・最低・最高(×100): 6 2491 2495` を出した。ブローカーに届いた包みは CONNECT 1・SUBSCRIBE 1・PUBLISH 13(温度と湿度を 6 回ずつ、LED の状態を初めの 1 回)・DISCONNECT 1 で、インタープリタで作り物の AHT25 を相手にしたときと同じ数・同じ並びだった。【実装】の `sign_db.c` が本物の libsqlite3 と動いたのは、これが初めて。
+
 ## mqtt.sn の「無し」の印(2026-12-01)
 
 【仕様】N12 の答え(alpha1 R62、U 2026-11-15): 番地と数を混ぜた比べ・算術は `!_`。`mqtt.sn` はユーザー名・パスワードの番地 `um`・`pm` に「無し」の印として数の `0` を渡し、`um > 0` で見ていた。番地を渡すと `um > 0` が番地と数の混ぜで `!_` になり、`mqtt_connect_auth` のユーザー名とパスワードが黙って落ちていた(インタープリタでも。CONNECT の旗が 0x02 のまま)。無しの印を番地の `0x0` にし、比べも `um > 0x0` にした。これで `mqtt_connect_auth` は旗 0xC2 でユーザー名とパスワードを送り、仮引数に番地と数の両方が来なくなったので、`iot_demo.sn`・`mqtt_demo.sn` も実機向けにコンパイルできる。小さな MQTT のブローカー(試しに書いた物)を相手に、インタープリタで CONNECT・SUBSCRIBE・PUBLISH 5 回・DISCONNECT が出ることを確かめた。コンパイルしたもの(`--target=linux --real-dev`)も、Raspberry Pi 4 の上で同じ試しのブローカー(`tools/pi-kit/broker.py`)を相手に走らせ、出力(`受信 sign/in: hello`)とブローカーに届いた包みが、インタープリタと一致した(2026-12-01)。
