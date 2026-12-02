@@ -506,7 +506,7 @@ k505: strict=3            default=3            sasm=ASMERR t.sn: 出せません
 k506: strict=1            default=1            sasm=ASMERR t.sn: 出せません: g: `$` で渡す名前の無い関数が、外の局所の名前 zz を使っています(捕まえられるのは囲  <<<
 k507: strict=3            default=3            sasm=ASMERR t.sn: 出せません: f: 括りの仮引数は名前と最後の残り `[a b ~rest]` だけ出せます(既定値・残りの  <<<
 k508: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 mk の中]   <<<
-k509: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
+k509: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: ap$top$lam1: `@` で呼ぶ関数 top$lam1 は引数 2 個ですが、1 個し  <<<
 k510: strict=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) default=ERR 範囲が長すぎます(実装の上限は 10,000,000 要素) sasm=ASMERR t.sn: 出せません: 範囲が 1000000000 個あり、大きすぎます(.rodata に広げるので 4096 個  (両方断る)
 k511: strict=ERR 派生範囲が長すぎます default=ERR 派生範囲が長すぎます sasm=ASMERR t.sn: 出せません: 範囲が 1000000000000 個あり、大きすぎます(.rodata に広げるので 409  (両方断る)
 k512: strict=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) default=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  (両方断る)
@@ -627,7 +627,7 @@ k627: strict=11           default=11           sasm=11
 k628: strict=5            default=5            sasm=5             
 k629: strict=5            default=5            sasm=5             
 k630: strict=5            default=5            sasm=5             
-k631: strict=5            default=5            sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
+k631: strict=5            default=5            sasm=5             
 k632: strict=5            default=5            sasm=5             
 k633: strict=5            default=5            sasm=5             
 k634: strict=5            default=5            sasm=5             
@@ -646,11 +646,11 @@ k646: strict=5            default=5            sasm=5
 k647: strict=5            default=5            sasm=5             
 k648: strict=6            default=6            sasm=6             
 k649: strict=5            default=5            sasm=ASMERR t.sn: 出せません: x: 値が字面でない定義はまだ出せません   <<<
-k650: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k651: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k652: strict=[$_, $inc]   default=[$_, $inc]   sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k653: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
-k654: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
+k650: strict=!_           default=!_           sasm=!_            
+k651: strict=!_           default=!_           sasm=!_            
+k652: strict=[$_, $inc]   default=[$_, $inc]   sasm=[$_, $inc]    
+k653: strict=!_           default=!_           sasm=!_            
+k654: strict=!_           default=!_           sasm=!_            
 k655: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
 k656: strict=!_           default=!_           sasm=!_            
 k657: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
@@ -690,7 +690,7 @@ k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は�
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  <<<
 k692: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: v: 値が字面でない定義はまだ出せません(右辺は、定数・先に書いた同じ種類の定義・純粋な整数関  <<<
 k693: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=!_              <<<
-k694: strict=$<fn/1>      default=$<fn/1>      sasm=ASMERR t.sn: 出せません: まだ出せない形です(addr)   <<<
+k694: strict=$<fn/1>      default=$<fn/1>      sasm=$<fn/1>       
 k695: strict=ERR param-block-position: 字下げの仮引数のブロックで書いた関数を、`名前 :` の default=ERR 本体の行は字下げを揃えます sasm=ASMERR t.sn: 読めません(SyntaxError): 本体の行は字下げを揃えます   (両方断る)
 k696: strict=ERR definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら default=4            sasm=4             
 k697: strict=ERR definition-end-blank-line: いちばん外の定義が字下げのブロックで終わったら default=3            sasm=3             

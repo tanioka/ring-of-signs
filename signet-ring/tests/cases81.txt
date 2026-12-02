@@ -91,3 +91,9 @@ e30§sz : x ? ||x||⏎sz [5 ~ 3]
 e31§sz : x ? ||x||⏎(sz [1, 2, 3]) + (sz [1 ~ 5])
 e32§inc : x ? x + 1⏎⏎(inc [5]~) + (inc ~5) + (inc 5~)
 e33§sq : n ? n * n⏎sq __
+e34§inc : x ? x + 1⏎double : x ? x * 2⏎$[inc , double]
+e35§inc : x ? x + 1⏎$inc , $inc , $_
+e36§inc : x ? x + 1⏎f : g x ? @g x⏎f $_ 7
+e37§f : g ? @g [7]⏎f $[[x] ? x + 1]
+e38§add3 : a b c ? a * 100 + b * 10 + c⏎ap : f x y ? @f x y⏎ap $(add3 _ 1) 2 3
+e39§add3 : a b c ? a * 100 + b * 10 + c⏎ap : f x y ? @f x y⏎ap $(add3 1 _) 2 3
