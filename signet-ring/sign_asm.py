@@ -1981,6 +1981,52 @@ class FnGen:
             if any(self.mu(leaves(y)) for y in (e[2], e[3])):
                 raise AsmError("算術の写像の点なし `[%s …,]` の実引数か相手が実行時に `!_` になりうる形はまだ出せません(`!_` の実引数は消え、写した答えの `!_` は残ります)" % op)
 
+    def gen_mixed_top(self, e):
+        """最上位の答え: 文字列・文字・数・リストの並置で、文字とリストが混ざる物(種類 M)。処理系は要素を平らに並べる(`` `ab` (1 2) `` は
+        `[\a, \b, 1, 2]`。`!_` の項は消える)。語の並び _sign_mix_w と、要素ごとの印のバイト _sign_mix_t(1 = 文字)に順に書き、
+        x0 = 語の並び、x1 = 数、x2 = 印の並びを返す。並びの長さは 65536 まで(超えれば罠)"""
+        self.prog.mix_used = True; self.prog.trap_used = True
+        cnt = self.tmp()
+        self.emit("str xzr, [x29, #%d]" % self.off(cnt), "混ざる並びの数")
+        def put(tag):                                  # x0 を並びの末尾へ
+            self.emit("ldr x11, [x29, #%d]" % self.off(cnt))
+            self.emit("mov x14, #65536"); self.emit("cmp x11, x14"); self.emit("b.hs .Ltrap_mix", "混ざる並びが溢れた")
+            self.emit("adrp x12, _sign_mix_w"); self.emit("add x12, x12, :lo12:_sign_mix_w"); self.emit("str x0, [x12, x11, lsl #3]")
+            self.emit("adrp x12, _sign_mix_t"); self.emit("add x12, x12, :lo12:_sign_mix_t"); self.emit("mov w14, #%d" % tag); self.emit("strb w14, [x12, x11]")
+            self.emit("add x11, x11, #1"); self.emit("str x11, [x29, #%d]" % self.off(cnt))
+        for it in self.prog.builds(e):
+            t, x = self.prog.item_info(it)
+            k = self.prog.kind(x, self.kinds)
+            if t != "scalar" and k != "L": raise AsmError("文字と数の混ざる並びの中の展開(~)は、数のリストだけ出せます")
+            if k == "C":
+                skip = self.prog.label()
+                self.gen_char_value(x); self.emit("cbz x0, %s" % skip, "文字の `!_` は消える"); put(1); self.lines.append("%s:" % skip)
+            elif k == "I":
+                skip = self.prog.label()
+                self.gen(x)
+                if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
+                put(0); self.lines.append("%s:" % skip)
+            elif k in ("S", "L"):
+                o_, self.ext_ok = self.ext_ok, True
+                try: self.load_list(x, "x9", "x10")
+                finally: self.ext_ok = o_
+                pi, li = self.tmp(), self.tmp(); ii = self.tmp()
+                self.emit("str x9, [x29, #%d]" % self.off(pi)); self.emit("str x10, [x29, #%d]" % self.off(li)); self.emit("str xzr, [x29, #%d]" % self.off(ii))
+                top_, end_ = self.prog.label(), self.prog.label()
+                self.lines.append("%s:" % top_)
+                self.emit("ldr x15, [x29, #%d]" % self.off(ii)); self.emit("ldr x10, [x29, #%d]" % self.off(li)); self.emit("cmp x15, x10"); self.emit("b.hs %s" % end_)
+                self.emit("ldr x9, [x29, #%d]" % self.off(pi))
+                if k == "L": self.emit("ldr x0, [x9, x15, lsl #3]")
+                elif CW == 1: self.emit("ldrb w0, [x9, x15]")
+                else: self.emit("ldr w0, [x9, x15, lsl #2]")
+                put(1 if k == "S" else 0)
+                self.emit("ldr x15, [x29, #%d]" % self.off(ii)); self.emit("add x15, x15, #1"); self.emit("str x15, [x29, #%d]" % self.off(ii)); self.emit("b %s" % top_)
+                self.lines.append("%s:" % end_)
+            else: raise AsmError("文字と数の混ざる並びに置けるのは、文字列・文字・数・数のリストだけです")
+        self.emit("adrp x0, _sign_mix_w"); self.emit("add x0, x0, :lo12:_sign_mix_w")
+        self.emit("ldr x1, [x29, #%d]" % self.off(cnt))
+        self.emit("adrp x2, _sign_mix_t"); self.emit("add x2, x2, :lo12:_sign_mix_t", "x0 = 語の並び、x1 = 数、x2 = 印(1 = 文字)")
+
     def gen_secfold(self, n):
         """畳む点なし `[op] a b …`(op は比べ・`!=`・`&`・`|`)の値を x0 へ(R31、sign_interp.fold_args と同じ)。実引数は書いた順に1回ずつ評価してフレームに預け、
         それから畳む(短絡しない)。`[<]`・`[<=]` は min、`[>]`・`[>=]` は max、`[=]`・`[==]` は全部等しければ一番左、`!=` は左から2つずつ(左が残る)、
@@ -6753,6 +6799,8 @@ class Program:
                     if "S" not in sk and "?" in sk and not pk_ and all(x in ("C", "I", "?") for x in sk): return "?"      # 相手の種類がまだ分からない(相互再帰)
                     if "S" not in sk and not pk_ and len(sk) >= 2 and all(x == "C" for x in sk): return "S"      # 文字だけの並置も連結した文字列(`__` にならない文字が 2 個以上は str_cost が確かめる)
                     if "S" not in sk and not pk_ and len(sk) >= 2 and "C" in sk and all(x in ("C", "I") for x in sk): return "S"      # 文字と数の並置も連結した文字列(処理系の join: `0 \b` は `0b`。文字列の字面を口へ開いた余り、R142)
+                    if all(x in ("S", "C", "I", "L") for x in sk) and all(x == "L" for x in pk_) and ("L" in sk or pk_) and self._is_mix_top(n):
+                        return "M"                      # 最上位の答え: 文字列・文字とリストの並置は、文字と数の混ざる平らなリスト(処理系の `[\a, 1, 2]`)
                     raise AsmError("文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1 つあるものです(リスト・入れ子との並置、文字だけの並置、展開はまだ)")
                 if "N" in sk: raise AsmError("入れ子の入れ子(3 段)はまだ出せません")
                 if "L" in sk:
@@ -6883,6 +6931,14 @@ class Program:
             if sum(WIDTH[k] for k in ks) > 64:
                 raise AsmError("%s: 引数が多すぎます(スタック渡しを含め 64 語まで)" % f)
             env = dict(zip(self.fns[f], ks))
+
+    def _is_mix_top(self, n):
+        """n が最上位の最後の答え(括りを外した並び)か"""
+        ex_ = [m for m in self.nodes if m[0] not in ("def", "dyn")]
+        if not ex_: return False
+        e_ = ex_[-1]
+        while e_[0] == "block" and len(e_) == 2: e_ = e_[1]
+        return e_ is n
 
     def split_kind(self, e):
         """1 つの仮引数に複数の種類が渡される関数を、種類ごとの実体(複製 `f$k<番号><種類>`)に分ける(compiler_pipeline.md §6.5「型ごとの実体」。
@@ -8372,6 +8428,7 @@ class Program:
                 finally: g.ext_raw = False
             elif tk == "R": g.load_rule(e, "x0", "x1", "x2")
             elif tk == "C": g.gen_char_value(e)
+            elif tk == "M": g.gen_mixed_top(e)
             if cut_:
                 g.row_disarm(); g.emit("b %s" % el_); g.lines.append("%s:" % cl_)
                 if tk == "C": g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)")
@@ -8401,6 +8458,10 @@ class Program:
             if self.target == "linux":
                 out += ["\t.section .rodata", "_sign_cut_msg:", "\t.byte " + ", ".join(str(b) for b in _CUT_MSG), "\t.text", ""]
             out += ["\t.section .bss", "\t.balign 8", "_sign_rowjb:", "\t.skip 104", "_sign_cut_told:", "\t.skip 8", "\t.text", ""]
+        if getattr(self, "mix_used", False):
+            out += ["\t.section .bss", "\t.balign 8", "_sign_mix_w:", "\t.skip %d" % (8 * 65536), "_sign_mix_t:", "\t.skip 65536", "\t.text", "",
+                    ".Ltrap_mix:", "\tmov x16, #2  // 文字と数の混ざる並びが溢れた(原因の印)", "\tb .Ltrap_halt", ""]
+            self.trap_used = True
         if self.trap_used:
             if self.work_trap: out += [".Ltrap_work:", "\tmov x16, #2  // 作業領域に入らない伸び(原因の印)", "\tb .Ltrap_halt", ""]
             if getattr(self, "loop_trap", False): out += [".Ltrap_loop:", "\tmov x16, #4  // 止まらない再帰(原因の印)", "\tb .Ltrap_halt", ""]
@@ -8557,7 +8618,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
     s = ["\t.global _start", "_start:", "\tbl _.main"]
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
     if struct_n: s.append("\tbl _sign_print_struct")
-    elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem"}[top])
+    elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed"}[top])
     if fn_text:                                              # 式の無いファイルの最後の定義が関数: `<fn/N>` と改行を標準出力へ
         txt = fn_text + "\n"
         s += ["\tmov x0, #1", "\tadrp x1, .Lfnval", "\tadd x1, x1, :lo12:.Lfnval", "\tmov x2, #%d" % len(txt), "\tmov x8, #64  // write", "\tsvc #0"]
@@ -8625,6 +8686,31 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             return r + puttext("]")
         s += walk(shp)
         s += ["4:", "\tmov x0, #10", "\tbl _sign_putc", "\tmov x30, x22", "\tret", ""]
+        s += put_helpers()
+    elif prints and top == "M":
+        s += [
+            "// 文字と数の混ざる並び(x0 = 語, x1 = 数, x2 = 印のバイト。1 = 文字)を `[\\a, 1, 2]` の綴りで 1 行。空(= __)は __",
+            "_sign_print_mixed:",
+            "\tmov x22, x30", "\tmov x19, x0", "\tmov x20, x1", "\tmov x23, x2", "\tmov x21, #0",
+            "\tcbnz x20, 1f",
+            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 4f",
+            "1:",
+            "\tmov x0, #91", "\tbl _sign_putc",
+            "2:",
+            "\tcbz x21, 3f",
+            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "3:",
+            "\tldrb w9, [x23, x21]", "\tcbz w9, 5f",
+            "\tmov x0, #92", "\tbl _sign_putc", "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_putc", "\tb 6f",
+            "5:",
+            "\tldr x0, [x19, x21, lsl #3]", "\tbl _sign_put_int",
+            "6:",
+            "\tadd x21, x21, #1", "\tcmp x21, x20", "\tb.lo 2b",
+            "\tmov x0, #93", "\tbl _sign_putc",
+            "4:",
+            "\tmov x0, #10", "\tbl _sign_putc",
+            "\tmov x30, x22", "\tret", "",
+        ]
         s += put_helpers()
     elif prints and top == "L":
         s += [
