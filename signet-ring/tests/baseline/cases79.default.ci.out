@@ -183,7 +183,7 @@ k182: strict=!_           default=!_           sasm=!_
 k183: strict=`abc`        default=`abc`        sasm=`abc`         
 k184: strict=3            default=3            sasm=3             
 k185: strict=4            default=4            sasm=4             
-k186: strict=2            default=2            sasm=ASMERR t.sn: 出せません: 文字は ASCII(0 を除く)だけ出せます(仕様: charset が既定の ascii の  <<<
+k186: strict=2            default=2            sasm=2             
 k187: strict=3            default=3            sasm=3             
 k188: strict=!_           default=!_           sasm=!_            
 k189: strict=1            default=1            sasm=1             
