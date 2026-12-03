@@ -7744,7 +7744,7 @@ class Program:
                     if not (it_[0] == "post" and it_[1] == "~"):
                         try: k_ = self.kind(it_, env)
                         except AsmError: k_ = None
-                        if k_ == "L": n[1][i_] = ("post", "~", it_)
+                        if k_ == "L" or (k_ == "G" and FLOAT_ON[0]): n[1][i_] = ("post", "~", it_)      # Float のリストも同じ(上界の見積もりが器の長さを数える)
                         elif k_ == "N": raise AsmError("入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません")
                     else:
                         try: k_ = self.kind(it_[2], env)
@@ -9710,7 +9710,7 @@ class Program:
             k = 0
             for it in self.builds(exprs[-1]):
                 ty, x = self.item_info(it)
-                if ty == "scalar": k += 1
+                if ty == "scalar" and not (FLOAT_ON[0] and self.kind(x, {}) == "G"): k += 1      # 呼びの答えの Float のリスト(`(g …) x`)は器ごと書く: その長さを数える
                 else:
                     sz = self.spread_size(x, None, self.builds(exprs[-1]))
                     if sz is None: self.cant("展開(~)する物の長さが見積もれません(字面・定数の範囲・定数端のスライスだけ)"); continue
