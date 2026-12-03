@@ -1177,6 +1177,11 @@ class FnGen:
     def _gen1(self, n, tail=False):
         k = n[0]
         if FLOAT_ON[0] and k in ("lit", "neg", "bin", "cmp") and self.gen_float(n): return
+        if k == "promo":                                        # 撒いた器の要素の昇格(`acc~ 1.5` の acc): 並びに Float があれば Int の acc は Float へ上がる
+            self.gen(n[1])
+            if self.prog.kind(n, self.kinds) == "D" and self.prog.kind(n[1], self.kinds) == "I":
+                self.emit("scvtf d0, x0", "撒いた器の要素は Float へ上がる(type_system.md §2)"); self.emit("fmov x0, d0")
+            return
         if k == "looptrap":                                     # 型ごとの実体で、どの枝も同じ実体を呼び直すだけと分かった本体(止まらない再帰): 罠で止める
             self.prog.trap_used = True; self.prog.loop_trap = True
             self.emit("b .Ltrap_loop", "止まらない再帰(どの枝も自分を同じ種類で呼び直す)。インタープリタも輪として止める")
@@ -4291,7 +4296,7 @@ class FnGen:
             else: emit_imm(self.lines, "x12", 0x110000); self.emit("add x11, x10, x12"); self.emit("lsl x12, x12, #1"); self.emit("cmp x11, x12"); self.emit("b.hi %s" % unit, "動きが ±U+110000 を超えれば文字の範囲の外")
             self.emit("%s x0, x0, x10" % ("add" if n[1] == "+" else "sub"))
             self.char_range(unit)
-            self.emit("cbnz x0, %s" % done); self.emit("b .Ltrap", "U+0000 の文字は Char の `__` と区別できない(罠)")
+            self.emit("cbnz x0, %s" % done, "U+0000 は Char の `!_`(value_representation.md §3.1 の niche)なので、下の `__` へ落ちる")
             self.lines.append("%s:" % unit); self.emit("mov x0, #0", "__")
             self.lines.append("%s:" % done)
             return
@@ -7619,6 +7624,10 @@ class Program:
             if isinstance(n[1], Char) and len(n) == 2: return "C"
             if type(n[1]) is float: return "D"
             return "S" if self.str_value(n) is not None else "I"
+        if k == "promo":
+            kr_ = self.kind(n[1], env)
+            if kr_ == "I" and FLOAT_ON[0] and any(self.kind(y, env) in ("D", "G") for y in n[2]): return "D"
+            return kr_
         if k == "vconst": return "V"
         if FLOAT_ON[0] and k == "neg" and self.kind(n[1], env) == "D": return "D"
         if FLOAT_ON[0] and k == "input":                  # Float だけを書く定数の番地の読みは Float
@@ -7815,7 +7824,28 @@ class Program:
                     while vv[0] == "block": vv = vv[1]
                     if vv != ("id", "__") and self.kind(v_, env) == "C": n[1][i_] = (c_, ("block", ("seq", [("block", v_), ("lit", "")]), "c2s"))
                 ks = {"S"}
+            if FLOAT_ON[0] and ks == {"D", "G"} and isinstance(n[1], list) and not any(self.kind(v_, env) == "D" and callish(v_) for _, v_ in n[1]):
+                for i_, (c_, v_) in enumerate(n[1]):              # Float の枝と Float のリストの枝: Float の値 x は要素1つのリスト [x] と同じ(R24)
+                    vv = v_
+                    while vv[0] == "block": vv = vv[1]
+                    if vv != ("id", "__") and self.kind(v_, env) == "D": n[1][i_] = (c_, ("seq", [("block", v_), ("id", "__")]))
+                ks = {"G"}
             if FLOAT_ON[0] and len(ks) > 1 and ks <= {"I", "D", "Q"}: return "Q"      # Int の枝と Float の枝: 返す数の種類が実行で決まる(印つきで返す)
+            if isinstance(n[1], list) and len(n[1]) > 1:      # 文字と数の比べ(`n <= 0`、n が文字)は成り立たない(射が無く `!_`)ので、その枝は決して選ばれない: 落とす
+                def pure_(y):
+                    y = self.strip(y)
+                    return y[0] in ("lit", "id") or (y[0] == "neg" and pure_(y[1]))
+                keep_ = []
+                for c_, v_ in n[1]:
+                    cc_ = self.strip(c_) if c_ is not None else None
+                    if cc_ is not None and cc_[0] == "cmp" and len(cc_[1]) == 2 and len(cc_[2]) == 1 and cc_[2][0] in ("<", "<=", ">", ">=") and all(pure_(o_) for o_ in cc_[1]):
+                        try: ko_ = {self.kind(o_, env) for o_ in cc_[1]}
+                        except AsmError: ko_ = set()
+                        if ko_ == {"C", "I"}: continue
+                    keep_.append((c_, v_))
+                if keep_ and len(keep_) < len(n[1]) and len(ks) > 1:
+                    n[1][:] = keep_
+                    return self.kind(n, env)          # 種類が揃わない時だけ、選ばれない枝を落として決め直す
             if len(ks) > 1: raise AsmError("枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)")
             return ks.pop() if ks else "I"
         return "I"
@@ -7863,6 +7893,12 @@ class Program:
                             if i >= len(pk[f]): break
                             kd = self.kind(a, env)
                             if kd == "?": continue
+                            if FLOAT_ON[0] and kd == "G" and (f, i) in SPREAD_POS and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" and a[3] in SPREAD_SITES:
+                                its_ = self.builds(self.strip(a[1]))
+                                h_ = self.strip(its_[0]) if its_ else None
+                                if h_ is not None and h_[:2] == ("post", "~"): h_ = self.strip(h_[2])
+                                if its_ and h_ == ("id", self.fns[f][i]) and f == getattr(self, "_cb_caller", f):
+                                    continue                         # 自分の口の仮引数を撒いて Float を足す並び(`acc~ 1.5`): 口へ撒かれる(R142)ので口の種類を決めない(self_spread_len と promo)
                             if kd in ("L", "S", "G") and (not self.has_fnval() or DEFUNCED[0]) and (f, i) in SPREAD_POS and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" \
                                     and a[3] in SPREAD_SITES and (f, i) not in FN_PARAMS and (self.unseen_arg(a[1]) and sum(1 for q_ in range(i, len(self.fns[f])) if (f, q_) in SPREAD_POS) >= 2
                                                                   or (not self.unseen_arg(a[1]) and self.static_len(a, env) is not None)):
@@ -8100,6 +8136,7 @@ class Program:
         if k == "block": return self.maybe(n[1])
         if k == "dyn": return self.maybe(n[2])
         if k == "lit": return False
+        if k == "promo": return self.maybe(n[1])
         if k == "neg": return self.maybe(n[1])
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "unwrap1": return True                  # 長さが1でなければ `!_`
@@ -9397,11 +9434,12 @@ class Program:
         for i_, it in enumerate(its):
             it_ = self.strip(it)
             if it_[0] == "post" and it_[1] == "~" and self.strip(it_[2]) == ("id", pn): n_self += 1; continue
+            if i_ == 0 and it_ == ("id", pn) and env.get(pn) in ("I", "D"): n_self += 1; continue      # 数の撒き `p~` は p そのもの(kind が書き換えた形)
             if it_[0] == "post": return None
             try:
-                if self.kind(it, env) != "I" or (i_ < m_ and self.maybe(it)): return None
+                if self.kind(it, env) not in (("I", "D") if FLOAT_ON[0] else ("I",)) or (i_ < m_ and self.maybe(it)): return None
             except AsmError: return None
-        if n_self != 1 or self.strip(its[0]) != ("post", "~", ("id", pn)): return None
+        if n_self != 1 or self.strip(its[0]) not in (("post", "~", ("id", pn)), ("id", pn)): return None
         ok = [True]
         def walk(y, caller, cenv):
             if not ok[0]: return
@@ -9449,11 +9487,11 @@ class Program:
                             except AsmError: ak = None
                             if ak in ("L", "S", "N") and os.environ.get("SPREADDBG"):
                                 import sys as _s; print("SPREAD %s -> %s arg%d %s" % (f, h[1], k + 1, str(a)[:80]), file=_s.stderr); continue
-                            if ak in ("L", "S") and len(a) > 3 and a[2] == "spid" and a[3] in SPREAD_SITES:
+                            if ak in ("L", "S", "G") and len(a) > 3 and a[2] == "spid" and a[3] in SPREAD_SITES:
                                 def wk(b):
                                     try: return self.kind(_cp.deepcopy(b), env)
                                     except AsmError: return None
-                                later = [b for b in x[1][k + 2:] if wk(b) in ("L", "S", "N")]
+                                later = [b for b in x[1][k + 2:] if wk(b) in ("L", "S", "N", "G")]
                                 if self.unseen_arg(a[1]) and sum(1 for q_ in range(SPREAD_SITES[a[3]][1], len(self.fns[h[1]])) if (h[1], q_) in SPREAD_POS) >= 2:
                                     rw.add((a[3], "r143")); continue        # R143(alpha1 0114ac8a): 長さの見えない器が決まった口2つ以上に届く適用は、後ろの項ごと `!_`
                                 if not later:
@@ -10552,7 +10590,9 @@ def spread_rewrite(nodes, ns):
                     if it0_ is not None and it0_[0] == "post" and not selfp_: it0_ = None
                     if isinstance(L_, int) and t == 0 and L_ >= m_ >= 1 and it0_ is not None and len(xs_[1]) == L_ and not direct_bad(xs_[1], m_) \
                             and not (fparams[f][-1][0] == "destr" and (f, n_ - 1) not in SPREAD_POS):
-                        if selfp_: xs_ = ("seq", [it0_[2]] + list(xs_[1][1:]))      # 帰納法で Int の仮引数の撒き `p~` は p そのもの(self_spread_len)
+                        if not selfp_ and FLOAT_ON[0] and it0_[:1] == ("id",) and fparams[f][k][0] == "name" and it0_[1] == fparams[f][k][1]:
+                            xs_ = ("seq", [("promo", it0_, list(xs_[1][1:]))] + list(xs_[1][1:]))      # 数の撒き `p~` を p と書き換えた形も同じ(Float と並べば上がる)
+                        if selfp_: xs_ = ("seq", [("promo", it0_[2], list(xs_[1][1:])) if FLOAT_ON[0] else it0_[2]] + list(xs_[1][1:]))      # 帰納法で Int の仮引数の撒き `p~` は p そのもの(self_spread_len)。Float と並べば Float へ上がる(promo)
                         # 長さが出す時に分かる、要素を書き並べた器(`acc n`): 包みを通さず、口の数だけ要素を並べて呼び、余りを答えのあとに積む(R142)。
                         # 包みを通すと自分への呼びが包みとの相互再帰になり、返す器の上界(数え下げの見積もり)に乗らない
                         call_ = ("seq", [x[1][0]] + [untag(y) for y in x[1][1:j]] + list(xs_[1][:m_]))
@@ -10706,7 +10746,7 @@ def key_lower(nodes):
                     if kind_ != "s" and isinstance(v_, list) and all(isinstance(e, int) for e in v_): later_ += [tonode(e) for e in v_]     # 積む器の字面は要素を並べる(`h x y 2` の y。処理系の積みは要素を足す)
                     else: later_.append(b_)
                 if kind_ == "s":                                             # 文字列の余りは文字列の字面のまま、答えと連結してから積む(後ろの数のリストとは、文字と数の混ざる並び)
-                    sx_ = ("lit", "".join(extra)) if len(extra) >= 2 else ("lit", sign_interp.Char(extra[0]))
+                    sx_ = ("lit", "".join(extra))      # 余りは文字列の切り出しで、長さ1でも文字列のまま(list_model.md §2.5。処理系も `` `b` ``)
                     if any(isinstance(litv(b_, bound), list) for b_ in later_): return ("__stack__", [("block", ("seq", out)), sx_], later_)
                     return ("__stack__", out, [sx_] + later_)
                 return ("__stack__", out, [tonode(e) for e in extra] + later_)
@@ -12451,6 +12491,8 @@ def pre_lower(nodes, layer=None):
                         cz_ = list(cu_[1]) if cu_[0] == "seq" else [cu_] if chlit_(cu_) else []
                         if cz_ and all(chlit_(z) for z in cz_) and all(chlit_(z) for z in flat[k:]):
                             return ("lit", "".join(str(unb(z)[1]) for z in cz_ + list(flat[k:])))      # 文字だけの答えと余りの文字: 連結した文字列(文字列の字面と同じ)
+                        if all(chlit_(z) for z in flat[k:]):
+                            return ("seq", [("block", call), ("lit", "".join(str(unb(z)[1]) for z in flat[k:]))])      # 文字列の余り(1 文字でも文字列の切り出し、list_model §2.5)
                         return ("seq", [("block", call)] + flat[k:])
                 def fa_(z):                                   # 関数の番地の字面 `$inc`(器の要素としては 1 つの値)
                     u = unb(z)
