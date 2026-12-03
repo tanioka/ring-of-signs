@@ -705,7 +705,7 @@ k705: strict=!_           default=!_           sasm=!_
 k706: strict=!_           default=!_           sasm=!_            
 k707: strict=!_           default=!_           sasm=!_            
 k708: strict=!_           default=!_           sasm=!_            
-k709: strict=1            default=1            sasm=1             
+k709: strict=0            default=0            sasm=0             
 k710: strict=!_           default=!_           sasm=!_            
 k711: strict=3            default=3            sasm=3             
 k712: strict=8            default=8            sasm=8             

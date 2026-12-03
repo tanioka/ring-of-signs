@@ -849,6 +849,7 @@ def _psrestsr(s, b, k):                          # 位置で読む残り(開始 
     if not r: raise _PureBail()
     return r
 def _pscmps(op, a, b):                           # String(か 1 文字)どうしの比べ
+    if (op == "=" or op == "!=") and (type(a) is str or type(b) is str): raise _PureBail()      # String の `=` は器の比べ(普通の道で `!_` と知らせ)
     try: return a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
     except TypeError: raise _PureBail()
 def _pscmpv(op, a, b):                           # 値としての比べ: 成り立てば左の値(value_spec V6。0・1 の例外なし)、外れれば __(None)
@@ -860,8 +861,8 @@ def _pscmpv(op, a, b):                           # 値としての比べ: 成り
     if (ta is int or ta is float) and (tb is int or tb is float):
         ok = a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
         return (a if ok else None)
-    if ta is list and tb is list and (op == "=" or op == "==" or op == "!="):
-        return a if ((a == b) if op != "!=" else (a != b)) else None
+    if ta is list and tb is list and op == "==":
+        return a if a == b else None
     raise _PureBail()
 def _pscmp(op, a, b):                            # 型が静的に決まらない比べ。整数どうし・List どうしの = だけ(ほかは普通の道へ)
     ta = type(a); tb = type(b)
@@ -871,8 +872,8 @@ def _pscmp(op, a, b):                            # 型が静的に決まらな�
         except TypeError: return False
     if (ta is int or ta is float) and (tb is int or tb is float):
         return a < b if op == "<" else a <= b if op == "<=" else a > b if op == ">" else a >= b if op == ">=" else a == b if (op == "=" or op == "==") else a != b
-    if ta is list and tb is list and (op == "=" or op == "==" or op == "!="):
-        return (a == b) if op != "!=" else (a != b)
+    if ta is list and tb is list and op == "==":
+        return a == b
     raise _PureBail()
 _PURE_CMP = {"<": "<", "<=": "<=", ">": ">", ">=": ">=", "=": "==", "==": "==", "!=": "!="}
 def _pa(v):                                       # 番地の域(0 以上 2^64 未満、0x8000000000000000 を除く)の外へ出たら、決めずに普通の道へ
@@ -3350,13 +3351,30 @@ CMP = {"<", "<=", "=", "==", ">=", ">", "!=", "!=="}
 
 def witness(a, b): return a        # value_spec V6: 0/1 の例外なし(成り立てばいつも左。`0 < 5` は 0。既定も --strict も同じ)
 
+def _box_name(v):                                   # `=` の被演算子の型の名(器なら List・Struct・String、ほかは None)
+    if isinstance(v, Struct): return "Struct"
+    if isinstance(v, list): return "List"
+    if isinstance(v, str) and not isinstance(v, Char): return "String"
+    return None
+def _val_name(v):
+    b = _box_name(v)
+    if b: return b
+    return "Char" if isinstance(v, Char) else "Float" if isinstance(v, float) else "Int" if isinstance(v, int) else type(v).__name__
+def eq_box_gate(op, a, b):
+    """categorical_truth.md §7.2(2026-11-12): `=`(と算術の `!=`)は Number 系の Atom・文字・Unicode・番地だけを比べる。
+    器(List・Struct・String ≅ List(Char))を渡すと中身は見ず `!_`、information で名指しする。器の比べは `==`。"""
+    if op not in ("=", "!=") or a is UNIT or b is UNIT: return False
+    if _box_name(a) is None and _box_name(b) is None: return False
+    note("container-equals", "器の比較に '%s' を使っています。左辺=%s, 右辺=%s(器は中身を見ないので `!_`。器を比べるなら `==`)" % (op, _val_name(a), _val_name(b)))
+    return True
 def compare(op, a, b):
     if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
+    if eq_box_gate(op, a, b): return UNIT
     if STRICT_GATES and addr_operand_gate(a, b, "比べ"): return fn_addr_op(op, a, b)
     if STRICT_GATES and (is_addr(a) or is_addr(b)):
         r_ = addr_cmp(op, a, b)
         if r_ is not None: return r_
-    if op in ("=", "=="):                                          # 1要素の器 ≅ その要素(狭い側を持ち上げて比べる)
+    if op == "==":                                                 # 1要素の器 ≅ その要素(狭い側を持ち上げて比べる。`==` だけ。原理8)
         if isinstance(a, list) and len(a) == 1 and not isinstance(b, list): a = a[0]
         if isinstance(b, list) and len(b) == 1 and not isinstance(a, list): b = b[0]
     if (isinstance(a, Vec) or isinstance(b, Vec)) and op not in ("=", "==", "!=", "!=="):

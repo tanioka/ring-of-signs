@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-03 21:48 JST)
+# 仕様の例の充足率(2026-12-03 23:58 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -13,11 +13,11 @@
 
 | 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |
 | --- | --- | --- | --- | --- |
-| impl/(規範) | 64 | 64/64(100%) | 64/64(100%) | 54/64(84%)、断る 10 |
+| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 56/65(86%)、断る 9 |
 | guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 52/67(78%)、断る 15 |
-| 合計 | 131 | 131/131(100%) | 131/131(100%) | 106/131(81%)、断る 25 |
+| 合計 | 132 | 132/132(100%) | 132/132(100%) | 108/132(82%)、断る 24 |
 
-率から外した例(食い違い・要確認): 8 個。
+率から外した例(食い違い・要確認): 7 個。
 
 ## 合わなかった例
 
@@ -41,7 +41,6 @@
 | f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 42 | 42 | ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 m の中] |  |
 | f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | [3, 10, 20] | [3, 10, 20] | [3, 10, 20] | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
 | k04 | impl/appendix/categorical_truth.md:155 | `!(2 < 3)` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: まだ出せない形です(not) |  |
-| k07 | impl/appendix/categorical_truth.md:189 | `[1 2 3] = [1 2 3]` | `!_` | [1, 2, 3] | [1, 2, 3] | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 | [要確認] Discussions #209 の設計者の例は `[1 2 3] = [1 2 3]` を `[1, 2, 3]`(中身まで比べる)。文書の行は 2026-09-23 |
 | k08 | impl/appendix/categorical_truth.md:195 | `[1 2 3] == [1 2 3]` | `[1, 2, 3]` | [1, 2, 3] | [1, 2, 3] | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
 | k09 | impl/appendix/categorical_truth.md:197 | `[1 2 3] == [1 2 4]` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
 | k10 | impl/appendix/categorical_truth.md:199 | `[1 2] == [1 2 3]` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
@@ -52,7 +51,6 @@
 | o10 | impl/syntax/operator_table.md:333 | `~1 2 3` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | [食い違い] guide/list_cheat_sheet.md の前置 ~ は1段上げる |
 | l01 | impl/type/list_model.md:247 | `[* 2,] [+] 1 2 3 4 5` | `30` | 30 | 30 | ASMERR t.sn: 出せません: まだ出せない形です(sec) |  |
 | l02 | impl/type/list_model.md:264 | `[+] ([* 2,] 1 2 3 4 5)` | `[2, 4, 6, 8, 10]` | 30 | 30 | 30 | [食い違い] operator_table.md:115 は「器を渡すと畳む2項の点なしは並びを丸ごと受けて畳む」(答え 30) |
-| t08 | impl/type/type_system.md:692 | `1 , 2.5` | `[1.0, 2.5]` | [1.0, 2.5] | [1.0, 2.5] | ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道:  | 「[1 2.5] と同じく 1 が昇格して List(Float)」 |
 | t11 | impl/type/type_system.md:1823 | `~[1 2 3]` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | 「器に当てれば恒等」[食い違い] guide/list_cheat_sheet.md:27 は1段上げる |
 | t13 | impl/type/type_system.md:1823 | `~~5` | `[5]` | [[5]] | [[5]] | ASMERR t.sn: 出せません: まだ出せない形です(lift) | 「~~5 は ~5」[食い違い] 前置 ~ の読み(guide/list_cheat_sheet.md:27・alpha1 R79) |
 
@@ -136,7 +134,7 @@
 | k04 | impl/appendix/categorical_truth.md:155 | `!(2 < 3)` | `!_` | 一致 | 一致 | 断る |
 | k05 | impl/appendix/categorical_truth.md:183 | `3 = 3` | `3` | 一致 | 一致 | 一致 |
 | k06 | impl/appendix/categorical_truth.md:185 | `3 = 4` | `!_` | 一致 | 一致 | 一致 |
-| k07 | impl/appendix/categorical_truth.md:189 | `[1 2 3] = [1 2 3]` | `!_` | 違う | 違う | 断る |
+| k07 | impl/appendix/categorical_truth.md:189 | `[1 2 3] = [1 2 3]` | `!_` | 一致 | 一致 | 一致 |
 | k08 | impl/appendix/categorical_truth.md:195 | `[1 2 3] == [1 2 3]` | `[1, 2, 3]` | 一致 | 一致 | 断る |
 | k09 | impl/appendix/categorical_truth.md:197 | `[1 2 3] == [1 2 4]` | `!_` | 一致 | 一致 | 断る |
 | k10 | impl/appendix/categorical_truth.md:199 | `[1 2] == [1 2 3]` | `!_` | 一致 | 一致 | 断る |
@@ -181,7 +179,7 @@
 | t05 | impl/type/type_system.md:1190 | `g : ⏎ ⇥⇥x ⏎ ⇥⇥y : x + 1 ⏎ ⇥? x + y ⏎  ⏎ g 3` | `7` | 一致 | 一致 | 一致 |
 | t06 | impl/type/type_system.md:1192 | `g : ⏎ ⇥⇥x ⏎ ⇥⇥y : x + 1 ⏎ ⇥? x + y ⏎  ⏎ g 3 (3 < 2)` | `7` | 一致 | 一致 | 一致 |
 | t07 | impl/type/type_system.md:1194 | `g : ⏎ ⇥⇥x ⏎ ⇥⇥y : x + 1 ⏎ ⇥? x + y ⏎  ⏎ g (3 < 2) 5` | `11` | 一致 | 一致 | 一致 |
-| t08 | impl/type/type_system.md:692 | `1 , 2.5` | `[1.0, 2.5]` | 一致 | 一致 | 断る |
+| t08 | impl/type/type_system.md:692 | `1 , 2.5` | `[1.0, 2.5]` | 一致 | 一致 | 一致 |
 | t09 | impl/type/type_system.md:957 | `[1 2 3 4] / 3` | `[[1], [2], [3, 4]]` | 一致 | 一致 | 一致 |
 | t10 | impl/type/type_system.md:1570 | `\1 + \2` | `\c` | 一致 | 一致 | 一致 |
 | t11 | impl/type/type_system.md:1823 | `~[1 2 3]` | `[1, 2, 3]` | 違う | 違う | 違う |

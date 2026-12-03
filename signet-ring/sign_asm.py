@@ -4356,12 +4356,26 @@ class FnGen:
         ただし `!=` `!==` は恒等射: 片方だけ `__` なら成り立ち、値は非 `__` 側。両方 `__` なら外れ(operator_table.md)。
         項はすべて Int か、すべて Char(Char の `__` は 0)。"""
         operands, ops = c[1], c[2]
-        if all(o_ in ("=", "==", "!=", "!==") for o_ in ops) and any(self.prog.strip(o_)[:1] == ("lift1",) for o_ in operands):
+        if len(ops) == 1 and ops[0] in ("=", "!=") and any(k_ in WIDE and not (k_ == "L" and self.coll(o_)) for k_, o_ in ((self.prog.kind(o_, self.kinds), o_) for o_ in operands)) \
+:
+            # 器(リスト・文字列・リストのリスト)の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
+            for o_ in operands:
+                if self.prog.kind(o_, self.kinds) in WIDE:
+                    sv_, self.ext_ok = self.ext_ok, True
+                    try: self.load_list(o_, "x9", "x10")
+                    finally: self.ext_ok = sv_
+                elif self.prog.kind(o_, self.kinds) == "C": self.gen_char_value(o_)
+                else: self.gen(o_)
+            if false_label is not None: self.emit("b %s" % false_label, "器の `=` は外れ"); return
+            if any(self.prog.kind(o_, self.kinds) == "C" for o_ in operands) and "S" in [self.prog.kind(o_, self.kinds) for o_ in operands] and ops[0] == "=":
+                self.emit("mov x0, #0", "文字の `!_` は 0"); return
+            self.niche(); self.emit("mov x0, x13", "器の `=` は `!_`"); return
+        if all(o_ in ("==", "!==") for o_ in ops) and any(self.prog.strip(o_)[:1] == ("lift1",) for o_ in operands):
             # 等しさは狭い側を持ち上げて比べる(原理8): 持ち上げた長さ 1 の器は中身で比べる
             operands = [self.prog.strip(o_)[1] if self.prog.strip(o_)[:1] == ("lift1",) else o_ for o_ in operands]
             c = (c[0], operands, ops) + tuple(c[3:])
-        if any(o_ in ("<", "<=", ">", ">=") for o_ in ops) and any(self.map_result(o_) or self.itail0(o_) for o_ in operands):
-            # 写像の答え(計算の答えの器)と Int の大小の比べは `!_`(原理8)。項は書いた順に評価する
+        if any(o_ in ("<", "<=", ">", ">=", "=", "!=") for o_ in ops) and any(self.map_result(o_) or self.itail0(o_) for o_ in operands):
+            # 写像の答え(計算の答えの器)と Int の大小の比べ・`=`・`!=` は `!_`(原理8「演算は型どおり」、categorical_truth.md §7.2)。項は書いた順に評価する
             if len(ops) != 1: raise AsmError("写像の点なしの答えを連ねた大小の比べの項にする形はまだ出せません")
             for o_ in operands:
                 if self.itail0(o_): o_ = self.prog.strip(o_)[2]
@@ -4417,7 +4431,7 @@ class FnGen:
                 self.lines.append("%s:" % done_)
                 return
         if all(k in ("I", "L", "N") for k in kinds) and any(k in ("L", "N") for k in kinds) and (
-                all(o in ("<", "<=", ">", ">=") for o in ops) or (len(ops) == 1 and ops[0] in ("=", "==") and len(set(kinds)) > 1)):
+                all(o in ("<", "<=", ">", ">=") for o in ops) or (len(ops) == 1 and ops[0] == "=" and len(set(kinds)) > 1)):
             # リストの順序の比べ・リストと Int の `=`: インタープリタと同じく外れ(`!_`)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
             for o_, k_ in zip(operands, kinds):
                 if k_ == "I": self.gen(o_)
@@ -4831,6 +4845,42 @@ def struct_args_by_name(nodes):
         if isinstance(x, list): return [rw(z) for z in x]
         return x
     if not sigs: return nodes
+    return [rw(n) for n in nodes]
+
+def eq_struct_unit(nodes):
+    """categorical_truth.md §7.2: `=`(と算術の `!=`)に構造体(字面か、字面の構造体を本体にした名前)を渡すと、中身は見ず `!_`。
+    コンパイラは構造体を欄の値へ下ろす(1 欄の構造体はその値)ので、下ろす前の木で `!_` に置き換える。項に字面でない物があれば断る。"""
+    structs = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("struct",)}
+    def un(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        return a
+    def is_map(a):                                     # 写像の点なしを当てた答え(`[* 2,] 5`)は計算の答えの器(原理8: 長さ1でも器)
+        a = un(a)
+        return isinstance(a, tuple) and a[:1] == ("seq",) and isinstance(a[1], list) and len(a[1]) >= 2 and isinstance(a[1][0], tuple) \
+            and a[1][0][:1] == ("sec",) and len(a[1][0]) >= 5 and a[1][0][1] != "fold" and a[1][0][-1] is True
+    def is_st(a):
+        a = un(a)
+        return isinstance(a, tuple) and (a[:1] == ("struct",) or (a[:1] == ("id",) and a[1] in structs)) or is_map(a)
+    def pure(a):
+        a = un(a)
+        if not isinstance(a, tuple): return True
+        if a[0] in ("lit", "id"): return True
+        if a[0] == "struct": return all(pure(v) for _, v in a[1]) if all(isinstance(fl, tuple) and len(fl) == 2 for fl in a[1]) else False
+        if is_map(a): return all(pure(v) for v in a[1][1:]) and all(pure(v) for v in a[1][0][3:4] if isinstance(v, tuple))
+        return False
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "cmp" and len(y[2]) == 1 and y[2][0] in ("=", "!=") and any(is_st(o) for o in y[1]):
+                if not all(pure(o) for o in y[1]): raise AsmError("構造体・写像の答えを `%s` で比べる形(答えは `!_`)のうち、項に字面でない物がある形はまだ出せません" % y[2][0])
+                return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 3 and isinstance(y[1][0], tuple) and y[1][0][:3] in (("sec", "fold", "="), ("sec", "fold", "!=")) \
+                    and any(is_st(o) for o in y[1][1:]):          # `[=] (写像の答え) 10` も同じ
+                if not all(pure(o) for o in y[1][1:]): raise AsmError("構造体・写像の答えを `[%s]` で比べる形(答えは `!_`)のうち、項に字面でない物がある形はまだ出せません" % y[1][0][2])
+                return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
     return [rw(n) for n in nodes]
 
 class Program:
@@ -10826,6 +10876,7 @@ def key_lower(nodes):
                 return u[1] if u[0] == "lit" and isinstance(u[1], str) and not isinstance(u[1], sign_interp.Char) else None
             a_, b_ = sv_(x_[1][0]), sv_(x_[1][1])
             if a_ is not None and b_ is not None:
+                if x_[2][0] in ("=", "!="): return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # 文字列(器)の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)
                 eq_ = a_ == b_
                 keep_ = eq_ if x_[2][0] in ("=", "==") else not eq_
                 return ("lit", a_) if keep_ else ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # 成り立てば左、外れれば `!_`
@@ -14107,6 +14158,7 @@ def main(argv):
         nodes_ = dedup_defs(nodes_, path)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
+        nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
         check_g16(nodes_)                                     # 処理系の G16 と同じ形を字面で見て断る
