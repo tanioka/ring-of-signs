@@ -78,7 +78,7 @@ k03§impl/appendix/categorical_truth.md:151§!_§3 < 2§
 k04§impl/appendix/categorical_truth.md:155§!_§!(2 < 3)§
 k05§impl/appendix/categorical_truth.md:183§3§3 = 3§
 k06§impl/appendix/categorical_truth.md:185§!_§3 = 4§
-k07§impl/appendix/categorical_truth.md:189§!_§[1 2 3] = [1 2 3]§[要確認] Discussions #209 の設計者の例は `[1 2 3] = [1 2 3]` を `[1, 2, 3]`(中身まで比べる)。文書の行は 2026-09-23
+k07§impl/appendix/categorical_truth.md:189§!_§[1 2 3] = [1 2 3]§Discussions #209(2026-03)は中身まで比べて `[1, 2, 3]` としたが、documents/ の方が新しい(文書の行は 2026-11-12 の版)
 k08§impl/appendix/categorical_truth.md:195§[1, 2, 3]§[1 2 3] == [1 2 3]§
 k09§impl/appendix/categorical_truth.md:197§!_§[1 2 3] == [1 2 4]§
 k10§impl/appendix/categorical_truth.md:199§!_§[1 2] == [1 2 3]§
