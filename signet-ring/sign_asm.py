@@ -3258,6 +3258,8 @@ class FnGen:
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
+        if self.name != "_.main" and self.rt_alloc(v) and self.sret and vk == "L" and self.prog.rt_alloc_ret(v, self.name):
+            return self.gen_copy_result(v, vk)        # 置き場に作った器を、呼ぶ側の置き場へ写して返す
         if self.name != "_.main" and self.rt_alloc(v):
             raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください)")
         self.load_list(v, "x0", "x1")
@@ -6483,10 +6485,15 @@ class Program:
         while x[0] == "block": x = x[1]
         if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): return (max(x[1], 0), {})          # 回る回数を Int で見積もる引数(定数)
         if x[0] == "lift1": return (1, {})                       # 数を持ち上げた長さ 1 の器
-        if x[0] == "bin" and x[1] == "*" and self.kind(x[2], {}) == "L" and self.const_int(x[3]) is not None:      # 器の繰り返し(回数が定数): ||器|| × 回数
+        env_ = dict(zip(self.fns[f], self.pkind[f])) if f is not None and f in self.fns and f in self.pkind else {}
+        if x[0] == "bin" and x[1] == "*" and self.kind(x[2], env_) == "L" and self.const_int(x[3]) is not None:      # 器の繰り返し(回数が定数): ||器|| × 回数
             r_ = self.size_of(x[2], f); c_ = max(self.const_int(x[3]), 0)
             if r_ is None: return None
             return (r_[0] * c_, {k_: v_ * c_ for k_, v_ in r_[1].items()})
+        if x[0] == "bin" and x[1] == "*" and self.kind(x[2], env_) == "L" and f is not None and f in self.fns:      # 器の繰り返し(回数が Int の仮引数): 長さが定数の器 × 回数の値
+            r_ = self.size_of(x[2], f); n_ = self.strip(x[3])
+            if r_ is not None and not r_[1] and n_[:1] == ("id",) and n_[1] in self.fns[f] and env_.get(n_[1]) == "I":
+                return (0, {self.fns[f].index(n_[1]): r_[0]})
         if intok and f is not None:
             r = self.int_size(x, f)
             if r is not None: return r
@@ -6859,6 +6866,10 @@ class Program:
                             if sz is None: self.cant("%s: %s に渡す第 %d 引数の長さが見積もれません" % (f, g, self.argof(j) + 1)); continue
                             k += c * sz[0]
                             for jj, cc in sz[1].items(): t[jj] = t.get(jj, 0) + c * cc
+                    elif self.rt_alloc_ret(v, f):
+                        sz = self.size_of(v, f)          # 置き場に作る器(器の繰り返し・持ち上げ)を返す枝: 呼ぶ側の置き場へ写す(gen_copy_result)
+                        if sz is None: self.cant("%s: 返す器(繰り返し)の長さが見積もれません(回数が定数の時だけ)" % f); continue
+                        k = sz[0]; t = dict(sz[1])
                     elif growing and self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) == "L":
                         sz = self.size_of(v, f)          # 累積をそのまま返す枝: 置き場へ写す
                         if sz is None: self.cant("%s: 返す器の長さが見積もれません" % f); continue
@@ -7369,6 +7380,15 @@ class Program:
             return u[1][0][1].startswith("_secm_")
         if u[0] in ("seq", "block") and not self.collapsible(u): return True
         return False
+
+    def rt_alloc_ret(self, v, f):
+        """返す値 v が、関数の置き場に作る平らな器(lift1・器 * Int)か。呼ぶ側の置き場へ写して返す"""
+        while isinstance(v, tuple) and v and v[0] == "block" and len(v) == 2: v = v[1]
+        if not isinstance(v, tuple) or not v: return False
+        if v[0] == "lift1": return True
+        env_ = dict(zip(self.fns[f], self.pkind[f]))
+        try: return v[0] == "bin" and v[1] == "*" and self.kind(v, env_) == "L" and self.kind(v[2], env_) == "L"
+        except AsmError: return False
 
     def kind(self, n, env):
         """式の種類: "I" = Int(か `__`)、"L" = Int のリスト。env は仮引数の種類。"""
@@ -9267,7 +9287,7 @@ class Program:
                     return [b]
                 for r in rets_(n[2][2]):
                     try:
-                        bad_ = r[:1] == ("lift1",) or (r[0] == "bin" and r[1] in ("*", "^", "/") and self.kind(r, env_) in ("L", "N") and self.kind(r[2], env_) == "L")
+                        bad_ = r[0] == "bin" and r[1] in ("^", "/") and self.kind(r, env_) == "N" and self.kind(r[2], env_) == "L"      # 平らな器(繰り返し・持ち上げ)は呼ぶ側の置き場へ写す
                     except AsmError: bad_ = False
                     if bad_: raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください) [関数 %s の中]" % n[1])
         for n in self.nodes:

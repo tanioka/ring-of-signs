@@ -1,4 +1,4 @@
-k4: strict=[5, 5]       default=[5, 5]       sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
+k4: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
 k5: strict=1            default=1            sasm=1             
 k6: strict=!_           default=!_           sasm=!_            
 k7: strict=[5]          default=[5]          sasm=[5]           
@@ -8,8 +8,8 @@ u7: strict=[5]          default=[5]          sasm=[5]
 k11: strict=[5, 5, 5]    default=[5, 5, 5]    sasm=[5, 5, 5]     
 k12: strict=5            default=5            sasm=5             
 k13: strict=!_           default=!_           sasm=!_            
-k14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
+k14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
 k15: strict=1            default=1            sasm=1             
 k16: strict=!_           default=!_           sasm=!_            
 k17: strict=3            default=3            sasm=3             
-k18: strict=[5, 5]       default=[5, 5]       sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
+k18: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
