@@ -44,8 +44,8 @@ d43: strict=[1, 11, 8]   default=[1, 11, 8]   sasm=[1, 11, 8]
 d44: strict=9            default=9            sasm=9             
 d45: strict=[1, 1, 8]    default=[1, 1, 8]    sasm=[1, 1, 8]     
 d46: strict=[1, 9]       default=[1, 9]       sasm=[1, 9]        
-d47: strict=10           default=10           sasm=10            
-d48: strict=321          default=321          sasm=321           
+d47: strict=0            default=0            sasm=0             
+d48: strict=331          default=331          sasm=331           
 d49: strict=110          default=110          sasm=110           
 d50: strict=`0b`         default=`0b`         sasm=`0b`          
 d51: strict=`0b`         default=`0b`         sasm=`0b`          
