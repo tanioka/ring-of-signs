@@ -40,3 +40,6 @@ c3: strict=!_           default=!_           sasm=!_
 c4: strict=\`           default=\`           sasm=\`            
 c5: strict=`ab`         default=`ab`         sasm=`ab`          
 c6: strict=`yz`         default=`yz`         sasm=`yz`          
+u1: strict=7            default=7            sasm=7             
+u2: strict=!_           default=!_           sasm=!_            
+u3: strict=6            default=6            sasm=6             
