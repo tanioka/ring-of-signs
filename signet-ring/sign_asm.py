@@ -3601,6 +3601,7 @@ class FnGen:
             ty, x = self.prog.item_info(it)
             kx = self.prog.kind(x, self.kinds)
             if tgtG and ty == "scalar" and kx in ("I", "D"): infos.append((ty, x)); continue
+            if tgtG and ty == "scalar" and kx == "G": infos.append(("spread", x)); continue      # 先頭の Float のリスト(呼びの答え)に数を積む: 平らに繋ぐ
             if tgtG and ty == "spread" and kx in ("L", "G"): infos.append((ty, x)); continue
             if ty == "scalar":
                 if kx != "I": raise AsmError("並びの要素にリストがあります(入れ子)。平らに繋ぐには `xs~` と展開してください(`xs ys` は入れ子、`xs~ ys~` が連結。operator_table.md の unshift / concat)")
@@ -7779,6 +7780,9 @@ class Program:
                         return "M"                      # 最上位の答え: 文字列・文字とリストの並置は、文字と数の混ざる平らなリスト(処理系の `[\a, 1, 2]`)
                     raise AsmError("文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1 つあるものです(リスト・入れ子との並置、文字だけの並置、展開はまだ)")
                 if "N" in sk: raise AsmError("入れ子の入れ子(3 段)はまだ出せません")
+                if FLOAT_ON[0] and "G" in sk and all(x in ("I", "D", "G", "?") for x in sk) and all(x in ("L", "G", "?") for x in pk_) and sk.count("G") == 1 and self.strip(items[0]) is not None \
+                        and self.item_info(items[0])[0] == "scalar" and self.kind(self.item_info(items[0])[1], env) == "G":
+                    return "G"                          # 呼びの答えの Float のリストの後ろに数を積む(`(g …) x`、余りの積み R142): 1 階の器へ数を足すので平らな Float のリスト
                 if "G" in sk or ("D" in sk and "L" in sk): raise AsmError("Float のリストを要素に持つ入れ子(Float と器の並び)はまだ出せません")
                 if "L" in sk:
                     # 要素がリストの並び = 入れ子のリスト(`xs ys` は入れ子。operator_table.md の unshift)。スカラーや展開との混在は、
@@ -9451,7 +9455,7 @@ class Program:
             if y[0] == "seq" and y[1] and self.strip(y[1][0]) == ("id", f) and caller != f:
                 if len(y[1]) - 1 <= q: ok[0] = False; return
                 try:
-                    if self.kind(y[1][1 + q], cenv) != "I": ok[0] = False; return
+                    if self.kind(y[1][1 + q], cenv) not in (("I", "D") if FLOAT_ON[0] else ("I",)): ok[0] = False; return
                 except AsmError: ok[0] = False; return
             for z in y[1:]:
                 if isinstance(z, (tuple, list)): walk(z, caller, cenv)
