@@ -681,8 +681,8 @@ k681: strict=ERR G22: 本体の枝の値が `!_` と分かる値です(`typo`)�
 k682: strict=ERR G22: 本体の枝の条件が `!_` と分かる値です(`y`)。呼ばない定義でも断ります(§4 R1 default=2            sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(y) [関数 pr の中]   <<<
 k683: strict=ERR G22: 本体の枝の値が `!_` と分かる値です。呼ばない定義でも断ります(§4 R128・R21 default=1            sasm=1             
 k684: strict=ERR G22: 既定値が `!_` と分かる値の仮引数 `y` は、呼ばない定義でも断ります(§4 R13 default=1            sasm=1             
-k685: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右結合の中置 `@` があり default=2            sasm=ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません   <<<
-k686: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右結合の中置 `@` があり default=1            sasm=ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません   <<<
+k685: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右結合の中置 `@` があり default=2            sasm=2             
+k686: strict=ERR infix-mixed-assoc: 同じ行に、左結合の中置 `'` と右結合の中置 `@` があり default=1            sasm=1             
 k687: strict=ERR operator-unknown: `!` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '!' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: '!'   (両方断る)
 k688: strict=ERR operator-unknown: `$` は中置の演算子として表にありません(§4・P1)。前置・ default=ERR 解釈できないトークン: '$' sasm=ASMERR t.sn: 読めません(SyntaxError): 解釈できないトークン: '$'   (両方断る)
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR t.sn: 読めません(SyntaxError): infix-missing-operand: 前置できない演算子 '  (両方断る)
