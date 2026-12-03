@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-03 23:58 JST)
+# 仕様の例の充足率(2026-12-04 08:32 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -14,8 +14,8 @@
 | 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |
 | --- | --- | --- | --- | --- |
 | impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 56/65(86%)、断る 9 |
-| guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 52/67(78%)、断る 15 |
-| 合計 | 132 | 132/132(100%) | 132/132(100%) | 108/132(82%)、断る 24 |
+| guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 58/67(87%)、断る 9 |
+| 合計 | 132 | 132/132(100%) | 132/132(100%) | 114/132(86%)、断る 18 |
 
 率から外した例(食い違い・要確認): 7 個。
 
@@ -24,12 +24,6 @@
 | 番号 | 出どころ | プログラム | 仕様の答え | `--strict` | 既定 `--check-int` | コンパイラ | 注 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | c04 | guide/list_cheat_sheet.md:8 | `ts : `cd` , `ef` ⏎ `ab` ts` | `[`ab`, `cd`, `ef`]` | [`ab`, `cd`, `ef`] | [`ab`, `cd`, `ef`] | ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません |  |
-| c08 | guide/list_cheat_sheet.md:12 | `0 @ [1 2 3]` | `1` | 1 | 1 | ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません |  |
-| c10 | guide/list_cheat_sheet.md:14 | `-1 @ [1 2 3]` | `3` | 3 | 3 | ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません |  |
-| c13 | guide/list_cheat_sheet.md:17 | `1~ @ [1 2 3]` | `[2, 3]` | [2, 3] | [2, 3] | ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません |  |
-| c15 | guide/list_cheat_sheet.md:19 | `i : 1 ⏎ @i~ @ [1 2 3]` | `[2, 3]` | [2, 3] | [2, 3] | ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません |  |
-| c18 | guide/list_cheat_sheet.md:22 | `1 @ [1 2 3]` | `2` | 2 | 2 | ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません |  |
-| c20 | guide/list_cheat_sheet.md:24 | `[1 ~ 3] @ [1 2 3 4]` | `[2, 3, 4]` | [2, 3, 4] | [2, 3, 4] | ASMERR t.sn: 出せません: 演算子 `@` はまだ出せません |  |
 | c35 | guide/list_cheat_sheet.md:76 | `pairs : [a b ~rest] ? ⏎ ⇥rest : [a b] (pairs rest) ⏎ ⇥a : ~[a b] ⏎  ⏎ pairs [1 2 3 4 5 6]` | `[[1, 2], [3, 4], [5, 6]]` | [[1, 2], [3, 4], [5, 6]] | [[1, 2], [3, 4], [5, 6]] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | g05 | guide/README.md:104 | `sum : [x ~xs] ? ⏎ ⇥xs & x + (sum xs) \| x ⏎  ⏎ sum [1 2 3 4 5]` | `15` | 15 | 15 | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | r02 | guide/reference.md:454 | `[x y ? (x + y) ^ 2] 2 3` | `25` | 25 | 25 | ASMERR t.sn: 出せません: まだ出せない形です(lam) |  |
@@ -65,19 +59,19 @@
 | c05 | guide/list_cheat_sheet.md:9 | `m : 1 2 , 3 4 ⏎ m [5 6]` | `[[1, 2], [3, 4], [5, 6]]` | 一致 | 一致 | 一致 |
 | c06 | guide/list_cheat_sheet.md:10 | `xs : 1 2 ⏎ ys : 3 4 ⏎ xs ys` | `[1, 2, 3, 4]` | 一致 | 一致 | 一致 |
 | c07 | guide/list_cheat_sheet.md:11 | `[1 2 3] ' 0` | `1` | 一致 | 一致 | 一致 |
-| c08 | guide/list_cheat_sheet.md:12 | `0 @ [1 2 3]` | `1` | 一致 | 一致 | 断る |
+| c08 | guide/list_cheat_sheet.md:12 | `0 @ [1 2 3]` | `1` | 一致 | 一致 | 一致 |
 | c09 | guide/list_cheat_sheet.md:13 | `[1 2 3] ' -1` | `3` | 一致 | 一致 | 一致 |
-| c10 | guide/list_cheat_sheet.md:14 | `-1 @ [1 2 3]` | `3` | 一致 | 一致 | 断る |
+| c10 | guide/list_cheat_sheet.md:14 | `-1 @ [1 2 3]` | `3` | 一致 | 一致 | 一致 |
 | c11 | guide/list_cheat_sheet.md:15 | `[1 2 3] ' 1~` | `[2, 3]` | 一致 | 一致 | 一致 |
 | c12 | guide/list_cheat_sheet.md:16 | `[1 2 3] ' 2~` | `[3]` | 一致 | 一致 | 一致 |
-| c13 | guide/list_cheat_sheet.md:17 | `1~ @ [1 2 3]` | `[2, 3]` | 一致 | 一致 | 断る |
+| c13 | guide/list_cheat_sheet.md:17 | `1~ @ [1 2 3]` | `[2, 3]` | 一致 | 一致 | 一致 |
 | c14 | guide/list_cheat_sheet.md:18 | `i : 1 ⏎ [1 2 3] ' @i~` | `[2, 3]` | 一致 | 一致 | 一致 |
-| c15 | guide/list_cheat_sheet.md:19 | `i : 1 ⏎ @i~ @ [1 2 3]` | `[2, 3]` | 一致 | 一致 | 断る |
+| c15 | guide/list_cheat_sheet.md:19 | `i : 1 ⏎ @i~ @ [1 2 3]` | `[2, 3]` | 一致 | 一致 | 一致 |
 | c16 | guide/list_cheat_sheet.md:20 | `[1 2 3] ' 1` | `2` | 一致 | 一致 | 一致 |
 | c17 | guide/list_cheat_sheet.md:21 | `i : 1 ⏎ [1 2 3] ' @i` | `2` | 一致 | 一致 | 一致 |
-| c18 | guide/list_cheat_sheet.md:22 | `1 @ [1 2 3]` | `2` | 一致 | 一致 | 断る |
+| c18 | guide/list_cheat_sheet.md:22 | `1 @ [1 2 3]` | `2` | 一致 | 一致 | 一致 |
 | c19 | guide/list_cheat_sheet.md:23 | `[1 2 3 4] ' [1 ~ 3]` | `[2, 3, 4]` | 一致 | 一致 | 一致 |
-| c20 | guide/list_cheat_sheet.md:24 | `[1 ~ 3] @ [1 2 3 4]` | `[2, 3, 4]` | 一致 | 一致 | 断る |
+| c20 | guide/list_cheat_sheet.md:24 | `[1 ~ 3] @ [1 2 3 4]` | `[2, 3, 4]` | 一致 | 一致 | 一致 |
 | c21 | guide/list_cheat_sheet.md:25 | `[0 1] * 3` | `[0, 1, 0, 1, 0, 1]` | 一致 | 一致 | 一致 |
 | c22 | guide/list_cheat_sheet.md:26 | `[0 1] ^ 3` | `[[0, 1], [0, 1], [0, 1]]` | 一致 | 一致 | 一致 |
 | c23 | guide/list_cheat_sheet.md:27 | `~[1 2]` | `[[1, 2]]` | 一致 | 一致 | 一致 |

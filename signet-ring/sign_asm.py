@@ -4848,6 +4848,18 @@ def struct_args_by_name(nodes):
     if not sigs: return nodes
     return [rw(n) for n in nodes]
 
+def at_to_get(nodes):
+    """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
+    `k @ xs` は `xs ' k`。インタープリタも右(引く器)を先に評価するので、評価の順も同じ。"""
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "bin" and len(y) == 4 and y[1] == "@": return ("bin", "'", y[3], y[2])
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    return [rw(n) for n in nodes]
+
 def eq_struct_unit(nodes):
     """categorical_truth.md §7.2: `=`(と算術の `!=`)に構造体(字面か、字面の構造体を本体にした名前)を渡すと、中身は見ず `!_`。
     コンパイラは構造体を欄の値へ下ろす(1 欄の構造体はその値)ので、下ろす前の木で `!_` に置き換える。項に字面でない物があれば断る。"""
@@ -14250,6 +14262,7 @@ def main(argv):
         nodes_ = sign_interp.parse_source(src)
         nodes_ = dedup_defs(nodes_, path)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
+        nodes_ = at_to_get(nodes_)                            # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
