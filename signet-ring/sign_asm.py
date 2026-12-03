@@ -545,7 +545,25 @@ def expand_aliases(nodes):
         if isinstance(t, tuple):
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"):
                 mapseen_.clear(); ml_ = mapapp_(t[2]); mapseen_.clear(); m_ = ml_ or mapapp_(t[3]); mapseen_.clear()
-                if ml_ and t[1] in ("*", "/", "^"):
+                if ml_ and t[1] == "*":
+                    # 器の繰り返し: 実行時に置き場を取って写す(gen_list_rep)。写像の答えは、要素 1 つなら中身と同じ形・組み立てた器は返値の位置でしか作れないので、
+                    # 器に持ち上げる補助 _secm_0 の呼び(返る器)にしてから繰り返す
+                    l_ = rw(t[2]); u_ = l_
+                    while isinstance(u_, tuple) and u_[0] == "block" and len(u_) == 2: u_ = u_[1]
+                    if (u_[0] == "block" and len(u_) > 3 and u_[2] == "secmap") or (u_[0] == "seq" and u_[1][:1] and isinstance(u_[1][0], tuple) and u_[1][0][:1] == ("id",)):
+                        xsrc["_secm_0"] = ("_secm_0 : [h ~t] ? h (_secm_0 t)~\n", None)
+                        l_ = ("seq", [("id", "_secm_0"), l_])
+                    else: l_ = ("lift1", l_)                 # 要素 1 つの写像(中身と同じ形に書き直してある): 長さ 1 の器に持ち上げる
+                    return (t[0], t[1], l_, rw(t[3]))
+                if ml_ and t[1] == "^":
+                    l_ = rw(t[2]); u_ = l_
+                    while isinstance(u_, tuple) and u_[0] == "block" and len(u_) == 2: u_ = u_[1]
+                    if (u_[0] == "block" and len(u_) > 3 and u_[2] == "secmap") or (u_[0] == "seq" and u_[1][:1] and isinstance(u_[1][0], tuple) and u_[1][0][:1] == ("id",)):
+                        xsrc["_secm_0"] = ("_secm_0 : [h ~t] ? h (_secm_0 t)~\n", None)
+                        l_ = ("seq", [("id", "_secm_0"), l_])
+                    else: l_ = ("lift1", l_)
+                    return (t[0], t[1], l_, rw(t[3]))
+                if ml_ and t[1] in ("/", "^"):
                     # 器 * Int は繰り返し・器 / Int は分け・器 ^ Int は入れ子の繰り返し(器の答え。インタープリタの binop)。答えの長さが実行時の数で決まる器は、
                     # 返す器の大きさを出す時に決める作り(sret のスロット)では出せない(補助で組むと上界が収束しない)
                     raise AsmError("写像の点なしの答え(器)を `%s` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の数で決まる器)" % t[1])
@@ -556,8 +574,7 @@ def expand_aliases(nodes):
             if t[:1] == ("bin",) and len(t) == 4 and t[1] == "'" and isinstance(t[3], tuple) and t[3][:2] == ("post", "~") and isinstance(t[3][2], tuple) \
                     and t[3][2] == ("lit", 0) and scal_lit_(t[2]):
                 # 数の 0 番目からの切り出し(負の始まりはインタープリタで `!_`): 数は長さ 1 の器と同じに読めるので答えは長さ 1 の器(切り出しは段を変えない、原理8)。器に持ち上げる補助で出す
-                xsrc["_secm_0"] = ("_secm_0 : [h ~t] ? h (_secm_0 t)~\n", None)
-                return ("seq", [("id", "_secm_0"), rw(t[2])])
+                return ("lift1", rw(t[2]))
             if t[:1] == ("neg",) and len(t) == 2:
                 mapseen_.clear(); m_ = mapapp_(t[1]); mapseen_.clear()
                 if m_:                                  # 器の符号を反すのも型どおり `!_`(原理8)
@@ -1626,11 +1643,6 @@ class FnGen:
                     raise AsmError("Int を 0 番目から切り出す形(答えは長さ 1 の器)はまだ出せません")
                 self.gen(l); self.niche(); self.emit("mov x0, x13", "Int の切り出しは __"); return
         if op == "'": return self.gen_index(l, r)
-        if op in ("*", "/", "^") and self.prog.kind(r, self.kinds) == "I" and (self.map_result(l) or self.itail0(l)
-                or (self.prog.kind(l, self.kinds) == "L" and not self.prog.collapsible(l) and (self.prog.strip(l)[0] == "id"
-                    or (self.prog.strip(l)[0] == "seq" and self.prog.strip(l)[1][:1] and self.prog.strip(l)[1][0][:1] != ("id",))))):      # 名前・字面の器(呼びの答えは別の道)        # 書いた並びで `!_` が消えて 1 つ残る形(collapsible)は値として掛ける
-            # 器 * Int は繰り返し・器 / Int は分け・器 ^ Int は入れ子の繰り返し(答えは器。インタープリタの binop)。器を作る形はまだ無い
-            raise AsmError("器を `%s` で繰り返す・分ける形(答えは器)はまだ出せません" % op)
         if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^") and (self.map_result(l) or self.map_result(r) or self.itail0(l) or self.itail0(r)):
             # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8)。器と Int の算術は `!_`(map_args)、比べは持ち上げて比べる
             for y_ in (l, r):                       # 項は書いた順に評価する(呼びの働きを残す)。答えは捨てる
@@ -2083,6 +2095,18 @@ class FnGen:
     def load_list(self, n, rp, rl):
         """リスト・文字列を表す項 n の先頭の番地を rp へ、長さを rl へ。"""
         while n[0] == "block": n = n[1]
+        if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
+            return self.gen_list_rep(n[2], n[3], rp, rl)
+        if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
+            return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
+        if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
+            self.gen(n[1]); e_, d_ = self.prog.label(), self.prog.label()
+            if self.mu(n[1]): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % e_)
+            self.emit("sub sp, sp, #16", "長さ 1 の器の置き場"); self.emit("str x0, [sp]")
+            self.emit("mov %s, sp" % rp); self.emit("mov %s, #1" % rl); self.emit("b %s" % d_)
+            self.lines.append("%s:" % e_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl)
+            self.lines.append("%s:" % d_); self.alloca += 1
+            return
         tl = self.prog.tail_of(n) if n[0] == "bin" else None
         if tl is not None:
             inner, a = tl
@@ -2159,6 +2183,100 @@ class FnGen:
         self.emit("adrp %s, %s" % (rp, label), "リストの像(.rodata)")
         self.emit("add %s, %s, :lo12:%s" % (rp, rp, label))
         emit_imm(self.lines, rl, len(vals), "長さ")
+
+    def gen_list_nestop(self, op, l, c, rp, rl):
+        """器の入れ子の繰り返し `l ^ c`(c 個の l を並べた入れ子)と分け `l / c`(丈 ||l|| / c の群に分ける。余りは最後の群。type_system §3.2)。
+        答えは記述子 {ptr, len} の表で、内側は l の中を指す(写さない。器は書き換わらない)。表はこの関数の置き場に `sub sp` で取る。
+        c が `!_`・0 以下なら空(`!_`)。`/` は丈が 0(||l|| < c)だと元の器(入れ子でない)になり、種類が実行時に変わるので、長さが出す時に分かって ||l|| ≥ c の時だけ出す。"""
+        if op == "/":
+            L_ = None
+            u_ = self.prog.strip(l)
+            if u_[0] == "id" and u_[1] in self.prog.lists: L_ = len(self.prog.lists[u_[1]][1])
+            else:
+                vs_ = self.prog.list_values(l)
+                if vs_ is not None: L_ = len(vs_)
+                else:
+                    try: L_ = self.prog.static_len(l, {})
+                    except AsmError: L_ = None
+            c_ = self.prog.const_int(c)
+            if L_ is None or c_ is None or c_ <= 0 or L_ < c_:
+                raise AsmError("器の分け `l / n` は、器の長さと n が出す時に分かり、長さが n 以上の時だけ出せます(丈が 0 だと答えは入れ子でない元の器)")
+        self.load_list(l, "x9", "x10")
+        a_, b_ = self.tmp(), self.tmp()
+        self.emit("str x9, [x29, #%d]" % self.off(a_), "元の器"); self.emit("str x10, [x29, #%d]" % self.off(b_))
+        self.gen(c)
+        self.emit("ldr x9, [x29, #%d]" % self.off(a_)); self.emit("ldr x10, [x29, #%d]" % self.off(b_))
+        self.free(); self.free()
+        empty_, loop_, end_, done_ = (self.prog.label() for _ in range(4))
+        if self.mu(c): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % empty_, "回数が `!_`")
+        self.emit("cmp x0, #0"); self.emit("b.le %s" % empty_, "0 以下は空")
+        if op == "^":
+            emit_imm(self.lines, "x14", 50000000); self.emit("cmp x0, x14"); self.emit("b.hi %s" % empty_, "大きすぎる表は作らない(`!_`)")
+        self.emit("mov x11, x0", "記述子の数")
+        self.emit("lsl x12, x11, #4"); self.emit("add x12, x12, #15"); self.emit("and x12, x12, #0xfffffffffffffff0")
+        self.emit("sub sp, sp, x12", "記述子の表の置き場(この関数が返るまで)"); self.emit("mov x12, sp")
+        self.emit("mov x14, #0")
+        if op == "/": self.emit("udiv x16, x10, x11", "丈 = ||l|| / n")
+        self.lines.append("%s:" % loop_)
+        self.emit("cmp x14, x11"); self.emit("b.hs %s" % end_)
+        if op == "^":
+            self.emit("lsl x13, x14, #4"); self.emit("add x13, x12, x13"); self.emit("stp x9, x10, [x13]", "内側 = 元の器(写さない)")
+        else:
+            self.emit("mul x13, x14, x16"); self.emit("add x13, x9, x13, lsl #3", "群の先頭")
+            self.emit("sub x15, x11, #1"); self.emit("cmp x14, x15"); self.emit("mov x15, x16")
+            nl_ = self.prog.label()
+            self.emit("b.ne %s" % nl_); self.emit("mul x15, x14, x16"); self.emit("sub x15, x10, x15", "最後の群は余りまで")
+            self.lines.append("%s:" % nl_)
+            self.emit("lsl x0, x14, #4"); self.emit("add x0, x12, x0"); self.emit("stp x13, x15, [x0]")
+        self.emit("add x14, x14, #1"); self.emit("b %s" % loop_)
+        self.lines.append("%s:" % end_)
+        self.emit("mov x14, x12"); self.emit("mov x16, x11")
+        self.emit("mov %s, x14" % rp); self.emit("mov %s, x16" % rl, "表と記述子の数"); self.emit("b %s" % done_)
+        self.lines.append("%s:" % empty_)
+        self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "空(`!_`)")
+        self.lines.append("%s:" % done_)
+        self.alloca += 1
+
+    def gen_list_rep(self, l, c, rp, rl):
+        """器の繰り返し `l * c`(type_system: `s * n`、インタープリタの binop の a * b)。答えの長さ ||l|| × c は実行時に決まるので、
+        この関数の置き場に `sub sp` で取って写す(関数が返るまで生きる)。c が `!_` なら l のまま(Int の `!_` は単位元)、c が 0 以下・l が空なら空(`!_`)。
+        `!_` の要素もそのまま写す(インタープリタと同じ)。5000 万要素を超える器は、インタープリタはエラーで止まる(実装の守り)。
+        出す時に回数と長さが分かって超えるなら断り、実行時に超えたら `!_` にする【実装】。"""
+        c_ = self.prog.const_int(c); u_ = self.prog.strip(l)
+        L_ = len(self.prog.lists[u_[1]][1]) if u_[0] == "id" and u_[1] in self.prog.lists else None
+        if c_ is not None and L_ is not None and L_ * c_ > 50000000:
+            raise AsmError("器の繰り返しの答えが大きすぎます(5000 万要素を超える。インタープリタも止まる)")
+        self.load_list(l, "x9", "x10")
+        a_, b_ = self.tmp(), self.tmp()
+        self.emit("str x9, [x29, #%d]" % self.off(a_), "繰り返す器"); self.emit("str x10, [x29, #%d]" % self.off(b_))
+        self.gen(c)
+        self.emit("ldr x9, [x29, #%d]" % self.off(a_)); self.emit("ldr x10, [x29, #%d]" % self.off(b_))
+        self.free(); self.free()
+        keep_, empty_, loop_, wrap_, end_, done_ = (self.prog.label() for _ in range(6))
+        if self.mu(c):
+            self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % empty_, "回数が `!_`: 器と `!_` の算術は `!_`(Int でない側は単位元にならない)")
+        self.emit("cmp x0, #0"); self.emit("b.le %s" % empty_, "0 回以下は空")
+        self.emit("cbz x10, %s" % empty_)
+        emit_imm(self.lines, "x14", 50000000)
+        self.emit("udiv x11, x14, x10"); self.emit("cmp x0, x11"); self.emit("b.hi %s" % empty_, "大きすぎる(5000 万要素を超える)器は作らない(`!_`)")
+        self.emit("mul x11, x10, x0", "長さ = ||器|| × 回数")
+        self.emit("lsl x12, x11, #3"); self.emit("add x12, x12, #15"); self.emit("and x12, x12, #0xfffffffffffffff0")
+        self.emit("sub sp, sp, x12", "答えの置き場(この関数が返るまで)"); self.emit("mov x12, sp")
+        self.emit("mov x14, #0"); self.emit("mov x16, #0")
+        self.lines.append("%s:" % loop_)
+        self.emit("cmp x14, x11"); self.emit("b.hs %s" % end_)
+        self.emit("ldr x13, [x9, x16, lsl #3]"); self.emit("str x13, [x12, x14, lsl #3]")
+        self.emit("add x14, x14, #1"); self.emit("add x16, x16, #1"); self.emit("cmp x16, x10"); self.emit("b.lo %s" % loop_)
+        self.emit("mov x16, #0"); self.emit("b %s" % loop_)
+        self.lines.append("%s:" % end_)
+        self.emit("mov x14, x12"); self.emit("mov x16, x11")
+        self.emit("mov %s, x14" % rp); self.emit("mov %s, x16" % rl, "先頭と長さ(rp・rl が x11・x12 のこともあるので、一度よけてから)"); self.emit("b %s" % done_)
+        self.lines.append("%s:" % keep_)
+        self.emit("mov %s, x9" % rp); self.emit("mov %s, x10" % rl); self.emit("b %s" % done_)
+        self.lines.append("%s:" % empty_)
+        self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "空(`!_`)")
+        self.lines.append("%s:" % done_)
+        self.alloca += 1
 
     def solid_items(self, l): return self.prog.solid_seq(l, self.kinds)
 
@@ -2293,6 +2411,7 @@ class FnGen:
         while x[0] == "block" and len(x) == 2: x = x[1]
         if x[0] == "block" and len(x) > 4 and x[2] == "secmap" and x[4]: return False         # 必ず当てられる写像(字面の実引数がある): 答えの器の長さ 0 は要素が消えただけ(`[< 0,] a 1`)
         if x[0] == "block" and len(x) > 3 and x[2] == "secmap": return True                  # 要素を並べた写像(`[* 2,] 5`)
+        if x[0] == "lift1": return True                # 長さ 1 の器に持ち上げた物(計算の答えの器)
         if x[0] == "bin" and x[1] == "&" and isinstance(x[2], tuple) and x[2][0] == "block" and len(x[2]) > 3 and x[2][2] == "sh" \
                 and isinstance(x[2][3], tuple) and x[2][3][:1] == ("secmap",): return True       # 計算の答え 1 つを写す写像(`[* 2,] (a + 1)`)
         x = self.prog.strip(x)
@@ -3139,7 +3258,15 @@ class FnGen:
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
         if vk == "C": return self.gen_char_value(v)
+        if self.name != "_.main" and self.rt_alloc(v):
+            raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください)")
         self.load_list(v, "x0", "x1")
+
+    def rt_alloc(self, v):
+        """v が、この関数の置き場(`sub sp`)に作る器か(gen_list_rep・gen_list_nestop・lift1)。関数から返すと置き場が消える"""
+        while v[0] == "block" and len(v) == 2: v = v[1]
+        if v[0] == "lift1": return True
+        return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) == "L" and self.prog.kind(v[3], self.kinds) == "I"
 
     # ---- 規則(レンジ) {start, step, end}: メモリ上に無く、3 本のレジスタで値渡し ----
     def emit_rule_count(self, rs, rst, re_, dst):
@@ -6351,6 +6478,11 @@ class Program:
         入れ子を展開すると内側が平らに繋がるので、要素数は内側の長さの総和になる(外側の個数だけでは測れない)。"""
         while x[0] == "block": x = x[1]
         if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): return (max(x[1], 0), {})          # 回る回数を Int で見積もる引数(定数)
+        if x[0] == "lift1": return (1, {})                       # 数を持ち上げた長さ 1 の器
+        if x[0] == "bin" and x[1] == "*" and self.kind(x[2], {}) == "L" and self.const_int(x[3]) is not None:      # 器の繰り返し(回数が定数): ||器|| × 回数
+            r_ = self.size_of(x[2], f); c_ = max(self.const_int(x[3]), 0)
+            if r_ is None: return None
+            return (r_[0] * c_, {k_: v_ * c_ for k_, v_ in r_[1].items()})
         if intok and f is not None:
             r = self.int_size(x, f)
             if r is not None: return r
@@ -7221,11 +7353,25 @@ class Program:
             return e if e[0] == "seq" and self.solid_seq(e, env, lenient) is not None else None
         return None
 
+    def rep_left(self, l):
+        """器の繰り返し・分けの左に立てる器か: 名前・字面の器・持ち上げた数・写像の答え・切り出し。ほかの関数の呼び(`!_` が消えて 1 つ残る答え、
+        R24 の unwrap1 で値に戻す物)と、`!_` が消えて 1 つ残る並び(collapsible)は値として掛けるので当たらない"""
+        u = l
+        while isinstance(u, tuple) and u and u[0] == "block" and len(u) == 2: u = u[1]
+        if not isinstance(u, tuple) or not u: return False
+        if u[0] in ("id", "lift1"): return True
+        if u[0] == "bin" and u[1] == "'": return True
+        if u[0] == "seq" and u[1] and isinstance(u[1][0], tuple) and u[1][0][:1] == ("id",) and isinstance(u[1][0][1], str):
+            return u[1][0][1].startswith("_secm_")
+        if u[0] in ("seq", "block") and not self.collapsible(u): return True
+        return False
+
     def kind(self, n, env):
         """式の種類: "I" = Int(か `__`)、"L" = Int のリスト。env は仮引数の種類。"""
         k = n[0]
         if k == "block": return self.kind(n[1], env)
         if k == "looptrap" or k == "unwrap1": return "I"
+        if k == "lift1": return "L"                    # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
@@ -7284,6 +7430,8 @@ class Program:
                 if x is not None and self.kind(x, env) not in ("I", "?"): raise AsmError("規則の端点・歩幅は Int だけです")
             return "R"
         if k == "bin" and n[1] == "*" and self.str_value(n) is not None: return "S"      # Char * 定数 Int
+        if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "L"     # 器の繰り返し(実行時に置き場を取る。gen_list_rep)。`!_` が消えて 1 つ残る並び(collapsible)は値として掛ける
+        if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
         if k == "bin" and n[1] == "+" and self.kind(n[2], env) == "C" and self.kind(n[3], env) == "C": return "C"      # Char + Char は文字コードの和(範囲の外は __)
         if k == "bin" and n[1] in ("+", "-") and self.kind(n[2], env) == "C" and self.kind(n[3], env) in ("I", "?"): return "C"      # Char ± Int は Char(`0u30 + n`。範囲の外は __)
@@ -8133,7 +8281,7 @@ class Program:
             out.append(("name", fresh, None))
             for k, nm in enumerate(names):
                 mapping[nm] = ("block", ("bin", "'", ("id", fresh), ("lit", k)))
-            if dflt: mapping[dflt] = ("block", ("bin", "'", ("id", fresh), ("post", "~", ("lit", len(names))))) if names else ("id", fresh)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
+            if dflt: mapping[dflt] = ("block", ("bin", "'", ("id", fresh), ("post", "~", ("lit", len(names))))) if names else ("id", fresh)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
             for j, nm in enumerate(back):
                 if nm in mapping or nm == dflt: raise AsmError("%s: 括りの中の名前が重なっています" % fname)
                 rr = mapping[dflt] if dflt else ("id", fresh)

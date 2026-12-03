@@ -11,7 +11,7 @@ w1: strict=22           default=22           sasm=22
 w2: strict=10           default=10           sasm=10            
 w3: strict=!_           default=!_           sasm=!_            
 w4: strict=!_           default=!_           sasm=!_            
-w5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の  <<<
+w5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=[10, 12, 10, 12]
 w6: strict=!_           default=!_           sasm=!_            
 w7: strict=!_           default=!_           sasm=!_            
 w8: strict=20           default=20           sasm=20            
