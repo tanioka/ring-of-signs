@@ -30,3 +30,7 @@ g9§xs : 1.0 2.5⏎ys : 3 4⏎xs~ ys~
 g10§f : xs ? xs~ 2⏎f [1.5 2.5]
 g11§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎bf 3 [1.0]
 g12§f : xs ? (xs ' 0) + 1.0⏎xs : 1.5 2.5⏎f xs
+k1§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎bf 0 [1]
+k2§g : n acc x ?⏎⇥⇥n = 0 : acc⏎⇥⇥g (n - 1) (acc~ x) x⏎⏎g 2 [1] 1.5
+k3§g : n acc x ?⏎⇥⇥n = 0 : acc⏎⇥⇥g (n - 1) (acc~ x) x⏎⏎g 2 [1] 7
+k4§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5 2)⏎⏎bf 2 [1]
