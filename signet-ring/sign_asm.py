@@ -4297,6 +4297,10 @@ class FnGen:
         ただし `!=` `!==` は恒等射: 片方だけ `__` なら成り立ち、値は非 `__` 側。両方 `__` なら外れ(operator_table.md)。
         項はすべて Int か、すべて Char(Char の `__` は 0)。"""
         operands, ops = c[1], c[2]
+        if all(o_ in ("=", "==", "!=", "!==") for o_ in ops) and any(self.prog.strip(o_)[:1] == ("lift1",) for o_ in operands):
+            # 等しさは狭い側を持ち上げて比べる(原理8): 持ち上げた長さ 1 の器は中身で比べる
+            operands = [self.prog.strip(o_)[1] if self.prog.strip(o_)[:1] == ("lift1",) else o_ for o_ in operands]
+            c = (c[0], operands, ops) + tuple(c[3:])
         if any(o_ in ("<", "<=", ">", ">=") for o_ in ops) and any(self.map_result(o_) or self.itail0(o_) for o_ in operands):
             # 写像の答え(計算の答えの器)と Int の大小の比べは `!_`(原理8)。項は書いた順に評価する
             if len(ops) != 1: raise AsmError("写像の点なしの答えを連ねた大小の比べの項にする形はまだ出せません")
@@ -8281,7 +8285,8 @@ class Program:
             out.append(("name", fresh, None))
             for k, nm in enumerate(names):
                 mapping[nm] = ("block", ("bin", "'", ("id", fresh), ("lit", k)))
-            if dflt: mapping[dflt] = ("block", ("bin", "'", ("id", fresh), ("post", "~", ("lit", len(names))))) if names else ("id", fresh)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
+            if dflt: mapping[dflt] = ("block", ("bin", "'", ("id", fresh), ("post", "~", ("lit", len(names))))) if names else ("id", fresh)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
+            if dflt and not names: self.__dict__.setdefault("destr_rest", set()).add((fname, fresh))     # `[~xs]`: 数が来れば長さ 1 の器(原理8。fold_int_len が持ち上げる)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
             for j, nm in enumerate(back):
                 if nm in mapping or nm == dflt: raise AsmError("%s: 括りの中の名前が重なっています" % fname)
                 rr = mapping[dflt] if dflt else ("id", fresh)
@@ -8665,6 +8670,9 @@ class Program:
             return isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") and self.const_int(k_) in (0, -1)
         def walk(x, ps):
             if isinstance(x, tuple) and x:
+                if x[0] == "bin" and len(x) == 4 and x[1] in ("*", "^", "/") and itail_(x[2], ps) and not itail_(x[3], ps):
+                    l_ = self.strip(x[2])[2]                # 長さ 1 の器の繰り返し・分け(答えは器。原理8): 持ち上げてから
+                    return (x[0], x[1], ("lift1", self.strip(l_)), walk(x[3], ps))
                 if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (itail_(x[2], ps) or itail_(x[3], ps))) \
                         or (x[0] == "neg" and len(x) == 2 and itail_(x[1], ps)) \
                         or (x[0] == "cmp" and len(x[1]) == 2 and len(x[2]) == 1 and x[2][0] in ("<", "<=", ">", ">=") and any(itail_(y, ps) for y in x[1])):
@@ -8680,6 +8688,8 @@ class Program:
                         and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~"):
                     k_ = self.strip(x[3])[2]                                   # 末尾の切り出し `x ' k~`: `[x]` の k 番目から(k は 0 か -1 なら x、ほかは空で `!_`)
                     c_ = self.const_int(k_) if isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") else None
+                    if c_ == 0 and self.strip(x[2])[:1] == ("id",) and self.strip(x[2])[1] in ints_:
+                        return ("lift1", self.strip(x[2]))        # Int の 0 番目からの切り出しは長さ 1 の器(原理8)。返す所では数で返し、呼ぶ所で持ち上げる(liftret)
                     if c_ is not None: return self.strip(x[2]) if c_ == 0 else FOLDED_UNIT          # 負の始まり(`x ' -1~`)は `!_`(インタープリタと同じ)
                     k_ = walk(k_, ps)
                     return ("cases", [(("cmp", [("neg", ("lit", 1)), k_, ("lit", 0)], ["<=", "<="]), self.strip(x[2])), (None, ("id", "__"))])     # 枝の値の `!_` は次の行へ落ちるので、`!_` は既定の行に置く
@@ -8760,12 +8770,25 @@ class Program:
                 for y in x: locals_(y, out)
             return out
         self._folded = []; changed = False; out = []
+        ints_ = set()
         for n in self.nodes:
             pk_ = (lambda f: [guess.get(f, {}).get(sp[1]) for sp in n[2][1]]) if guess is not None else (lambda f: self.pkind[f])
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and (guess is not None or n[1] in self.pkind) and n[2][1] is not None:
                 ps = {sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
+                ints_.clear(); ints_.update({sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k == "I"} & ps)
+                dr_ = {p_ for (f_, p_) in getattr(self, "destr_rest", set()) if f_ == n[1]} & ints_
+                b0_ = n[2][2]
+                if dr_:                             # `[~xs]` に数だけが来る: 本体の xs は `xs ' 0~`(長さ 1 の器)と読む
+                    def dsub_(x):
+                        if isinstance(x, tuple) and x:
+                            if x[:1] == ("id",) and x[1] in dr_: return ("block", ("bin", "'", x, ("post", "~", ("lit", 0))))
+                            if x[:1] == ("lam",): return x
+                            return tuple(dsub_(y) if isinstance(y, (tuple, list)) else y for y in x)
+                        if isinstance(x, list): return [dsub_(y) for y in x]
+                        return x
+                    b0_ = dsub_(b0_)
                 if True:                            # 仮引数が無くても、数・文字の字面の添字・切り出しは畳む
-                    b2 = walk(n[2][2], ps)
+                    b2 = walk(b0_, ps)
                     if b2 != n[2][2]:
                         self._folded += [(n[1], i_) for i_, sp in enumerate(n[2][1]) if sp[0] == "name" and sp[1] in ps]
                         n = (n[0], n[1], (n[2][0], n[2][1], b2) + tuple(n[2][3:])) + tuple(n[3:]); changed = True
@@ -8774,8 +8797,57 @@ class Program:
                 if n2 != n: n = n2; changed = True
             out.append(n)
         if not changed: return False
-        self.nodes = out
+        self.nodes = self.lift_returns(out)
         return True
+
+    def lift_returns(self, nodes):
+        """lift1(数を長さ 1 の器に持ち上げた物)は関数の置き場に作るので、関数から返せない。返す所の lift1 は数のまま返し(`[x] ≅ x` の表し方)、
+        その関数(liftret)を呼ぶ所を lift1 で包む(呼ぶ側の置き場に持ち上げる)。返す所が liftret の呼びなら、その関数も liftret。"""
+        def ub(x):
+            while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+            return x
+        def rets(b):                                    # 返す所の項(枝の値・本体の根)
+            u = ub(b)
+            if isinstance(u, tuple) and u and u[0] == "cases":
+                out_ = []
+                for _, v in u[1]: out_ += rets(v)
+                return out_
+            return [u]
+        liftret = set(getattr(self, "liftret", set()))
+        def callee(x):
+            x = ub(x)
+            if isinstance(x, tuple) and x and x[0] == "seq" and x[1] and isinstance(x[1][0], tuple) and x[1][0][:1] == ("id",): return x[1][0][1]
+            return None
+        while True:
+            grew = False
+            for n in nodes:
+                if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and n[1] not in liftret:
+                    rs = rets(n[2][2])
+                    if any(isinstance(r, tuple) and r[:1] == ("lift1",) for r in rs) or any(callee(r) in liftret for r in rs):
+                        liftret.add(n[1]); grew = True
+            if not grew: break
+        if not liftret: return nodes
+        self.liftret = liftret
+        def wrap(x):                                    # liftret の呼びを lift1 で包む
+            if isinstance(x, tuple) and x:
+                if x[0] == "lift1": return ("lift1", wrap(x[1]))
+                y = tuple(wrap(z) if isinstance(z, (tuple, list)) else z for z in x)
+                if callee(y) in liftret and y[0] == "seq": return ("lift1", y)
+                return y
+            if isinstance(x, list): return [wrap(z) for z in x]
+            return x
+        def strip_ret(b):                               # 返す所の lift1 を外す(数のまま返す)
+            u = ub(b)
+            if isinstance(u, tuple) and u and u[0] == "cases":
+                return (u[0], [(c, strip_ret(v)) for c, v in u[1]]) + tuple(u[2:])
+            if isinstance(u, tuple) and u[:1] == ("lift1",): return u[1]
+            return b
+        out = []
+        for n in nodes:
+            n = wrap(n)
+            if n[0] == "def" and n[1] in liftret: n = (n[0], n[1], (n[2][0], n[2][1], strip_ret(n[2][2])) + tuple(n[2][3:])) + tuple(n[3:])
+            out.append(n)
+        return out
 
     def fold_nest_pick(self):
         """`((x 2) 3) ' 0` のように、中身が全部 `__` にならない入れ子の並びの字面から、定数の添字で入れ子の並びを選ぶ形は、選んだ内側の並び `(x 2)` に
@@ -9186,6 +9258,18 @@ class Program:
                     try:
                         if self.dom(n[2][2], n[1]) == "U" and self.maybe(n[2][2]): self.uflagfns.add(n[1])
                     finally: self.cur_fn, self.rng = oc_, orng_
+        for n in self.nodes:                             # 関数の置き場に作る器(繰り返し・分け・持ち上げ)を返す関数は出せない(返ると置き場が消える)
+            if n[0] == "def" and n[1] in self.fns and n[1] in self.live and n[2][0] == "lam":
+                env_ = dict(zip(self.fns[n[1]], self.pkind.get(n[1], [])))
+                def rets_(b):
+                    while isinstance(b, tuple) and b and b[0] == "block" and len(b) == 2: b = b[1]
+                    if isinstance(b, tuple) and b and b[0] == "cases": return [r for _, v in b[1] for r in rets_(v)]
+                    return [b]
+                for r in rets_(n[2][2]):
+                    try:
+                        bad_ = r[:1] == ("lift1",) or (r[0] == "bin" and r[1] in ("*", "^", "/") and self.kind(r, env_) in ("L", "N") and self.kind(r[2], env_) == "L")
+                    except AsmError: bad_ = False
+                    if bad_: raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください) [関数 %s の中]" % n[1])
         for n in self.nodes:
             if n[0] == "def" and n[1] in self.fns and n[1] in self.live and n[1] not in done and n[2][0] == "lam":
                 done.add(n[1])
