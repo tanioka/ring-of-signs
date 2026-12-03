@@ -4443,6 +4443,13 @@ class FnGen:
             raise AsmError("比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはまだ出せません)")
         isc = ck == "C"
         doms = ["I"] * len(operands) if isc else [self.prog.dom(o_, self.name) for o_ in operands]      # UInt の域(比べは向きによらず数学の値で。type_system.md §3.6)
+        if not isc and getattr(self.prog, "uint_on", False):                # 読んだ語(`@p`)の域は相手が決める(type_system.md §1)
+            fr_ = None if self.name == "_.main" else self.name
+            raw_ = [self.prog._dom(o_, fr_) == "R" for o_ in operands]
+            if any(raw_):
+                oth_ = [d_ for d_, r_ in zip(doms, raw_) if not r_]
+                pick_ = "U" if "U" in oth_ else "I"
+                doms = [pick_ if r_ else d_ for d_, r_ in zip(doms, raw_)]
         if "M" in doms: raise AsmError("UInt(`0r`・`0b`)と Int の両方が来うる項の比べはまだ出せません(域で答えが変わります。type_system.md §3.6)")
         UCC = {"lt": "lo", "le": "ls", "gt": "hi", "ge": "hs", "eq": "eq", "ne": "ne"}
         if not isc:
@@ -6170,6 +6177,8 @@ class Program:
     # 返すのは "U"(UInt)・"I"(Int ほか)・"M"(両方が来うる)。UInt の字面が 1 つも無いプログラムはいつも "I"(出す命令は前と同じ)
     @staticmethod
     def _dj(a, b):
+        if a == "R" and b not in (None, "R"): return b      # 読んだ語(R)は、ほかの域と合わせればその域(相手が決める)
+        if b == "R" and a not in (None, "R"): return a
         if a is None: return b
         if b is None or a == b: return a
         return "M"
@@ -6232,7 +6241,8 @@ class Program:
         if "uint_on" not in self.__dict__: self.uint_prep()          # collect より前に訊かれた時(定数の畳み込み): 字面と値の定義だけで
         if not self.uint_on: return "I"
         if f == "_.main": f = None
-        return self._dom(n, f) or "I"
+        r_ = self._dom(n, f)
+        return "I" if r_ in (None, "R") else r_
 
     def param_const(self, f, j):
         """関数 f の j 番目の仮引数に、呼ぶ所がどれも同じ定数(番地か数)を渡すなら、その値。関数の名前を値として使う所があれば None"""
@@ -6375,7 +6385,12 @@ class Program:
                     if a_ == b_ == "A" and op in ("+", "-", "%", "&&", "||", ";;"): return "A"
                     if a_ == "A" and b_ == "I" and op in ("*", "<<"): return "A"
                     return "I"
-            elif op in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;"): return self._dom(n[2], f, d + 1, m)
+            elif op in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;"):
+                a_ = self._dom(n[2], f, d + 1, m)
+                if a_ == "R":                                     # 読んだ語は相手の演算が型を決める(type_system.md §1)。相手も語なら Int
+                    b_ = self._dom(n[3], f, d + 1, m)
+                    return "I" if b_ in (None, "R") else b_
+                return a_
             if op == "&": return self._dom(n[3], f, d + 1, m)
             if op == "#": return self._dom(n[2], f, d + 1, m) if m == "A" else "I"      # 書き込みの答えは番地(左)
             if op == "|":                                         # 左が `!_` になりえなければ、答えはいつも左
@@ -6391,8 +6406,15 @@ class Program:
             if op in ("|", ";"): return self._dj(self._dom(n[2], f, d + 1, m), self._dom(n[3], f, d + 1, m))
             if op == "'": return self._dom(n[2], f, d + 1, m)                 # 器の要素の域
             return "I"
-        if k == "cmp": return self._dom(n[1][-2], f, d + 1, m) if len(n[1]) >= 2 else None
-        if k == "input" and m == "U":                     # `@番地`: UInt だけを書く定数の番地の読みは UInt(cell_doms)
+        if k == "cmp":
+            if len(n[1]) < 2: return None
+            a_ = self._dom(n[1][-2], f, d + 1, m)
+            if a_ == "R":
+                b_ = self._dom(n[1][-1], f, d + 1, m)
+                return "I" if b_ in (None, "R") else b_
+            return a_
+        if k == "input" and m == "U": return "R"          # `@番地` の語は種類を持たず、相手の演算が決める(type_system.md §1・alpha1 R62。書いた値の域では読まない)
+        if k == "input" and m == "U":                     # (前の読み: UInt だけを書く定数の番地の読みは UInt、cell_doms)
             c_ = self.aconst(n[1])
             if c_ is not None and c_ != "unit": return self.cell_doms().get(c_[0], "I")
             a1_ = n[1]
@@ -7987,9 +8009,9 @@ class Program:
                 if self.kind(n, env_) == "D": return self.maybe(n[2]) and self.maybe(n[3])      # Float の算術は溢れない(inf): `!_` の項は消えるだけ
             except AsmError: pass
         if k == "input":
-            if getattr(self, "uint_on", False) and self.dom(n, self.cur_fn) == "U": return False     # UInt の読み: 64 ビットは全部値(§5.8 データの側から `!_` は来ない)
+            if getattr(self, "uint_on", False): return False      # UInt を使うプログラムの読み: 64 ビットは全部値(§5.8 データの側から `!_` は来ない。Int の niche のビットはインタープリタが UInt で読む)
             return True                     # 読んだ 64 ビットがたまたま __ の型(印)かもしれない
-        if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n[2], self.cur_fn) == "U":
+        if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n, self.cur_fn) == "U":      # 域は左が決める(左が読んだ語なら相手が決める)
             op, l, r = n[1], n[2], n[3]
             if op in ("+", "-", "*", "&&", "||", ";;"): return self.maybe(l) and self.maybe(r)        # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
             rr = self.strip(r)
@@ -9567,7 +9589,7 @@ class Program:
                     g.row_disarm(); g.emit("b %s" % el_); g.lines.append("%s:" % cl_)
                     if i == len(exprs) - 1: g.niche(); g.emit("mov x0, x13", "打ち切った行の答えは `!_`(V10)")
                     g.lines.append("%s:" % el_)
-                if i == len(exprs) - 1 and tk == "I" and self.dom(e) == "U" and not g.mu(e):
+                if i == len(exprs) - 1 and tk == "I" and (self.dom(e) == "U" or (self.uint_on and self._dom(e, None) == "R")) and not g.mu(e):
                     g.emit("mov x2, #0x55", "根の答えは `!_` になりえない UInt(x0 が 2^63 でも値。--target=bare の試験の約束)")
                 elif rq:
                     sk_ = self.label(); g.niche(); g.emit("cmp x0, x13"); g.emit("b.ne %s" % sk_); g.emit("cbz x17, %s" % sk_, "印 0 なら `!_`")
