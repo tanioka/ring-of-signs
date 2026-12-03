@@ -8,7 +8,7 @@ _ARITH, _FAST = S.arith, S.FAST[0]
 def needs_utf32(src):                                          # ASCII でない文字(日本語など)を使う源は --charset=utf32 を付けて走らせる(仕様: 既定の ascii では U+0080 以上はコンパイルエラー。option_ms_schema.md §4.2)
     return any(ord(c) > 127 for c in src)
 def interp(src, strict):
-    S.CHARSET[0] = "utf32" if needs_utf32(src) else "ascii"
+    S.CHARSET[0] = "utf32" if needs_utf32(src) else "ascii"; S.CHARSET_CLI[0] = S.CHARSET[0]
     S.STRICT_GATES = strict
     ci = CHECKINT and not strict
     S.INTCHK[0] = ci; S.arith = S.arith_checked if ci else _ARITH

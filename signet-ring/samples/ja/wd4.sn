@@ -1,9 +1,9 @@
 `wordfreq.sn — 標準入力の英単語を数えて、多い順に上から TOPN 個を出す(単語の頻度表)。インタープリタでもコンパイラでも同じ出力`
-`  printf 'the cat and the hat\nThe end\n' | python3 sign_interp.py wordfreq.sn`
+`  printf 'the cat and the hat\nThe end\n' | python3 sign_interp.py ja/wordfreq.sn`
 `  英字の続きを 1 語とし、大文字は小文字にそろえる(英字以外は区切り)。1 語は 31 字まで(越えた分は捨てる)、語の種類は MAXW まで`
 `  同じ回数なら、先に出てきた語が先`
 
-`std.sn`@~
+`../std.sn`@~
 
 TOPN : 10
 MAXW : 256
@@ -34,8 +34,11 @@ add : c ?
 	seq2 (arr_set CUR (@CL) c) (CL # ((@CL) + 1))
 
 `表の k 番目から CUR を探し、あれば回数を 1 足す。無ければ表の終わりに足す(表がいっぱいなら捨てる)`
+lt0 : a b ?
+	(@(a + (STD_W4 * 0))) < (@(b + (STD_W4 * 0))) : 1
+	0
 find : k ?
-	(seq4 (print `[`) (print_int k) (print_int (str_eq CUR (slot k))) (print_int (str_cmp CUR (slot k)))) < 0 : 0
+	(seq7 (print `[`) (print_int k) (print `:`) (print_int (std_scmp CUR (slot k) 0)) (print_int (lt0 CUR (slot k))) (print_int (str_cmp CUR (slot k))) (print `]`)) < 0 : 0
 	k >= (@NW) : insert k
 	(str_eq CUR (slot k)) = 1 : arr_set COUNT k ((arr_get COUNT k) + 1)
 	find (k + 1)

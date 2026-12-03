@@ -193,6 +193,43 @@ def file_layer(path):
         cur = nxt
     LAYER_CACHE[d] = lay
     return lay
+CHARSET_CLI = [None]                          # コマンド行の --charset(実装の決め: option.ms より先に効く。仕様に無い上書き)
+CHARSET_CACHE = {}
+def file_charset(path):
+    """option_ms_schema.md §4.2・§6: ファイルの置き場から親へ option.ms を探し、いちばん近い `charset : …` を使う(`inherit : false` の所で止める)。
+    どこにも無ければ既定の ascii。コマンド行の --charset があればそれ(実装の決め)。ファイルの無い入力(REPL など)は今いるフォルダから探す"""
+    if CHARSET_CLI[0]: return CHARSET_CLI[0]
+    d = os.path.dirname(os.path.abspath(path)) if path else os.getcwd()
+    if d in CHARSET_CACHE: return CHARSET_CACHE[d]
+    cs, cur = "ascii", d
+    while True:
+        f = os.path.join(cur, "option.ms")
+        if os.path.isfile(f):
+            try: txt = open(f, encoding="utf-8").read()
+            except Exception: txt = ""
+            m = re.search(r"^charset\s*:\s*`?(ascii|utf32)`?\s*$", txt, re.M)
+            if m: cs = m.group(1); break
+            if re.search(r"^inherit\s*:\s*false\s*$", txt, re.M): break
+        nxt = os.path.dirname(cur)
+        if nxt == cur: break
+        cur = nxt
+    CHARSET_CACHE[d] = cs
+    return cs
+def check_charset(nodes, path):
+    """option_ms_schema.md §4.2: charset が ascii のとき、U+0080 以上の文字を書けばコンパイルエラー(文字・文字列の字面)。処理系も同じく断る"""
+    if file_charset(path) != "ascii": return
+    bad = []
+    def walk(x):
+        if bad: return
+        if isinstance(x, tuple):
+            if x[:1] == ("lit",) and len(x) >= 2 and isinstance(x[1], str) and any(ord(c) > 127 for c in x[1]): bad.append(x[1]); return
+            for y in x: walk(y)
+        elif isinstance(x, list):
+            for y in x: walk(y)
+    walk(nodes)
+    if bad:
+        raise SyntaxError("charset が ascii(既定)のとき、U+0080 以上の文字は書けません(`%s`。option_ms_schema.md §4.2)。日本語などを使うファイルは、"
+                          "置き場の option.ms に `charset : `utf32`` を書きます(コマンド行の --charset=utf32 でも)" % bad[0][:20])
 def l4_block(what):
     """R62: layer 4 のファイルでは、番地の算術・ビット・順序と、そこに直に書いた `0x…` は `!_` で、warning で知らせる(名前は §5 Q66 のまだで、仮の名前)"""
     if not STRICT_GATES: return False
@@ -7067,6 +7104,7 @@ def run(src, env=None):
     DEFERRED.clear() if fresh else None
     (CUT_SEEN.clear(), DUP_SEEN.clear(), OVF_SEEN.clear(), NOTE_SEEN.clear()) if fresh else None
     nodes = parse_source(src, defer=STRICT_GATES and fresh)
+    check_charset(nodes, IMPORT_STACK[-1] if IMPORT_STACK else None)      # charset が ascii のファイルに U+0080 以上の文字は書けない(§4.2)
     if STRICT_GATES and fresh: DEPTH_GATE[0] = depth_gate_limit(nodes, src); DEPTH_TICK[0] = 0
     dups_ = set()
     if fresh or env.parent is None:                              # 設計者の答え 2026-11-25(#302 の 2): ファイルのいちばん外の同じ名前の定義は断らず、知らせて、その名前は `!_`(どの定義も使わない。枚を跨ぐ同名も同じ)
@@ -7225,7 +7263,7 @@ def _tool(name):                                  # 同じフォルダの道具(
 def _cli():                                       # コマンド行の入口(`python sign_interp.py …` と、翻訳済みの本体を読むだけの起動口 `sign.py` の両方から呼ぶ)
     global LAYER, STRICT_GATES, OPT
     for _a in [a for a in sys.argv if a.startswith("--charset=")]:
-        CHARSET[0] = "utf32" if _a[10:] == "utf32" else "ascii"
+        CHARSET[0] = "utf32" if _a[10:] == "utf32" else "ascii"; CHARSET_CLI[0] = CHARSET[0]
         if "--asm" not in sys.argv: sys.argv.remove(_a)           # --asm の組み立ては自分で読む
     for stream in (sys.stdout, sys.stderr):             # 端末の文字コードで表せない文字があっても落ちない
         try: stream.reconfigure(errors="replace")
@@ -7343,6 +7381,7 @@ def _cli():                                       # コマンド行の入口(`py
         def main():
             try:
                 IMPORT_STACK.append(os.path.abspath(sys.argv[1]))
+                CHARSET[0] = file_charset(sys.argv[1])          # 文字の域の上限は、走らせるファイルの charset(option.ms。--charset が先)
                 with open(sys.argv[1], encoding="utf-8") as fh: src_ = fh.read()
                 if not STRICT_GATES and not OPT and PAR[0] is None: res, _ = run_default(src_, sys.argv[1])      # 既定: --strict の値の段で(読む段が断る源は前からの既定の読みで)
                 else: res = run(src_)

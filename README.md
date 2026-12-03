@@ -14,7 +14,7 @@
 
 ```bash
 cd countersign && python3 sign_interp.py --version
-cd signet-ring && python3 sign_interp.py samples/primes.sn
+cd signet-ring && python3 sign_interp.py samples/ja/primes.sn
 ```
 
 ## 仕様

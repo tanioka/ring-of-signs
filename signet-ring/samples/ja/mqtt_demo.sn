@@ -1,9 +1,9 @@
 `mqtt_demo.sn — MQTT の見本。ブローカーにつないで sign/in を購読し、sign/count に 0〜4 を 1 秒おきに出す。sign/in に誰かが出したものを画面に出す。
-`  ブローカー(例 Mosquitto)を動かしておき: python3 sign_interp.py mqtt_demo.sn --net=local          (HOST・PORT は下で書き換える)
+`  ブローカー(例 Mosquitto)を動かしておき: python3 sign_interp.py ja/mqtt_demo.sn --net=local          (HOST・PORT は下で書き換える)
 `  別の端末から: mosquitto_pub -t sign/in -m hello     /     mosquitto_sub -t sign/count
 `  暗号化(8883 番など)は、つないだあとに TLS_START(ネットワーク装置の番号 13)を呼ぶ。ユーザー名・パスワードは mqtt_connect_auth。
 
-`mqtt.sn`@~
+`../mqtt.sn`@~
 
 HOST : `127.0.0.1`
 PORT : 1883

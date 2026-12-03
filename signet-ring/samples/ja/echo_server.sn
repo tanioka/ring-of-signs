@@ -1,8 +1,8 @@
 `echo_server.sn — Sign で書いた TCP のエコーサーバー。PORT で待ち受け、つないできた相手が送ったものをそのまま返す。1 つの接続が閉じたら終わる。
-`  python3 sign_interp.py echo_server.sn --net=local         (自分のパソコンの中だけ。別の端末から:  nc 127.0.0.1 9000)
+`  python3 sign_interp.py ja/echo_server.sn --net=local         (自分のパソコンの中だけ。別の端末から:  nc 127.0.0.1 9000)
 `  他のパソコンからも受けたいときは --net(待ち受けが 0.0.0.0 になる。ファイアウォールとつなぐ相手に注意)
 
-`std.sn`@~
+`../std.sn`@~
 
 PORT : 9000
 NET : 4x09900000
