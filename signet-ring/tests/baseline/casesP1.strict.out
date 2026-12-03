@@ -28,7 +28,7 @@ g7: strict=[1.0, 2.5, 3.5] default=[1.0, 2.5, 3.5] sasm=[1.0, 2.5, 3.5]
 g8: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 g9: strict=[1.0, 2.5, 3.0, 4.0] default=[1.0, 2.5, 3.0, 4.0] sasm=[1.0, 2.5, 3.0, 4.0]
 g10: strict=[1.5, 2.0, 2.5] default=[1.5, 2.0, 2.5] sasm=[1.5, 2.0, 2.5]
-g11: strict=[1.0, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
+g11: strict=[1.0, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5] sasm=[1.0, 1.5, 1.5, 1.5]
 g12: strict=[2.5, 2.5]   default=[2.5, 2.5]   sasm=END trap        <<<
 k1: strict=1            default=1            sasm=1             
 k2: strict=[1.0, 1.5, 1.5] default=[1.0, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
@@ -43,3 +43,5 @@ c6: strict=`yz`         default=`yz`         sasm=`yz`
 u1: strict=7            default=7            sasm=7             
 u2: strict=!_           default=!_           sasm=!_            
 u3: strict=6            default=6            sasm=6             
+f1: strict=[2.5, 1.5, 1.5, 1.5] default=[2.5, 1.5, 1.5, 1.5] sasm=[2.5, 1.5, 1.5, 1.5]
+f2: strict=2.5          default=2.5          sasm=2.5           
