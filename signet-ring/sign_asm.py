@@ -13373,13 +13373,10 @@ def main(argv):
         print("エラー: %s を読めません(%s)" % (path, e), file=sys.stderr); return 1
     try:
         import sign_interp
-        if charset is None:                                    # 指定が無ければ、プログラムと同じフォルダの option.ms の `charset : \`utf32\`` を見る(既定は ascii)
-            charset = "ascii"
-            try:
-                om = open(os.path.join(os.path.dirname(os.path.abspath(path)), "option.ms"), encoding="utf-8").read()
-                m = re.search(r"^charset\s*:\s*`?(ascii|utf32)`?", om, re.M)
-                if m: charset = m.group(1)
-            except OSError: pass
+        if charset is None:                                    # 指定が無ければ、プログラムの置き場から親へ option.ms の `charset : \`utf32\`` を探す(継承。既定は ascii。option_ms_schema.md §6)
+            sign_interp.CHARSET_CLI[0] = None
+            charset = sign_interp.file_charset(path)
+        else: sign_interp.CHARSET_CLI[0] = charset
         sign_interp.CHARSET[0] = charset
         if STRICT[0]:                                          # --strict: 先に --strict の読む段を通す(断りはファイルごと止め、アセンブリを出さない)
             ok_, msgs_ = sign_interp.strict_read(src, path)

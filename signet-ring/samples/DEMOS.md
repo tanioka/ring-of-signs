@@ -1,13 +1,13 @@
 # 新しい見本(2026-11-29)
 
-どれも既定のモードで動かします。`std.sn` と同じフォルダに置いてください。
+どれも既定のモードで動かします。`samples/` のフォルダで動かしてください。日本語の文字列を使う見本は `ja/` に置いています(下の「日本語を使う見本」)。
 
 | ファイル | 何をするか | 動かし方 |
 |---|---|---|
 | `morse_led.sn` | 文字列をモールス信号にして、GPIO17 の LED で点滅させる | `python3 sign_console.py morse_led.sn --display=null --gpio`(練習は `--gpio=fake`) |
-| `primes.sn` | 200 までの素数・個数・いちばん大きい双子素数を出す。インタープリタとコンパイラで同じ出力 | `python3 sign_interp.py primes.sn` / `python3 sign_interp.py --asm --charset=utf32 primes.sn > primes.s` |
+| `ja/primes.sn` | 200 までの素数・個数・いちばん大きい双子素数を出す。インタープリタとコンパイラで同じ出力 | `python3 sign_interp.py ja/primes.sn` / `python3 sign_interp.py --asm ja/primes.sn > primes.s` |
 | `rot13.sn` | 標準入力の英字を 13 文字ずらして出す(2 回かけると元に戻る)。インタープリタとコンパイラで同じ出力 | `printf 'Hello, Sign!\n' \| python3 sign_interp.py rot13.sn` |
-| `wordfreq.sn` | 標準入力の英単語を数え、多い順に 10 個出す。インタープリタとコンパイラで同じ出力 | `printf 'the cat and the hat\n' \| python3 sign_interp.py wordfreq.sn` |
+| `ja/wordfreq.sn` | 標準入力の英単語を数え、多い順に 10 個出す。インタープリタとコンパイラで同じ出力 | `printf 'the cat and the hat\n' \| python3 sign_interp.py ja/wordfreq.sn` |
 | `sort_viz.sn` | バブルソートを 1 こまずつ棒グラフで見せる。比べている 2 本が赤、終わると緑 | `python3 sign_console.py sort_viz.sn --display=window:4:128x64` |
 | `life.sn` | ライフゲーム(32×24 の升目、端はつながる)。キーで種をまき直す | `python3 sign_console.py life.sn --display=window:4:128x96` |
 
@@ -18,10 +18,10 @@ GPIO17(11 番ピン)── 330Ω ── LED の長い足、LED の短い足 ─�
 ## 確かめたこと
 
 - `morse_led.sn`: `--gpio=fake --timer=virtual` で、ピンの 0/1 の並びが国際規格の長さどおり(点 1・線 3・符号の間 1・文字の間 3・語の間 7 単位)になることを確かめました。`SOS` は `1010100011101110111000101010000000…`。
-- `primes.sn`: インタープリタの出力と、`--asm --charset=utf32` で出したコードをエミュレータで走らせた出力が一致。
+- `ja/primes.sn`: インタープリタの出力と、`--asm` で出したコード(`ja/option.ms` の charset utf32)をエミュレータで走らせた出力が一致。
 - `life.sn`: 升目の計算をグライダーで確かめました(4 世代で右下へ 1 升進む)。
 - `rot13.sn`: インタープリタの出力と、コンパイルしたコードをエミュレータで走らせた出力が一致(日本語のバイトはそのまま通る)。ファイルの最後の行の値は、どちらも出さない(V9。2026-11-30 から既定のモードも)。
-- `wordfreq.sn`: インタープリタの出力と、コンパイルしてエミュレータで走らせた出力が一致。
+- `ja/wordfreq.sn`: インタープリタの出力と、コンパイルしてエミュレータで走らせた出力が一致。
 - `sort_viz.sn`: 32 本を 300 こまで並べ終えることを、絵を書き出して確かめました。
 
 ## std.sn の並び(arr_)・メモリの文字列(str_)を置く番地
@@ -38,9 +38,9 @@ GPIO17(11 番ピン)── 330Ω ── LED の長い足、LED の短い足 ─�
 
 ## コンパイルするときの付け方と、実機向けの今(2026-11-30)
 
-**日本語の文字を含む見本は `--charset=utf32` を付けます**(option_ms_schema.md §4.2。既定の ascii では U+0080 以上の文字をコンパイルエラーにする)。
-`echo_server.sn`・`http_get.sn`・`primes.sn`・`robust_csv.sn`・`robust_csv_stdin.sn`・`std_demo.sn`・`wordfreq.sn` は、付ければ通常のコンパイルも `--target=linux --real-dev` も通ります。
-例: `python3 sign_interp.py --asm --charset=utf32 wordfreq.sn > wordfreq.s`
+**日本語の文字を含む見本は `ja/` に置き、`ja/option.ms` で `charset : `utf32`` にしています**(2026-12-03)。仕様では charset の既定は ascii で、U+0080 以上の文字はコンパイルエラーです(option_ms_schema.md §4.2)。option.ms はフォルダごとの設定で、ファイルの置き場から親へ探して近いものが効き、書かないキーは親から受け継ぎます(§6。`layer : 1` は `samples/option.ms` から)。インタープリタもコンパイラも、この option.ms を読みます(ascii のフォルダで日本語を書くと、インタープリタも断る)。コマンド行の `--charset=utf32` は実装が足した上書きで、仕様にはありません。
+`ja/` の見本は `echo_server.sn`・`http_get.sn`・`iot_demo.sn`・`mqtt_demo.sn`・`primes.sn`・`robust_csv.sn`・`robust_csv_stdin.sn`・`std_demo.sn`・`wd.sn`〜`wd4.sn`・`wordfreq.sn` です。取り込みは `` `../std.sn`@~ `` のように親のフォルダを指します。通常のコンパイルも `--target=linux --real-dev` も通ります。
+例: `python3 sign_interp.py --asm ja/wordfreq.sn > wordfreq.s`
 
 **仕様に合わせて直した見本**
 - `ball.sn`・`star_catch.sn`・`star_rain.sn`: 絵の器を `ldart`・`ldrow` へ渡す所を `(~ART1_1)`・`(~rows)`・`(~s)` にしました。器を裸の口へ渡すと前から要素を取る(list_cheat_sheet 2026-11-21)ので、前の形はインタープリタでも絵が読めていませんでした。

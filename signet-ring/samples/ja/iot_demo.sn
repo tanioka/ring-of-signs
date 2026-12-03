@@ -6,13 +6,13 @@
 `    5. 次の測定までの間 MQTT を聞く。 sign/iot/cmd/threshold に整数(温度×100。例 2400 = 24.00 ℃)が来たらしきい値を変える
 `  パソコンでの練習(本物のセンサー・LED・ブローカーは要らない):
 `    端末 1:  python3 iot_broker.py --inject 3:sign/iot/cmd/threshold:2000        (小さなブローカー。3 秒後にしきい値を 20.00 ℃へ変える命令を出す)
-`    端末 2:  python3 sign_interp.py iot_demo.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local
-`  Raspberry Pi の実機:  python3 sign_interp.py iot_demo.sn --i2c --gpio --db --net=ブローカーのホスト名    (HOST と PORT を書き換える。AHT25 のつなぎ方は aht25.sn、LED は led_gpio.sn)
+`    端末 2:  python3 sign_interp.py ja/iot_demo.sn --i2c=aht25:23.5,61 --gpio=fake --db --net=local
+`  Raspberry Pi の実機:  python3 sign_interp.py ja/iot_demo.sn --i2c --gpio --db --net=ブローカーのホスト名    (HOST と PORT を書き換える。AHT25 のつなぎ方は aht25.sn、LED は led_gpio.sn)
 `  記録は --db のフォルダ(既定は今のフォルダ)の iot.db に残る。 sqlite3 iot.db "select * from readings" で見られる。
 
-`aht25.sn`@~
-`sqlite.sn`@~
-`mqtt.sn`@~
+`../aht25.sn`@~
+`../sqlite.sn`@~
+`../mqtt.sn`@~
 
 HOST : `127.0.0.1`
 PORT : 1883

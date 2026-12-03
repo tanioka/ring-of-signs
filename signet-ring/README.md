@@ -22,13 +22,14 @@
 ## 動かし方
 
 ```bash
-python3 sign_interp.py samples/primes.sn                  # インタープリタ(既定のモード)
+python3 sign_interp.py samples/ja/primes.sn                  # インタープリタ(既定のモード)
 python3 sign_interp.py --strict file.sn                   # 仕様どおりの読み(値の段も)
-python3 sign_interp.py --asm --charset=utf32 file.sn > out.s   # コンパイラ(日本語を出すなら utf32)
+python3 sign_interp.py --asm file.sn > out.s                # コンパイラ
 python3 a64emu.py out.s                                   # 模擬機で走らせる
 python3 sign_interp.py --asm --strict --via-sir file.sn > out.s   # 別の道: SIR を通して出す(下げられない形はふつうの道)
 ```
 
+- 日本語などU+0080 以上の文字を書くファイルは、置き場の option.ms に `charset : `utf32`` を書く(仕様の既定は ascii で、インタープリタもコンパイラも断る。option_ms_schema.md §4.2・§6)。日本語の見本は `samples/ja/` にある。
 - 既定のモードは、`--strict` の読む段が通る源を `--strict` の値の段で走らせ、断る源だけ前からの読みで走らせる。Int は桁無し（実装の決め）。
 - ファイルの最後の行の値は出さない（V9）。答えは `print` の類で出す。REPL は値を出す。
 - layer はファイルの置き場所から親へ `option.ms` を探して決める（無ければ L4）。

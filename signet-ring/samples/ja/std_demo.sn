@@ -1,7 +1,7 @@
 `std_demo.sn — 標準ライブラリ(std.sn)を使った見本。標準入力から 1 行に 1 つの整数を読み、数・合計・平均・最小・最大・中央値を出す(整数でない行は読み飛ばす)。`
-`  printf '5\n3\n8\nabc\n 10 \n-2\n' | python3 sign_interp.py std_demo.sn`
+`  printf '5\n3\n8\nabc\n 10 \n-2\n' | python3 sign_interp.py ja/std_demo.sn`
 
-`std.sn`@~
+`../std.sn`@~
 
 N : 0x500000
 LINE : 4x00600000

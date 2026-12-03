@@ -1,9 +1,9 @@
 `primes.sn — 素数を数えて出す(Sign の枝と末尾再帰の見本)。インタープリタでもコンパイラでも同じ出力になる。`
-`  インタープリタ: python3 sign_interp.py primes.sn`
-`  コンパイラ    : python3 sign_interp.py --asm --charset=utf32 primes.sn > primes.s(日本語を出すので utf32)`
+`  インタープリタ: python3 sign_interp.py ja/primes.sn`
+`  コンパイラ    : python3 sign_interp.py --asm ja/primes.sn > primes.s(日本語を出すので、ja/option.ms で charset を utf32 にしている)`
 `  LIMIT までの素数を 1 行に並べ、最後に個数と、いちばん大きい双子素数の組を出す`
 
-`std.sn`@~
+`../std.sn`@~
 
 LIMIT : 200
 
