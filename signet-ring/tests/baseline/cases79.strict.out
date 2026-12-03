@@ -645,7 +645,7 @@ k645: strict=7            default=7            sasm=7
 k646: strict=5            default=5            sasm=5             
 k647: strict=5            default=5            sasm=5             
 k648: strict=6            default=6            sasm=6             
-k649: strict=5            default=5            sasm=ASMERR 知らせ: name-shadow: 仮引数 `x` はファイルの定義 `x`を隠します。この関数の中の `x` は仮引数  <<<
+k649: strict=5            default=5            sasm=5             
 k650: strict=!_           default=!_           sasm=!_            
 k651: strict=!_           default=!_           sasm=!_            
 k652: strict=[$_, $inc]   default=[$_, $inc]   sasm=[$_, $inc]    
@@ -653,7 +653,7 @@ k653: strict=!_           default=!_           sasm=!_
 k654: strict=!_           default=!_           sasm=!_            
 k655: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
 k656: strict=!_           default=!_           sasm=!_            
-k657: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: まだ出せない識別子です(i) [関数 mkrow1_q の中]   <<<
+k657: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k658: strict=!_           default=!_           sasm=!_            
 k659: strict=3            default=3            sasm=3             
 k660: strict=64           default=64           sasm=64            
@@ -688,7 +688,7 @@ k688: strict=ERR operator-unknown: `$` は中置の演算子として表にあ�
 k689: strict=ERR operator-removed: `===` は廃止されました(ねじれは `p ' 0` と `p default=ERR infix-missing-operand: 前置できない演算子 '='(中置は前後に空白が必要。点 sasm=ASMERR エラー: t.sn:1:1: operator-removed: `===` は廃止されました(ねじれは `p ' 0`  (両方断る)
 k690: strict=ERR G7: 口の数が決まらない点なしの実引数に _ は書けません(読みが決まらない位置。口が2つ以上・可 default=ERR G5: アリティの数えられない点なしの実引数に _ は書けません(読みが決まらない位置)   → 修 sasm=ASMERR t.sn: 出せません: まだ出せない形です(not)   (両方断る)
 k691: strict=ERR G5: 括りの関数の実引数の `_` は断ります(最後の口が参照の口の括りの関数では、後ろの `_` default=1            sasm=ASMERR t.sn: 出せません: fp は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引数はまだ出せません  (両方断る)
-k692: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: v: 値が字面でない定義はまだ出せません(右辺は、定数・先に書いた同じ種類の定義・純粋な整数関  <<<
+k692: strict=!_           default=!_           sasm=!_            
 k693: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: G16: 括りの関数 g の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る  (両方断る)
 k694: strict=$<fn/1>      default=$<fn/1>      sasm=$<fn/1>       
 k695: strict=ERR param-block-position: 字下げの仮引数のブロックで書いた関数を、`名前 :` の default=ERR 本体の行は字下げを揃えます sasm=ASMERR エラー: t.sn:1:1: param-block-position: 字下げの仮引数のブロックで書いた関数を、`名前  (両方断る)
