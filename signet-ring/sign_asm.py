@@ -205,7 +205,7 @@ def int_literal(n):
     return v
 
 
-WIDTH = {"I": 1, "C": 1, "L": 2, "S": 2, "N": 2, "R": 3, "D": 1, "Q": 1}   # 仮引数・返値が使うレジスタ(とスロット)の本数。R = 規則 {start, step, end}(値渡し、メモリ上に無い。stack_abi.md §4.6)
+WIDTH = {"I": 1, "C": 1, "L": 2, "S": 2, "N": 2, "R": 3, "D": 1, "Q": 1, "G": 2}   # 仮引数・返値が使うレジスタ(とスロット)の本数。R = 規則 {start, step, end}(値渡し、メモリ上に無い。stack_abi.md §4.6)
 CW = 1                  # メモリ上の Char 1 個の幅(byte): ascii = 1、utf32 = 4(option.ms の charset。option_ms_schema.md §4.2)
 def csh(): return 2 if CW == 4 else 0
 def char_ok(o):
@@ -215,7 +215,7 @@ def char_ok(o):
 def char_msg():
     return ("文字は ASCII(0 を除く)だけ出せます(仕様: charset が既定の ascii のとき U+0080 以上はコンパイルエラー — option_ms_schema.md §4.2。utf32 にするには --charset=utf32)" if CW == 1
             else "文字は U+0001〜U+10FFFF(サロゲート U+D800〜U+DFFF を除く)だけ出せます")
-WIDE = ("L", "S", "N")      # {ptr, len} の 2 本で運ぶ種類: L = Int のリスト、S = 文字列(ASCII の 1 バイト)、N = リストのリスト(要素は 16 バイトの記述子 {ptr, len}。list_model.md)
+WIDE = ("L", "S", "N", "G")      # {ptr, len} の 2 本で運ぶ種類: L = Int のリスト、S = 文字列(ASCII の 1 バイト)、N = リストのリスト(要素は 16 バイトの記述子 {ptr, len}。list_model.md)
 
 
 MIXED = [False]        # 混ざる入れ子がある(印字の helper が ptr の bit0 を見る)
@@ -2113,7 +2113,7 @@ class FnGen:
             inner, a = tl
             ik = self.prog.kind(inner, self.kinds)
             if ik not in WIDE: raise AsmError("末尾の切り出しができるのはリストと文字列だけです")
-            esz = {"L": 8, "S": CW, "N": 16}[ik]
+            esz = {"L": 8, "G": 8, "S": CW, "N": 16}[ik]
             self.load_list(inner, "x9", "x10")
             u, d = self.prog.label(), self.prog.label()
             if a < 4096: self.emit("cmp x10, #%d" % a, "始まりの添字 %d が長さ以上なら尽きている(`__`)" % a)
@@ -2132,7 +2132,7 @@ class FnGen:
             inner, a, b = sl
             ik = self.prog.kind(inner, self.kinds)
             if ik not in WIDE: raise AsmError("スライスできるのはリストと文字列だけです")
-            esz = {"L": 8, "S": CW, "N": 16}[ik]
+            esz = {"L": 8, "G": 8, "S": CW, "N": 16}[ik]
             self.load_list(inner, "x9", "x10")
             u, d = self.prog.label(), self.prog.label()
             if b + 1 < 4096: self.emit("cmp x10, #%d" % (b + 1), "終わりの添字 %d が範囲の内か(外なら __)" % b)
@@ -2894,6 +2894,7 @@ class FnGen:
                         else: ets.append(("lit", x))
                     else:
                         self.gen(it); t = self.tmp(); ets.append(t)
+                        if kd == "G" and self.prog.kind(it, self.kinds) == "I": self.emit("scvtf d0, x0", "Float の累積へ: Int の要素は Float へ上げる"); self.emit("fmov x0, d0")
                         self.emit("str x0, [x29, #%d]" % self.off(t), "累積に足す要素")
                 t1 = self.tmp(); t2 = self.tmp()
                 self.emit("ldr x0, [x29, #%d]" % self.off(self.slot[cacc]), "累積の器(自分の作業領域)")
@@ -3085,7 +3086,7 @@ class FnGen:
     def commit_grow(self, gw):
         """引数を全部評価し終えたあとで、累積の作業領域の末尾へ足す要素を書く(自分の長さは変えない。呼びの実引数は t1/t2 が持つ)。"""
         cacc = gw[4]
-        if gw[1] == "L" and len(gw) > 6 and gw[6]:          # 足す要素が `!_` になりうる: `!_` は書かずに詰める
+        if gw[1] in ("L", "G") and len(gw) > 6 and gw[6]:          # 足す要素が `!_` になりうる: `!_` は書かずに詰める
             self.niche()
             if gw[5]:                                         # 前へ: 新しい先頭(実引数の t1)から順に書く
                 self.emit("ldr x10, [x29, #%d]" % self.off(gw[2]), "前へ伸びたあとの先頭")
@@ -3098,12 +3099,12 @@ class FnGen:
                 self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.emit("cmp x9, x13"); self.emit("b.eq %s" % sk, "`!_` は書かない")
                 self.emit("str x9, [x10], #8", "累積へ書く")
                 self.lines.append("%s:" % sk)
-        elif gw[1] == "L" and len(gw) > 5 and gw[5]:          # 前へ足す: いまの先頭の前へ書く
+        elif gw[1] in ("L", "G") and len(gw) > 5 and gw[5]:          # 前へ足す: いまの先頭の前へ書く
             self.emit("ldr x10, [x29, #%d]" % self.off(self.slot[cacc]), "累積の先頭")
             self.emit("sub x10, x10, #%d" % (8 * len(gw[0])), "前へ伸びたあとの先頭")
             for i, t in enumerate(gw[0]):
                 self.emit("ldr x9, [x29, #%d]" % self.off(t)); self.emit("str x9, [x10, #%d]" % (8 * i), "累積の前へ書く")
-        elif gw[1] == "L":
+        elif gw[1] in ("L", "G"):
             self.emit("ldr x10, [x29, #%d]" % self.off(self.slot[cacc]), "累積の作業領域")
             self.emit("ldr x11, [x29, #%d]" % self.off(self.slot[cacc] + 1))
             self.emit("lsl x11, x11, #3"); self.emit("add x10, x10, x11", "いまの末尾")
@@ -3253,7 +3254,7 @@ class FnGen:
         self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest)); self.emit("str x9, [x29, #%d]" % self.off(cur))
         ln = self.tmp()
         self.emit("str x12, [x29, #%d]" % self.off(ln))
-        (self.copy_words if vk == "L" else self.copy_bytes)(cur)
+        (self.copy_words if vk in ("L", "G") else self.copy_bytes)(cur)
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest)); self.emit("ldr x1, [x29, #%d]" % self.off(ln))
         self.free(); self.free()
         self.emit("b %s" % done)
@@ -3284,9 +3285,9 @@ class FnGen:
         if v[0] == "cases": return self.gen_cases(v, tail, vk)
         if v == ("id", "__"): return self.unit_result(vk)
         if self.is_call(v): return self.gen_call(v, tail)
-        if self.prog.grow.get(self.name) and vk in ("L", "S") and self.prog.builds(v) is None and self.sret:
+        if self.prog.grow.get(self.name) and vk in ("L", "S", "G") and self.prog.builds(v) is None and self.sret:
             return self.gen_copy_result(v, vk)
-        if vk == "L" and self.prog.builds(v) is not None: return self.gen_build(v)
+        if vk in ("L", "G") and self.prog.builds(v) is not None: return self.gen_build(v)
         if vk == "N" and self.name != "_.main" and self.sret and self.prog.nest_rt_ret(v, self.name) is not None: return self.gen_nest_rt_ret(v)
         if vk == "N" and self.prog.builds(v) is not None: return self.gen_build_nest(v)
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
@@ -3589,9 +3590,13 @@ class FnGen:
         if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
         items = self.prog.builds(n)
         infos = []
+        try: tgtG = FLOAT_ON[0] and self.prog.kind(n, self.kinds) == "G"
+        except AsmError: tgtG = False
         for it in items:
             ty, x = self.prog.item_info(it)
             kx = self.prog.kind(x, self.kinds)
+            if tgtG and ty == "scalar" and kx in ("I", "D"): infos.append((ty, x)); continue
+            if tgtG and ty == "spread" and kx in ("L", "G"): infos.append((ty, x)); continue
             if ty == "scalar":
                 if kx != "I": raise AsmError("並びの要素にリストがあります(入れ子)。平らに繋ぐには `xs~` と展開してください(`xs ys` は入れ子、`xs~ ys~` が連結。operator_table.md の unshift / concat)")
             else:
@@ -3733,10 +3738,15 @@ class FnGen:
                 if i in mcells:
                     self.emit("ldr x0, [x29, #%d]" % self.off(mcells[i])); unit_skip(i, sk)
                 else: self.gen(x)
+                if tgtG and self.prog.kind(x, self.kinds) == "I": self.emit("scvtf d0, x0", "Float のリストへ: Int の要素は Float へ上げる"); self.emit("fmov x0, d0")
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur))
                 self.emit("str x0, [x9]"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scur))
                 self.lines.append("%s:" % sk)
-            elif i == inpl:
+                continue
+            cvt_ = tgtG and self.prog.kind(x, self.kinds) == "L"
+            if cvt_:                                           # Int のリストを Float のリストへ撒く: 写した語を Float へ上げる
+                st_ = self.tmp(); self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("str x9, [x29, #%d]" % self.off(st_), "上げる所の始まり")
+            if i == inpl:
                 self.gen_call(self.strip(x), False, (self.scur, cap))
                 ski, dni = self.prog.label(), self.prog.label()
                 self.emit("ldr x9, [x29, #%d]" % self.off(self.scur)); self.emit("cbz x1, %s" % ski, "`__`(0 個)は進めない")
@@ -3761,6 +3771,14 @@ class FnGen:
                 else: self.copy_words(self.scur)
             else:
                 self.spread_copy(x, self.scur)
+            if cvt_:
+                lp_, le_ = self.prog.label(), self.prog.label()
+                self.emit("ldr x9, [x29, #%d]" % self.off(st_)); self.emit("ldr x10, [x29, #%d]" % self.off(self.scur))
+                self.lines.append("%s:" % lp_)
+                self.emit("cmp x9, x10"); self.emit("b.hs %s" % le_)
+                self.emit("ldr x13, [x9]"); self.emit("scvtf d0, x13"); self.emit("fmov x13, d0"); self.emit("str x13, [x9]", "Int の要素を Float へ")
+                self.emit("add x9, x9, #8"); self.emit("b %s" % lp_)
+                self.lines.append("%s:" % le_); self.free()
         self.emit("ldr x0, [x29, #%d]" % self.off(self.sdest))
         self.emit("ldr x1, [x29, #%d]" % self.off(self.scur))
         self.emit("sub x1, x1, x0"); self.emit("lsr x1, x1, #3", "個数")
@@ -4574,7 +4592,7 @@ class FnGen:
         r = 0
         for p, cell, kd in self.order:
             for j in range(WIDTH[kd]):
-                part = {"L": (".ptr", ".len"), "S": (".ptr", ".len"), "N": (".ptr", ".len"), "R": (".start", ".step", ".end")}.get(kd, ("",))[j]
+                part = {"L": (".ptr", ".len"), "S": (".ptr", ".len"), "N": (".ptr", ".len"), "G": (".ptr", ".len"), "R": (".start", ".step", ".end")}.get(kd, ("",))[j]
                 if r < len(ARG_REGS):
                     head.append("\tstr %s, [x29, #%d]  // 仮引数 %s%s" % (ARG_REGS[r], self.off(cell + j), p, part))
                 else:
@@ -4912,8 +4930,16 @@ class Program:
     def nested_values(self, n):
         """n が入れ子のリストの字面(中身がどれも字面のリスト・定数の範囲・そういう名前、または中身がどれも文字列の字面・名前)なら、
         内側の要素の並びの並び、でなければ None。スカラーが混ざる並びは None(種類の検査で断る)。文字列の入れ子かどうかは nested_is_str。"""
+        if FLOAT_ON[0] and self._has_float_lit(n): return None      # Float を含む入れ子の字面は、まだ出さない(内側が Float のリストになる)
         r = self._nested(n)
         return None if r is None else r[0]
+
+    def _has_float_lit(self, x):
+        if isinstance(x, list): return any(self._has_float_lit(y) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit" and len(x) == 2 and type(x[1]) is float: return True
+        if x[0] == "id" and len(x) == 2 and x[1] in self.__dict__.get("flists", ()): return True
+        return any(self._has_float_lit(y) for y in x[1:] if isinstance(y, (tuple, list)))
 
     def nested_is_str(self, n):
         r = self._nested(n)
@@ -5747,18 +5773,19 @@ class Program:
         """a が `acc~ x y`(L: 第 j 仮引数 acc の後ろへ Int の式を d 個足す)か `acc c1 c2`(S: 後ろへ文字・字面の文字列を足す)なら、1 回に伸びる上界 d(L は個数、S はバイト数)。
         `x y acc~`(L: 前へ足す)も d を返し、(f, j) を grow_pre に載せる。でなければ None。"""
         its = self.builds(self.strip(a))
-        if not its or self.pkind[f][j] not in ("L", "S"): return None
-        if self.pkind[f][j] == "L":
+        pkj_ = "L" if self.pkind[f][j] == "G" else self.pkind[f][j]          # Float のリストの累積も Int のリストと同じ形
+        if not its or pkj_ not in ("L", "S"): return None
+        if pkj_ == "L":
             pre = self.pre_items(a, self.fns[f][j])
             if pre is not None:                                       # 足す要素が `!_` になりうるなら、書くときに数える(並びから消える。V3)
                 self.grow_pre.add((f, j))
                 return len(pre)
         ty, x = self.item_info(its[0])
-        want = "spread" if self.pkind[f][j] == "L" else "scalar"
+        want = "spread" if pkj_ == "L" else "scalar"
         if ty != want or self.strip(x) != ("id", self.fns[f][j]): return None
         rest = its[1:]
         if not rest: return None
-        if self.pkind[f][j] == "L":
+        if pkj_ == "L":
             if any(self.item_info(it)[0] != "scalar" for it in rest): return None
             return len(rest)                                          # 1 回に伸びる上界(`!_` になる要素は書くときに数えない)
         env = dict(zip(self.fns[f], self.pkind[f]))
@@ -5951,7 +5978,7 @@ class Program:
                 continue
             if self.fresh_const(a, f, j) is not None: continue
             dd = self.grow_form(a, f, j)
-            if dd is None or (lonly and self.pkind[f][j] != "L"): raise AsmError("%s: 自分への呼びで器の引数を変えています(同じものか、末尾の切り出し `p ' a~`、累積を後ろへ伸ばす `acc~ x` だけ出せます)。返る器の大きさの見積もりが出せません" % f)
+            if dd is None or (lonly and self.pkind[f][j] not in ("L", "G")): raise AsmError("%s: 自分への呼びで器の引数を変えています(同じものか、末尾の切り出し `p ' a~`、累積を後ろへ伸ばす `acc~ x` だけ出せます)。返る器の大きさの見積もりが出せません" % f)
             gl.append((j, dd))
         if not gl: return [], None
         if eat is None: eat = self.counter_eat(f, args)
@@ -6048,6 +6075,9 @@ class Program:
         rv = self.range_values(n)
         if rv is not None: return rv
         if n[0] not in ("seq", "prod") or len(n[1]) < 2: return None            # `[1 , 2]`(積)も `1 2` と同じ Int のリスト
+        if FLOAT_ON[0]:
+            fv = self.flist_values(n)
+            if fv is not None: return fv                    # Float のリスト(種類 G): 要素は binary64 のビット列の語(置き方は Int のリストと同じ)
         out = []
         for it in n[1]:
             while it[0] == "block": it = it[1]
@@ -6058,6 +6088,25 @@ class Program:
             elif it[0] == "id" and isinstance(self.consts.get(it[1]), int): out.append(self.consts[it[1]])
             else: return None
         return out
+
+    def flist_values(self, n):
+        """n が数の字面の並びで Float を含むなら、Float へ上げた要素(type_system.md §3.2 の要素型の join)の binary64 のビット列の並び。でなければ None"""
+        while n[0] == "block": n = n[1]
+        if n[0] not in ("seq", "prod") or not isinstance(n[1], list) or len(n[1]) < 2: return None
+        vals, hf = [], False
+        for it in n[1]:
+            while it[0] == "block" and len(it) == 2: it = it[1]
+            neg = False
+            if it[0] == "neg": neg = True; it = it[1]
+            while it[0] == "block" and len(it) == 2: it = it[1]
+            if it[0] == "lit" and len(it) == 2 and type(it[1]) in (int, float): v = it[1]
+            elif it[0] == "id" and type(self.consts.get(it[1])) in (int,): v = self.consts[it[1]]
+            else: return None
+            if type(v) is float: hf = True
+            vals.append(-v if neg else v)
+        if not hf: return None
+        import struct
+        return [struct.unpack("<q", struct.pack("<d", float(v)))[0] for v in vals]
 
     def never_unit_list(self, y, depth=0):
         """リストの式 y が `!_`(長さ 0 の器)にならないと字面から言えるか: 字面の器、または本体のどの返し方も、要素を並べた形
@@ -6557,7 +6606,7 @@ class Program:
             j = self.fns[f].index(x[1])
             pk = self.pkind[f][j]
             if pk == "I" and intok: return (0, {j: 1})          # 回る回数を Int の値で見積もる引数: 値(負なら 0)が係数の鍵になる
-            return (0, {j: 1}) if pk in ("L", "S") else (0, {("m", j): 1}) if pk == "N" else None
+            return (0, {j: 1}) if pk in ("L", "S", "G") else (0, {("m", j): 1}) if pk == "N" else None
         if BUDGET_SLOTS[0]:                               # 規則の要素の数は実行で決まるだけで、走らせて当たる門には関わらないので --strict でも見積もる
             try: kx_ = self.kind(x, dict(zip(self.fns[f], self.pkind.get(f, []))) if f is not None and f in self.fns else {})
             except AsmError: kx_ = None
@@ -6834,7 +6883,7 @@ class Program:
                 if self.retk.get(f) == "S":
                     if self.solve_str_slot(f, body, rings, loc): changed = True
                     continue
-                if self.retk.get(f) != "L": continue
+                if self.retk.get(f) not in ("L", "G"): continue      # Float のリスト(G)も置き場は Int のリストと同じ語の並び
                 kmax, tmax = 0, {}
                 gr, rec_seen = None, False
                 growing = self.has_grow(f, body)
@@ -6926,7 +6975,7 @@ class Program:
                         sz = self.size_of(v, f)          # 置き場に作る器(器の繰り返し・持ち上げ)を返す枝: 呼ぶ側の置き場へ写す(gen_copy_result)
                         if sz is None: self.cant("%s: 返す器(繰り返し)の長さが見積もれません(回数が定数の時だけ)" % f); continue
                         k = sz[0]; t = dict(sz[1])
-                    elif growing and self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) == "L":
+                    elif growing and self.kind(v, dict(zip(self.fns[f], self.pkind[f]))) in ("L", "G"):
                         sz = self.size_of(v, f)          # 累積をそのまま返す枝: 置き場へ写す
                         if sz is None: self.cant("%s: 返す器の長さが見積もれません" % f); continue
                         k = sz[0]; t = dict(sz[1])
@@ -7472,6 +7521,7 @@ class Program:
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
             if n[1] in self.orules and n[1] not in self.lists: return "R"
+            if n[1] in self.lists and n[1] in self.__dict__.get("flists", ()): return "G"
             return "L" if n[1] in self.lists else "S" if n[1] in self.strs else "N" if n[1] in self.nests else "C" if n[1] in self.chars else "I"
         if k == "lit":
             if isinstance(n[1], Char) and len(n) == 2: return "C"
@@ -7519,7 +7569,7 @@ class Program:
                 if self.nest_ik == "X": raise AsmError("文字列とリストが混ざる入れ子の要素の取り出しはまだ出せません(要素が文字列かリストかで、その先の種類が変わる)")
                 if self.ndepth(n[2], env) > 1: return "N"      # 3 段以上の入れ子の途中の段: まだ入れ子
                 return "S" if self.nest_ik == "S" else "L"
-            if lk == "D" and FLOAT_ON[0]: return "D"      # Float は長さ1の器: 引いた答えも Float
+            if lk in ("D", "G") and FLOAT_ON[0]: return "D"      # Float は長さ1の器、Float のリストの要素も Float
             return "C" if lk in ("S", "C") else "?" if lk == "?" else "I"       # 文字は長さ1の器: 引いた答えも文字
         if k == "bin" and n[1] == "~":
             if self.range_values(n) is not None: return "L"
@@ -7550,6 +7600,7 @@ class Program:
             if FLOAT_ON[0] and self.kind(first, env) == "D": return "D"      # Float の比べ: 成り立てば左の値(Float)
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "prod":
+            if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
             if self.list_values(n) is not None: return "L"
             if self.nested_values(n) is not None:
                 self.nest_mark_lit(n)
@@ -7580,6 +7631,7 @@ class Program:
         if k == "seq":
             if n[1][0][0] == "id" and n[1][0][1] in self.fns: return self.retk.get(n[1][0][1], "?")
             if self.str_value(n) is not None: return "S"
+            if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
             if self.list_values(n) is not None: return "L"
             if self.nested_values(n) is not None:
                 self.nest_mark_lit(n)
@@ -7601,13 +7653,17 @@ class Program:
                             try: return any(self.maybe(a_) for a_ in y_[1][1:])
                             except Exception: return True                  # まだ読めない段(別名の表を作る前など): なりうると見る
                         if mucall_(it_[2]): self.__dict__.setdefault("g7risk", []).append((getattr(self, "cur_fn", None), it_[2]))       # 関数の撒き(G7)になりうる所がある(--strict の見積もりを止める印。g7_real が見直す)
-                        if k_ in ("I", "C") and not mucall_(it_[2]): n[1][i_] = it_[2]          # 数・文字の撒きはその値(`5~` は 5。器を口へ割り振った仮引数は数になる: `f (1 2 3)` の xs は 1)
+                        if (k_ in ("I", "C") or (k_ == "D" and FLOAT_ON[0])) and not mucall_(it_[2]): n[1][i_] = it_[2]          # 数・文字の撒きはその値(`5~` は 5。器を口へ割り振った仮引数は数になる: `f (1 2 3)` の xs は 1)
             items = self.builds(n)
             if items is not None:
                 sk, pk_ = [], []
                 for it in items:
                     t, x = self.item_info(it)
                     (sk if t == "scalar" else pk_).append(self.kind(x, env))
+                if FLOAT_ON[0] and pk_ and all(x in ("I", "D", "?") for x in sk) and all(x in ("L", "G", "?") for x in pk_) and ("D" in sk or "G" in pk_):
+                    return "G"                          # Float の数か Float のリストを含む平らな並び: Float のリスト(数と Int のリストの要素は Float へ上げる。type_system.md §2・§3.2)
+                if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "D" in sk and all(x in ("I", "D") for x in sk) and not self._is_mix_top(n):
+                    return "G"                          # 最上位でない Int と Float の並置: Float のリスト
                 if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "D" in sk and all(x in ("I", "D") for x in sk) and self._is_mix_top(n):
                     return "M"                          # 最上位の答え: Int と Float の並置は、数の混ざる平らなリスト(処理系の `[3.5, 3, 0]`。印 2 = Float)
                 if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "?" in sk and all(x in ("I", "D", "?") for x in sk) and self._is_mix_top(n):
@@ -7622,6 +7678,7 @@ class Program:
                         return "M"                      # 最上位の答え: 文字列・文字とリストの並置は、文字と数の混ざる平らなリスト(処理系の `[\a, 1, 2]`)
                     raise AsmError("文字列の連結 `a b` で出せるのは、文字列・文字・数を並べた形で、文字列が少なくとも 1 つあるものです(リスト・入れ子との並置、文字だけの並置、展開はまだ)")
                 if "N" in sk: raise AsmError("入れ子の入れ子(3 段)はまだ出せません")
+                if "G" in sk or ("D" in sk and "L" in sk): raise AsmError("Float のリストを要素に持つ入れ子(Float と器の並び)はまだ出せません")
                 if "L" in sk:
                     # 要素がリストの並び = 入れ子のリスト(`xs ys` は入れ子。operator_table.md の unshift)。スカラーや展開との混在は、
                     # 種類が揃わない(異種の並び)ので出せない
@@ -7714,7 +7771,7 @@ class Program:
                             if i >= len(pk[f]): break
                             kd = self.kind(a, env)
                             if kd == "?": continue
-                            if kd in ("L", "S") and (not self.has_fnval() or DEFUNCED[0]) and (f, i) in SPREAD_POS and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" \
+                            if kd in ("L", "S", "G") and (not self.has_fnval() or DEFUNCED[0]) and (f, i) in SPREAD_POS and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" \
                                     and a[3] in SPREAD_SITES and (f, i) not in FN_PARAMS and (self.unseen_arg(a[1]) and sum(1 for q_ in range(i, len(self.fns[f])) if (f, q_) in SPREAD_POS) >= 2
                                                                   or (not self.unseen_arg(a[1]) and self.static_len(a, env) is not None)):
                                 continue                                 # 前から口へ取られる器(R143 で `!_` になる適用か、長さが出す時に分かる器): 口の種類を決めない(包みが要素を渡す)
@@ -7888,7 +7945,7 @@ class Program:
         if any(n[0] == "def" and n[1] == f2 for n in nodes): return nodes
         d = next((n for n in nodes if n[0] == "def" and n[1] == f), None)
         if d is None or d[2][0] != "lam": return None
-        fd_ = FLOAT_ON[0] and {kd, (pk_.get(f) or [None] * (i + 1))[i]} == {"I", "D"}
+        fd_ = FLOAT_ON[0] and {kd, (pk_.get(f) or [None] * (i + 1))[i]} in ({"I", "D"}, {"L", "G"}, {"D", "G"}, {"I", "G"})      # 数・Float のリストの分け(累積が Float のリストへ上がる形、k413)
         nodes.append(("def", f2, fresh(d[2]) if fd_ else ren(fresh(d[2]))) + tuple(d[3:]))      # Int と Float の分け: 複製の中の自分への呼びは元の関数(Float の実体)のまま
         return nodes
 
@@ -8436,7 +8493,9 @@ class Program:
                 elif r[0] == "id" and r[1] in self.nests: self.nests[name] = self.nests[r[1]]
                 elif sv is not None: self.strs[name] = (self.rodata_label(sv, True), sv)
                 elif r[0] == "id" and r[1] in self.strs: self.strs[name] = self.strs[r[1]]
-                elif lv is not None: self.lists[name] = (self.rodata_label(lv), lv)
+                elif lv is not None:
+                    self.lists[name] = (self.rodata_label(lv), lv)
+                    if FLOAT_ON[0] and self.flist_values(r) is not None: self.__dict__.setdefault("flists", set()).add(name)      # Float のリストの名前(種類 G)
                 elif r[0] == "id" and r[1] in self.lists: self.lists[name] = self.lists[r[1]]
                 elif r[0] == "lit" and isinstance(r[1], Char) and len(r) == 2:
                     if not char_ok(ord(r[1])): raise AsmError(char_msg())
@@ -9332,7 +9391,7 @@ class Program:
                                         if lmax_ is not None and lmax_ > m_ and not lastd_ and t_ == 0:
                                             rw.add((a[3], ("upto", lmax_))); continue
                                     rw.add((a[3], None)); continue          # 後ろにも器があると、どの口まで埋まるかが実行時の長さで決まるので直せない(下で断る)
-                            if ak in ("L", "S", "N"):
+                            if ak in ("L", "S", "N", "G"):
                                 raise AsmError("器(リスト・文字列)を %s の %d 番目の裸の口へ渡す形は、器から前から要素を取る読み(list_cheat_sheet 2026-11-21)で、まだ出せません。"
                                                "丸ごと渡すなら、受ける側を最後の括りの口 `[~x]` にするか、渡す側で `(~x)` と1段上げます" % (h[1], k + 1))
             for y in x[1:]:
@@ -9495,7 +9554,7 @@ class Program:
             if bad and self.flagged: bad = False
             if bad: raise AsmError("最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形です(処理系は `5`、1 個の器は `[5]` と書き分ける)。`__` にならない要素を 2 個以上足すか、展開(`~`)で他の並びに繋いでください")
         mb = None
-        if exprs and self.kind(exprs[-1], {}) == "L" and self.builds(exprs[-1]) is not None:
+        if exprs and self.kind(exprs[-1], {}) in ("L", "G") and self.builds(exprs[-1]) is not None:
             k = 0
             for it in self.builds(exprs[-1]):
                 ty, x = self.item_info(it)
@@ -9554,7 +9613,7 @@ class Program:
                     g.emit("mov x2, #0x55", "根の答えは印 1 の UInt(x0 が 2^63 でも値)"); g.lines.append("%s:" % sk_)
                 continue
             top = tk
-            if tk == "L" and mb is not None:
+            if tk in ("L", "G") and mb is not None:
                 size = (8 * mb + 15) // 16 * 16
                 g.emit("sub sp, sp, #%d" % size, "返値スロット(上界 %d 個)。最上位の式が自分で取る" % mb)
                 g.emit("mov x8, sp"); g.emit("mov x15, #%d" % mb)
@@ -9769,6 +9828,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
     s = ["\t.global _start", "_start:", "\tbl _.main"]
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
     if struct_n: s.append("\tbl _sign_print_struct")
+    elif prints and top == "G": raise AsmError("Float のリストの答えの印字はまだ出せません(--target=bare だけ)")
     elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed"}[top])
     if fn_text:                                              # 式の無いファイルの最後の定義が関数: `<fn/N>` と改行を標準出力へ
         txt = fn_text + "\n"
@@ -12459,7 +12519,7 @@ def splice_float_lit_args(nodes, need_float=True):
                 if b is not None: items.extend(b); spl = True
                 else: items.append(walk(a))
             n_ = ar.get(x[1][0][1], 0)
-            if spl and n_ and len(items) - 1 > n_: return ("seq", [("block", ("seq", items[:n_ + 1]))] + items[n_ + 1:]) + tuple(x[2:])
+            if spl and n_ and len(items) - 1 > n_: return ("seq", [("post", "~", ("block", ("seq", items[:n_ + 1])))] + items[n_ + 1:]) + tuple(x[2:])      # 余りは答えのあとに積む(答えが器なら平らに、R142)
             return ("seq", items) + tuple(x[2:])
         return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
     return walk(nodes)
@@ -12675,6 +12735,62 @@ def const_param_fold(nodes):
             if len(rows) == 1 and rows[0][0] is None: return rows[0][1]
             return ("cases", rows) + tuple(x[2:])
         return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
+    # 呼ぶ所ごとの複製: どの呼びも同じ字面ではないが、字面を渡す呼び(最上位の `bf 3 [1]` など)では、その字面で枝が畳める関数は、
+    # その呼びだけを字面を置いた複製へ向ける(複製の中の自分への呼びは元の関数のまま)。複製は呼びの答えを変えない
+    clones = {}
+    def site_clone(x):
+        if isinstance(x, list): return [site_clone(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and len(unb(x[1][0])) == 2:
+            f = unb(x[1][0])[1]; args = x[1][1:]
+            if f in defs and f not in bad and not consts.get(f, {}) or (f in consts and all(v == "top" for v in consts[f].values())):
+                if f in defs and f not in bad and len(args) == len(defs[f][2][1]) and len(clones) < 8:
+                    env = {defs[f][2][1][j][1]: ilit(a) for j, a in enumerate(args) if ilit(a) is not None}
+                    if env:
+                        key = (f, tuple(sorted(env.items())))
+                        if key not in clones:
+                            changed[0] = False
+                            body2 = sub(defs[f][2][2], env)
+                            if not changed[0]: clones[key] = None
+                            else: clones[key] = ("%s$c%d" % (f, len(clones)), body2)
+                        if clones[key] is not None:
+                            return ("seq", [("id", clones[key][0])] + [site_clone(a) for a in args]) + tuple(x[2:])
+            return ("seq", [site_clone(y) for y in x[1]]) + tuple(x[2:])
+        return tuple(site_clone(y) if isinstance(y, (tuple, list)) else y for y in x)
+    top_ = [site_clone(nd) if nd[0] not in ("def", "export") else nd for nd in nodes] if FLOAT_ON[0] else nodes      # 呼ぶ所ごとの複製は Float の道だけ(Float のリストへ上がる累積)
+    newc = [(k_, v_) for k_, v_ in clones.items() if v_ is not None]
+    if newc:
+        extra = []
+        for k_, v_ in newc:
+            ps_ = defs[k_[0]][2][1]; pn_ = [q[1] for q in ps_]
+            helpers = []
+            def used(x, acc):
+                if isinstance(x, list):
+                    for y in x: used(y, acc)
+                elif isinstance(x, tuple) and x:
+                    if x[0] == "id" and len(x) == 2 and x[1] in pn_: acc.add(x[1])
+                    for y in x[1:]:
+                        if isinstance(y, (tuple, list)): used(y, acc)
+                return acc
+            def lift(x):                                  # 複製の中の呼びの実引数に組み立てる並び(`acc 1.5`)が出来たら、組み立てて返す補助へ(器は返す所でしか作れない)
+                if isinstance(x, list): return [lift(y) for y in x]
+                if not isinstance(x, tuple) or not x: return x
+                if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in defs:
+                    na = []
+                    for a in x[1][1:]:
+                        u = unb(a)
+                        if u[0] == "seq" and isinstance(u[1], list) and len(u[1]) >= 2 and not (unb(u[1][0])[:1] == ("id",) and unb(u[1][0])[1] in defs):
+                            fv = sorted(used(u, set()))
+                            hn = "%s$m%d" % (v_[0], len(helpers))
+                            helpers.append(("def", hn, ("lam", [("name", q, None) for q in fv] or [("name", "z", None)], u)))
+                            na.append(("block", ("seq", [("id", hn)] + ([("id", q) for q in fv] or [("lit", 0)]))))
+                        else: na.append(lift(a))
+                    return ("seq", [x[1][0]] + na) + tuple(x[2:])
+                return tuple(lift(y) if isinstance(y, (tuple, list)) else y for y in x)
+            body_ = lift(v_[1])
+            extra += helpers + [("def", v_[0], ("lam", ps_, body_) + tuple(defs[k_[0]][2][3:]))]
+        return extra + top_
+    changed[0] = False
     out = []
     for nd in nodes:
         if nd[0] == "def" and nd[1] in defs and nd[1] not in bad and consts.get(nd[1]):
@@ -12702,6 +12818,9 @@ def unwrap_last_mkrow(nodes):
         return (1 if x == ("id", nm) else 0) + sum(uses(y) for y in x if isinstance(y, (tuple, list)))
     if uses(nodes) != 1: return nodes
     body = nodes[hd[0]][2][2]
+    bu = body
+    while isinstance(bu, tuple) and bu[0] == "block" and len(bu) == 2: bu = bu[1]
+    if isinstance(bu, tuple) and bu[0] in ("seq", "prod") and isinstance(bu[1], list) and any(isinstance(y, tuple) and y[:2] == ("post", "~") for y in bu[1]): return nodes      # 撒く並び(Float のリスト G を組み立てる)は補助のまま
     def zfree(x):
         if isinstance(x, list): return all(zfree(y) for y in x)
         if not isinstance(x, tuple): return True

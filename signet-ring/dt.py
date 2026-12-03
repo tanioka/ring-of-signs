@@ -73,6 +73,14 @@ def asm(src, strict):
             return "-0.0" if w_ == 0x7FF0000000000002 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0])
         els_ = [fl_(w_) if t_ == 2 else "\\" + chr(w_) if t_ else str(w_) for w_, t_ in zip(ws_, ts_)]
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
+    if mk and mk.group(1) == "G":                              # Float のリスト(要素は binary64 のビット列の語)
+        import struct
+        n_ = int(mx1.group(1)) if mx1 else 0
+        if n_ == 0: return "!_"
+        if not mw: return "FLIST?"
+        ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
+        els_ = ["-0.0" if w_ == 0x7FF0000000000002 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0]) for w_ in ws_]
+        return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
     if mk and mk.group(1) == "V" and mw:                       # Vector(4 レーンの binary64): 処理系の綴り `[a b c d]`
         import struct
         ws_ = [int(v) & ((1 << 64) - 1) for v in mw.group(1).split(',')]
