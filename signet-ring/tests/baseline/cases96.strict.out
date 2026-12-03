@@ -1,7 +1,7 @@
 u1: strict=!_           default=!_           sasm=!_            
 u2: strict=!_           default=!_           sasm=!_            
 u3: strict=[20]         default=[20]         sasm=[20]          
-u4: strict=[10]         default=[10]         sasm=ASMERR t.sn: 出せません: Int を 0 番目から切り出す形(答えは長さ 1 の器)はまだ出せません   <<<
+u4: strict=[10]         default=[10]         sasm=[10]          
 u5: strict=!_           default=!_           sasm=!_            
 u6: strict=[20]         default=[20]         sasm=[20]          
 u7: strict=[5]          default=[5]          sasm=[5]           
@@ -11,7 +11,7 @@ w1: strict=22           default=22           sasm=22
 w2: strict=10           default=10           sasm=10            
 w3: strict=!_           default=!_           sasm=!_            
 w4: strict=!_           default=!_           sasm=!_            
-w5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形はまだ出せません   <<<
+w5: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `*` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の  <<<
 w6: strict=!_           default=!_           sasm=!_            
 w7: strict=!_           default=!_           sasm=!_            
 w8: strict=20           default=20           sasm=20            
