@@ -4768,6 +4768,48 @@ def rename_shadowing_params(nodes):
     return out if changed else nodes
 
 
+
+def struct_args_by_name(nodes):
+    """構造体(字面か、字面の構造体を本体にした名前)を、名前を持つ括りの仮引数(`[foo bar ~obj]`)へ渡す呼びは、欄の名前で仮引数に合わせる
+    (documents/ guide/reference.md §5「構造体メンバーの一致による自動バインディング」。インタープリタも名前で合わせる)。
+    コンパイラの括りの仮引数は位置で読む(構造体は欄の名前の順に並ぶ)ので、実引数を仮引数の名前の順に並べ直した並びにする。
+    残り(`~obj`)を本体で使う形・構造体に無い名前を求める形・既定値のある括りは、名前で合わせた構造体を作れないので断る。"""
+    sigs, bodies, structs = {}, {}, {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and n[2][1]:
+            sigs[n[1]] = n[2][1]; bodies[n[1]] = n[2][2]
+        elif n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("struct",): structs[n[1]] = n[2]
+    def uses(x, nm):
+        if isinstance(x, tuple): return x == ("id", nm) or any(uses(y, nm) for y in x[1:])
+        if isinstance(x, list): return any(uses(y, nm) for y in x)
+        return False
+    def sv(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        if isinstance(a, tuple) and a[:1] == ("struct",): return a
+        if isinstance(a, tuple) and a[:1] == ("id",) and a[1] in structs: return structs[a[1]]
+        return None
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and y[1] and isinstance(y[1][0], tuple) and y[1][0][:1] == ("id",) and y[1][0][1] in sigs:
+                f = y[1][0][1]; ps = sigs[f]; args = list(y[1][1:]); ch = False
+                for i, a in enumerate(args):
+                    if i >= len(ps): break
+                    st = sv(a); p_ = ps[i]
+                    if st is None or not (isinstance(p_, tuple) and p_[0] == "destr" and p_[1]): continue
+                    fields = dict(st[1]) if all(isinstance(fl, tuple) and len(fl) == 2 for fl in st[1]) else None
+                    if fields is not None and [k for k, _ in st[1]][:len(p_[1])] == list(p_[1]): continue          # 欄の順と仮引数の順が同じなら位置で合う(今までどおり)
+                    if fields is None or any(nm not in fields for nm in p_[1]) or (len(p_) > 3 and p_[3]) \
+                            or (p_[2] and uses(bodies[f], p_[2])):
+                        raise AsmError("構造体を括りの仮引数 `[%s]` へ欄の名前で渡す形のうち、残りを使う・構造体に無い名前・既定値のある物はまだ出せません [関数 %s]" % (" ".join(p_[1]), f))
+                    args[i] = ("block", ("seq", [fields[nm] for nm in p_[1]]) if len(p_[1]) > 1 else fields[p_[1][0]]); ch = True
+                if ch: return ("seq", [y[1][0]] + args) + tuple(y[2:])
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    if not sigs: return nodes
+    return [rw(n) for n in nodes]
+
 class Program:
     def __init__(self, nodes):
         if any(n[0] == "importspread" for n in nodes): nodes = expand_imports(nodes)
@@ -13903,6 +13945,7 @@ def main(argv):
         nodes_ = sign_interp.parse_source(src)
         nodes_ = dedup_defs(nodes_, path)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
+        nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
         check_g16(nodes_)                                     # 処理系の G16 と同じ形を字面で見て断る
