@@ -2237,6 +2237,28 @@ class FnGen:
         self.lines.append("%s:" % done_)
         self.alloca += 1
 
+    def gen_nest_rt_ret(self, v):
+        """器の入れ子の繰り返し・分けを、呼ぶ側の置き場(x8)へ記述子として書いて返す(内側は元の器を指す。元の器は仮引数か字面で、呼ぶ側にも残る)。
+        記述子が置き場に入らなければ `__`。arena の頭はそのまま(内容を書かない)。"""
+        while v[0] == "block" and len(v) == 2: v = v[1]
+        fail, done = self.prog.label(), self.prog.label()
+        self.load_list(v, "x11", "x12")                # 関数の置き場に記述子の表を作る(gen_list_nestop)
+        self.emit("cbz x12, %s" % fail, "空(`!_`)")
+        self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る記述子の数 K")
+        self.emit("cmp x12, x10"); self.emit("b.hi %s" % fail, "入らなければ `__`")
+        self.emit("ldr x9, [x29, #%d]" % self.off(self.sdest))
+        lp, le = self.prog.label(), self.prog.label()
+        self.emit("mov x14, #0")
+        self.lines.append("%s:" % lp)
+        self.emit("cmp x14, x12"); self.emit("b.hs %s" % le)
+        self.emit("lsl x13, x14, #4"); self.emit("ldr x15, [x11, x13]"); self.emit("str x15, [x9, x13]")
+        self.emit("add x13, x13, #8"); self.emit("ldr x15, [x11, x13]"); self.emit("str x15, [x9, x13]")
+        self.emit("add x14, x14, #1"); self.emit("b %s" % lp)
+        self.lines.append("%s:" % le)
+        self.emit("mov x0, x9"); self.emit("mov x1, x12", "記述子の数"); self.emit("b %s" % done)
+        self.lines.append("%s:" % fail); self.unit_result("N")
+        self.lines.append("%s:" % done)
+
     def gen_list_rep(self, l, c, rp, rl):
         """器の繰り返し `l * c`(type_system: `s * n`、インタープリタの binop の a * b)。答えの長さ ||l|| × c は実行時に決まるので、
         この関数の置き場に `sub sp` で取って写す(関数が返るまで生きる)。c が `!_` なら l のまま(Int の `!_` は単位元)、c が 0 以下・l が空なら空(`!_`)。
@@ -3254,6 +3276,7 @@ class FnGen:
         if self.prog.grow.get(self.name) and vk in ("L", "S") and self.prog.builds(v) is None and self.sret:
             return self.gen_copy_result(v, vk)
         if vk == "L" and self.prog.builds(v) is not None: return self.gen_build(v)
+        if vk == "N" and self.name != "_.main" and self.sret and self.prog.nest_rt_ret(v, self.name) is not None: return self.gen_nest_rt_ret(v)
         if vk == "N" and self.prog.builds(v) is not None: return self.gen_build_nest(v)
         if vk == "S" and self.prog.builds(v) is not None: return self.gen_build_str(v)
         if vk == "R": return self.load_rule(v, "x0", "x1", "x2")
@@ -7222,7 +7245,9 @@ class Program:
         grows, gr, gx, ring_edges = [], None, [], []
         for v in self.ret_nodes(body):
             items = self.builds(v)
+            nk_ = self.nest_rt_ret(v, f)
             if items is not None: K, M, t = self.nest_cost(items, f)
+            elif nk_ is not None: K, M, t = nk_, 0, {}          # 器の入れ子の繰り返し・分け: 記述子 K 個、内側は元の器を指す(写さない)
             elif v[0] == "seq" and v[1][0][0] == "id" and v[1][0][1] in self.fns:
                 K, M, t = 0, 0, {}
                 g = v[1][0][1]; args = v[1][1:]
@@ -7381,6 +7406,20 @@ class Program:
         if u[0] in ("seq", "block") and not self.collapsible(u): return True
         return False
 
+    def nest_rt_ret(self, v, f):
+        """返す値 v が、器の入れ子の繰り返し `l ^ c`・分け `l / c` で、l が呼ぶ側にも残る器(仮引数・字面)、c が定数なら、記述子の数 K(c)を返す。
+        内側は l を指すだけ(写さない)なので arena は要らない。そうでなければ None"""
+        while isinstance(v, tuple) and v and v[0] == "block" and len(v) == 2: v = v[1]
+        if not (isinstance(v, tuple) and v and v[0] == "bin" and v[1] in ("^", "/")): return None
+        env_ = dict(zip(self.fns[f], self.pkind[f]))
+        try:
+            if self.kind(v, env_) != "N" or self.kind(v[2], env_) != "L": return None
+        except AsmError: return None
+        c_ = self.const_int(v[3]); l_ = self.strip(v[2])
+        if c_ is None: return None
+        if not ((l_[0] == "id" and l_[1] in self.fns[f]) or self.list_values(l_) is not None or (l_[0] == "id" and l_[1] in self.lists)): return None
+        return max(c_, 1)
+
     def rt_alloc_ret(self, v, f):
         """返す値 v が、関数の置き場に作る平らな器(lift1・器 * Int)か。呼ぶ側の置き場へ写して返す"""
         while isinstance(v, tuple) and v and v[0] == "block" and len(v) == 2: v = v[1]
@@ -7455,7 +7494,8 @@ class Program:
             return "R"
         if k == "bin" and n[1] == "*" and self.str_value(n) is not None: return "S"      # Char * 定数 Int
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "L"     # 器の繰り返し(実行時に置き場を取る。gen_list_rep)。`!_` が消えて 1 つ残る並び(collapsible)は値として掛ける
-        if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
+        if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):
+            return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
         if k == "bin" and n[1] == "+" and self.kind(n[2], env) == "C" and self.kind(n[3], env) == "C": return "C"      # Char + Char は文字コードの和(範囲の外は __)
         if k == "bin" and n[1] in ("+", "-") and self.kind(n[2], env) == "C" and self.kind(n[3], env) in ("I", "?"): return "C"      # Char ± Int は Char(`0u30 + n`。範囲の外は __)
@@ -9287,7 +9327,7 @@ class Program:
                     return [b]
                 for r in rets_(n[2][2]):
                     try:
-                        bad_ = r[0] == "bin" and r[1] in ("^", "/") and self.kind(r, env_) == "N" and self.kind(r[2], env_) == "L"      # 平らな器(繰り返し・持ち上げ)は呼ぶ側の置き場へ写す
+                        bad_ = r[0] == "bin" and r[1] in ("^", "/") and self.kind(r, env_) == "N" and self.kind(r[2], env_) == "L" and self.nest_rt_ret(r, n[1]) is None      # 平らな器は写す・入れ子は記述子を置き場に書く
                     except AsmError: bad_ = False
                     if bad_: raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください) [関数 %s の中]" % n[1])
         for n in self.nodes:
