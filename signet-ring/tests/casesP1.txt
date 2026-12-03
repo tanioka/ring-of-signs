@@ -18,3 +18,15 @@ r4§seq2 : a b ? b⏎seq2 (0x600000 # -1) ((@0x600000) + 0r1)
 r5§seq2 : a b ? b⏎seq2 (0x600000 # 0r5) ((@0x600000) + 0r1)
 r6§seq2 : a b ? b⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) ((@0x600000) < 0)
 r7§seq2 : a b ? b⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) ((@0x600000) > 0r0)
+g1§xs : 1.0 2.5⏎xs
+g2§xs : 1.0 2.5⏎xs ' 1
+g3§xs : 1.0 2.5⏎||xs||
+g4§f : xs ? xs ' 0⏎f [1.5 2.5]
+g5§f : xs ? xs~ 0.5⏎f [1.5 2.5]
+g6§xs : 1.0 2.5⏎xs~ 7
+g7§f : xs ? ||xs||⏎f [1.5 2.5 3.5]
+g8§f : n ? 1.5 n⏎f 2
+g9§xs : 1.0 2.5⏎ys : 3 4⏎xs~ ys~
+g10§f : xs ? xs~ 2⏎f [1.5 2.5]
+g11§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎bf 3 [1.0]
+g12§f : xs ? (xs ' 0) + 1.0⏎xs : 1.5 2.5⏎f xs

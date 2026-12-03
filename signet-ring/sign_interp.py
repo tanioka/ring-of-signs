@@ -900,7 +900,7 @@ def _pxbin(op, a, b):                             # 'X' の足し引き掛け: �
 def _pidk(*xs):                                   # 速い道の輪が同じ状態へ戻ったかの鍵(整数などはそのまま、List は長さと同一性。その場で伸ばす List があるので値では比べない)
     return tuple((len(x), id(x)) if type(x) is list else x for x in xs)
 _PURE_NS = {"_R256": range(256), "_pidk": _pidk, "_Addr": Addr, "_pxis": _pxis, "_pxi": _pxi, "_pxbin": _pxbin, "Char": Char, "_pa": _pa, "_pstxt": _pstxt, "_psrz": _psrz, "_psrS": _psrS, "_CHC": _CHC, "_mkc": _mkc, "_psst": _psst, "_psixS": _psixS, "_nS": _nS, "_psdiv": _psdiv, "_psmod": _psmod, "_psshl": _psshl, "_psshr": _psshr, "_psrd": _psrd, "_psrdx": _psrdx, "_pswr": _pswr, "_pswrx": _pswrx,
-            "_pswc": _pswc, "_pswcx": _pswcx, "_ci": _ci, "_cl": _cl, "_cd": _cd, "_pga": _pga, "_pddiv": _pddiv, "_pdmod": _pdmod, "_nn": _nn, "_psix": _psix, "_psrest": _psrest, "_psixs": _psixs, "_ns": _ns, "_psixsr": _psixsr, "_psrestsr": _psrestsr, "_psjoin": _psjoin, "_ID": ID, "_psexp": _psexp, "_pbail": _pbail, "_psrests": _psrests, "_psnorm": _psnorm, "_psnormu": _psnormu, "_pscmp": _pscmp, "_pscmpv": _pscmpv, "_PureBail": _PureBail, "mk_addr": mk_addr}
+            "_pswc": _pswc, "_pswcx": _pswcx, "_ci": _ci, "_cl": _cl, "_cd": _cd, "_pga": _pga, "_pddiv": _pddiv, "_pdmod": _pdmod, "_nn": _nn, "_psix": _psix, "_psrest": _psrest, "_psixs": _psixs, "_ns": _ns, "_psixsr": _psixsr, "_psrestsr": _psrestsr, "_psjoin": _psjoin, "_ID": ID, "_psexp": _psexp, "_pbail": _pbail, "_psrests": _psrests, "_psnorm": _psnorm, "_psnormu": _psnormu, "_pscmp": _pscmp, "_pscmpv": _pscmpv, "_PureBail": _PureBail, "mk_addr": mk_addr, "promote_flat": lambda r_: promote_flat(r_)}
 def _pure_plain(f, full=False):                  # 仮引数が名前、または名前だけの括り(残り・既定値・後ろの名前なし)の普通の関数か(full: 実引数が全部そろった入口の関数でもよい。そうでなければ引数の溜まっていない関数だけ)
     if not (isinstance(f, Closure) and f.native is None and not f.variadic and f.params is not None and (full or not f.args) and not f.dead and not f.dop): return False
     seen = set()
@@ -1211,7 +1211,8 @@ def _pure_expr(n, nd, nodes, index, depth, want=None):
             x = _coerce(y[0], y[1], "d" if wd else "i")
             if x is None: return None
             xs.append(x)
-        return ("[%s]" % ", ".join(xs), "M" if wd else "l")
+        if wd: return ("promote_flat([%s])" % ", ".join(xs), "M")         # 数の昇格(type_system.md §3.2 の要素型の join。`1.5 n` は `[1.5 2.0]`)
+        return ("[%s]" % ", ".join(xs), "l")
     if PURE_DEBUG: PURE_WHY[(k, n[1] if k == "bin" and len(n) > 1 else "")] = PURE_WHY.get((k, n[1] if k == "bin" and len(n) > 1 else ""), 0) + 1
     return None
 def _runs_ok(kinds):                             # 文字の世界: 文字が混ざりうる項(整数でない項)があるなら、(1) 撒きでない項はそれ 1 つだけ、(2) その前の撒きは 1 つまで。ほかにも項がある・撒きが 2 つ続いた後ろに来ると、評価器は文字列に結合する(`[a~ \\c \\d]`・`[a~ 1 \\c]`・`[1 n~ \\c]`・`[a~ n~ \\c]`。`[a~ \\c n~]`・`[\\c n~ m~]` は List)ので普通の道へ
@@ -1265,7 +1266,8 @@ def _pure_concat(items, nd, nodes, index, depth):
     r = _pure_parts(items, nd, nodes, index, depth)
     if r is None: return None
     parts, wide = r
-    return ("(%s)" % _parts_code(parts), "M" if wide else "l")
+    if wide: return ("promote_flat(%s)" % _parts_code(parts), "M")          # 数の昇格(撒いた器の要素も上げてよい、type_system.md §2)
+    return ("(%s)" % _parts_code(parts), "l")
 def _pure_cond(c, nd, nodes, index, depth):
     """行の条件(真か偽か)の Python 式。比べ・それを `&`(両方成り立つ)・`|`(どちらか成り立つ)でつないだ物・括り・書き込み・値か単位を返す関数の呼び出し。"""
     k = c[0]
@@ -2635,13 +2637,13 @@ def stack(items):
             and all(isinstance(x, str) or is_num(x) for x in items):
         return "".join("%s" % x for x in items)                              # 文字・文字列・数だけの並びは文字列(左辺優先、§4)
     rs = [rank(x) for x in items]; R = max(rs)
-    if R == 0: return list(items)
+    if R == 0: return promote_flat(list(items))                          # 数の昇格(type_system.md §3.2 の要素型の join)
     out = []
     for x, r in zip(items, rs):
         y = lift_to(x, R - r)
         if isinstance(y, str): out.extend(Char(c) for c in y)
         else: out.extend(y)
-    return out
+    return promote_flat(out) if R == 1 else out
 def promote_flat(r):
     """並びの要素の数の昇格(type_system.md §2「カンマの並び」・§3.2 の要素型の join、利用者の裁定 2026-10-11):
     Float と Int・UInt・Address が並べば、数を Float へ上げる(`[1 2.5]` は `List(Float)`)。作り終えた器の中身は上げない。
