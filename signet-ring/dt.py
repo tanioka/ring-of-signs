@@ -67,7 +67,11 @@ def asm(src, strict):
         if n_ == 0: return "!_"
         if not (mw and mt): return "MIX?"
         ws_ = [int(v) for v in mw.group(1).split(',')]; ts_ = bytes.fromhex(mt.group(1))
-        els_ = ["\\" + chr(w_) if t_ else str(w_) for w_, t_ in zip(ws_, ts_)]
+        def fl_(w_):
+            import struct
+            w_ &= (1 << 64) - 1
+            return "-0.0" if w_ == 0x7FF0000000000002 else repr(struct.unpack("<d", struct.pack("<Q", w_))[0])
+        els_ = [fl_(w_) if t_ == 2 else "\\" + chr(w_) if t_ else str(w_) for w_, t_ in zip(ws_, ts_)]
         return els_[0] if len(els_) == 1 else "[" + ", ".join(els_) + "]"
     if mk and mk.group(1) == "V" and mw:                       # Vector(4 レーンの binary64): 処理系の綴り `[a b c d]`
         import struct

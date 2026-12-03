@@ -2526,6 +2526,12 @@ class FnGen:
                 self.gen(x)
                 if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
                 put(0); self.lines.append("%s:" % skip)
+            elif k == "D" and not strmode:
+                if self.prog.target != "bare": raise AsmError("Int と Float の混ざる並びの答えは --target=bare だけ出せます(印字はまだ)")
+                skip = self.prog.label()
+                self.gen(x)
+                if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
+                put(2); self.lines.append("%s:" % skip)
             elif k == "S": seqcopy(x, "S", 1)
             elif k == "L" and not strmode: seqcopy(x, "L", 0)
             else: raise AsmError("文字と数の混ざる並びに置けるのは、文字列・文字・数・数のリストだけです")
@@ -7573,6 +7579,10 @@ class Program:
                 for it in items:
                     t, x = self.item_info(it)
                     (sk if t == "scalar" else pk_).append(self.kind(x, env))
+                if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "D" in sk and all(x in ("I", "D") for x in sk) and self._is_mix_top(n):
+                    return "M"                          # 最上位の答え: Int と Float の並置は、数の混ざる平らなリスト(処理系の `[3.5, 3, 0]`。印 2 = Float)
+                if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "?" in sk and all(x in ("I", "D", "?") for x in sk) and self._is_mix_top(n):
+                    return "?"                          # 項の種類がまだ分からない(返値の種類を決める繰り返しの途中)
                 if "S" in sk or "C" in sk:
                     # 文字列・文字の並置は連結した文字列(余積)。数との並置(`` `a` 0 ``)は数の文字列化が要るので出さない
                     if "S" in sk and all(x in ("S", "C", "I", "?") for x in sk) and not pk_: return "S"
@@ -10096,7 +10106,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
                     LAST_LINT.extend(sign_lint.lint(text))
                 return text
             FLOAT_ON[0] = True                         # NEON の道で出せない: Float(binary64)を Int の道の種類 D として出してみる
-            nodes = fold_float_consts(nodes)
+            nodes = fold_float_consts(unwrap_last_mkrow(splice_float_lit_args(nodes)))
             try: return _generate_loop(nodes, target, source, real_dev, fps)
             except AsmError as e2: raise AsmError("NEON: %s / Float の道: %s" % (neon_err_, e2))
             finally: FLOAT_ON[0] = False
@@ -10116,6 +10126,10 @@ def _generate_loop(nodes, target, source, real_dev, fps):
         try:
             p = Program(nodes); text = p.generate(target, source); break
         except AsmError as e:
+            if ("枝の値の種類が揃っていません" in str(e) or "スライスの端が定数でない" in str(e)) and "cfold" not in done_:
+                done_.add("cfold")              # 仮引数がどの呼びでも同じ字面なら字面に置いて畳む(数の字面の器の実引数は口へ開いてから)
+                nn_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))
+                if nn_ is not None: nodes = nn_; continue
             if REST_USED[0] and SPREAD_REST[0] and not isinstance(e, SpreadRewrite):
                 # 余りを積む包み(R142)で出せなかった: 包みを使わない形(長さが合わなければ実行時の罠)で最初からやり直す
                 SPREAD_REST[0] = False; REST_USED[0] = False; nodes = nodes0_; done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
@@ -10758,6 +10772,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
     名前の鍵の位置は、引く器が構造体の定義の名前ならその定義から、ほかはファイルの全部の構造体で同じ位置の時だけ決める(違えば断る)。
     既定のモードでは、仮引数か定義の名前と同じ綴りの鍵は位置の値なので触らない。根に構造体そのものを置くファイル(印字が List と違う)、
     欄に関数の名前を置いた構造体、欄が1つで値が字面でない構造体(1要素の List は値と同じなので)は、何もしない(出す所で断る)"""
+    nodes = inline_struct_ctor(nodes) or nodes          # 欄に置いた構造体の組み立ての呼び(`q : mk 1 2`、実引数が字面)は、組み立てた字面にする
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block": x = x[1]
         return x
@@ -12364,6 +12379,181 @@ def pre_lower(nodes, layer=None):
         return tuple(wrap(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [nd if nd[0] == "def" else wrap(nd) for nd in out]
     if helpers: out = helpers + out
+    return out
+
+def splice_float_lit_args(nodes, need_float=True):
+    """Float の道: 関数の呼びの実引数に書いた、数の字面だけの器(Float を含む `[1 2.5 3]`)を、実引数の並びへ開く(`f [1 2.5 3] 0` は `f 1 2.5 3 0`)。
+    処理系は器の要素を口へ順に割り振り、余りを答えのあとに積む(R142)ので、字面の器と開いた並びは同じ値(括りの口 `[x ~xs]`・`[~r]` でも同じ。処理系で確かめた)。
+    Int と Float の混ざる器は出す側に無いので、開いて数の実引数にする。開いて口より多くなれば `(f 口の数だけ) 余り…` に括る"""
+    fn, ar = set(), {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam": fn.add(d[1]); ar[d[1]] = len(d[2][1] or [])
+    def numlit(y):
+        while isinstance(y, tuple) and y[0] == "block" and len(y) == 2: y = y[1]
+        if y[0] == "neg": return numlit(y[1])
+        return y[0] == "lit" and len(y) == 2 and type(y[1]) in (int, float)
+    def flt(y):
+        while isinstance(y, tuple) and y[0] == "block" and len(y) == 2: y = y[1]
+        if y[0] == "neg": return flt(y[1])
+        return y[0] == "lit" and type(y[1]) is float
+    def litbox(a):
+        while isinstance(a, tuple) and a[0] == "block" and (len(a) == 2 or (len(a) == 4 and a[2] == "spid")): a = a[1]
+        if isinstance(a, tuple) and a[0] == "seq" and isinstance(a[1], list) and len(a[1]) >= 2 and all(numlit(y) for y in a[1]) and (not need_float or any(flt(y) for y in a[1])): return a[1]
+        return None
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and len(x[1][0]) == 2 and x[1][0][1] in fn:
+            items = [x[1][0]]; spl = False
+            for a in x[1][1:]:
+                b = litbox(a)
+                if b is not None: items.extend(b); spl = True
+                else: items.append(walk(a))
+            n_ = ar.get(x[1][0][1], 0)
+            if spl and n_ and len(items) - 1 > n_: return ("seq", [("block", ("seq", items[:n_ + 1]))] + items[n_ + 1:]) + tuple(x[2:])
+            return ("seq", items) + tuple(x[2:])
+        return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
+    return walk(nodes)
+
+def inline_struct_ctor(nodes):
+    """構造体の欄に置いた呼び `q : mk 1 2` で、mk の本体が構造体の字面(`[x : a  y : b]`)、仮引数が裸の名前、実引数が数・文字の字面なら、
+    欄に本体の字面を置く(仮引数を実引数の字面に置き換える)。呼びは字面で決まり、外に何も起こさないので値は同じ。直す所が無ければ None"""
+    ctor = {}
+    for nd in nodes:
+        if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][0] == "lam" and nd[2][1] is not None and all(p[0] == "name" and p[2] is None for p in nd[2][1]) \
+                and isinstance(nd[2][2], tuple) and nd[2][2][0] == "struct":
+            ctor[nd[1]] = nd[2]
+    if not ctor: return None
+    changed = [False]
+    def lit_(y):
+        while isinstance(y, tuple) and y[0] == "block" and len(y) == 2: y = y[1]
+        if y[0] == "neg": return lit_(y[1])
+        return y[0] == "lit" and len(y) == 2
+    def subst(x, env):
+        if isinstance(x, list): return [subst(y, env) for y in x]
+        if not isinstance(x, tuple) or not x or x[0] == "lam": return x
+        if x[0] == "id" and len(x) == 2 and x[1] in env: return env[x[1]]
+        return tuple(subst(y, env) if isinstance(y, (tuple, list)) else y for y in x)
+    def field(v):
+        u = v
+        while isinstance(u, tuple) and u[0] == "block" and len(u) == 2: u = u[1]
+        if u[0] == "seq" and isinstance(u[1], list) and u[1] and u[1][0][:1] == ("id",) and u[1][0][1] in ctor:
+            lam = ctor[u[1][0][1]]; args = u[1][1:]
+            if len(args) == len(lam[1]) and all(lit_(a) for a in args):
+                changed[0] = True
+                return walk(subst(lam[2], {p[1]: a for p, a in zip(lam[1], args)}))
+        return walk(v)
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "struct" and isinstance(x[1], list): return ("struct", [(k, field(v)) for k, v in x[1]]) + tuple(x[2:])
+        return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
+    out = [walk(nd) for nd in nodes]
+    return out if changed[0] else None
+
+def const_param_fold(nodes):
+    """枝の値の種類が揃わない関数のうち、どの呼びも同じ Int の字面を渡す仮引数があるものは、仮引数を字面に置き、
+    字面どうしの比べで決まる枝を畳む(偽の枝は落とし、真の枝の値が `!_` にならない字面の器・数なら、その後ろの枝を落とす)。
+    処理系と同じ値(呼びは字面の実引数で決まり、偽の条件の枝は走らない)。直す所が無ければ None"""
+    defs = {}
+    for nd in nodes:
+        if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][0] == "lam" and nd[2][1] is not None and all(p[0] == "name" and p[2] is None for p in nd[2][1]):
+            defs[nd[1]] = nd
+    if not defs: return None
+    consts = {}
+    bad = set()
+    def unb(y):
+        while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or (len(y) == 4 and y[2] == "spid")): y = y[1]
+        return y
+    def ilit(y):
+        y = unb(y)
+        if y[0] == "neg": v = ilit(y[1]); return None if v is None else -v
+        return y[1] if y[0] == "lit" and len(y) == 2 and type(y[1]) is int else None
+    def walk(x):
+        if isinstance(x, list):
+            for y in x: walk(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and len(unb(x[1][0])) == 2 and unb(x[1][0])[1] in defs:
+            f = unb(x[1][0])[1]; args = x[1][1:]
+            if len(args) != len(defs[f][2][1]): bad.add(f)
+            else:
+                for j, a in enumerate(args):
+                    v = ilit(a)
+                    if v is None: consts.setdefault(f, {})[j] = "top"
+                    else:
+                        o = consts.setdefault(f, {}).get(j)
+                        consts[f][j] = v if o is None or o == v else "top"
+            for a in args: walk(a)
+            return
+        if x[0] == "id" and len(x) == 2 and x[1] in defs: bad.add(x[1]); return
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): walk(y)
+    for nd in nodes: walk(nd[2] if nd[0] == "def" else nd)
+    CMP = {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "<=": lambda a, b: a <= b, ">=": lambda a, b: a >= b, "=": lambda a, b: a == b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
+    def sure(v):                                       # `!_` にならない値(字面・字面の器)
+        v = unb(v)
+        if v[0] == "lit": return True
+        if v[0] == "neg": return sure(v[1])
+        if v[0] in ("seq", "prod") and isinstance(v[1], list): return all(sure(y) for y in v[1])
+        return False
+    changed = [False]
+    def sub(x, env):
+        if isinstance(x, list): return [sub(y, env) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam": return x
+        if x[0] == "id" and len(x) == 2 and x[1] in env: changed[0] = True; return ("lit", env[x[1]])
+        if x[0] == "cases":
+            rows = []
+            for c, v in x[1]:
+                c2 = sub(c, env) if c is not None else None; v2 = sub(v, env)
+                if c2 is not None:
+                    cc = unb(c2)
+                    if cc[0] == "cmp" and len(cc[1]) == 2 and len(cc[2]) == 1 and cc[2][0] in CMP:
+                        a, b = ilit(cc[1][0]), ilit(cc[1][1])
+                        if a is not None and b is not None:
+                            if not CMP[cc[2][0]](a, b): changed[0] = True; continue
+                            if sure(v2): rows.append((None, v2)); changed[0] = True; break
+                rows.append((c2, v2))
+            if len(rows) == 1 and rows[0][0] is None: return rows[0][1]
+            return ("cases", rows) + tuple(x[2:])
+        return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
+    out = []
+    for nd in nodes:
+        if nd[0] == "def" and nd[1] in defs and nd[1] not in bad and consts.get(nd[1]):
+            env = {defs[nd[1]][2][1][j][1]: v for j, v in consts[nd[1]].items() if v != "top"}
+            if env:                                                 # 字面の決まる仮引数だけ置く(入れ子の関数の中は置かない)
+                lam = nd[2]
+                nd = ("def", nd[1], ("lam", lam[1], sub(lam[2], env)) + tuple(lam[3:])) + tuple(nd[3:])
+        out.append(nd)
+    return out if changed[0] else None
+
+def unwrap_last_mkrow(nodes):
+    """Float の道: 最上位の最後の行を持ち上げた補助(`(mkrowN_q 0)`)を、行の式そのものに戻す。Int と Float の混ざる並びの答え(種類 M)は
+    最上位でだけ出せる(関数から返せない)ので。補助をほかで呼んでいれば戻さない"""
+    idx = [i for i, nd in enumerate(nodes) if nd[0] not in ("def", "dyn", "export")]
+    if not idx: return nodes
+    e = nodes[idx[-1]]
+    while e[0] == "block" and len(e) == 2: e = e[1]
+    if not (e[0] == "seq" and len(e[1]) == 2 and e[1][0][0] == "id" and re.fullmatch(r"mkrow\d+_q", e[1][0][1] or "") and e[1][1] == ("lit", 0)): return nodes
+    nm = e[1][0][1]
+    hd = [i for i, nd in enumerate(nodes) if nd[0] == "def" and nd[1] == nm and nd[2][0] == "lam"]
+    if len(hd) != 1: return nodes
+    def uses(x):
+        if isinstance(x, list): return sum(uses(y) for y in x)
+        if not isinstance(x, tuple): return 0
+        return (1 if x == ("id", nm) else 0) + sum(uses(y) for y in x if isinstance(y, (tuple, list)))
+    if uses(nodes) != 1: return nodes
+    body = nodes[hd[0]][2][2]
+    def zfree(x):
+        if isinstance(x, list): return all(zfree(y) for y in x)
+        if not isinstance(x, tuple): return True
+        return x != ("id", "z") and all(zfree(y) for y in x if isinstance(y, (tuple, list)))
+    if not zfree(body): return nodes
+    out = [nd for i, nd in enumerate(nodes) if i != hd[0]]
+    k = out.index(nodes[idx[-1]])
+    out[k] = body
     return out
 
 FDV = "dv_0q"          # 値の定義を関数に直す時の、使わない仮引数の名前
