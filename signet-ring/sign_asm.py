@@ -7905,7 +7905,7 @@ class Program:
                             if i >= len(pk[f]): break
                             kd = self.kind(a, env)
                             if kd == "?": continue
-                            if FLOAT_ON[0] and kd == "G" and (f, i) in SPREAD_POS and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" and a[3] in SPREAD_SITES:
+                            if FLOAT_ON[0] and kd == "G" and ((f, i) in SPREAD_POS or (re.sub(r"(\$k\d+[A-Z])+$", "", f), i) in SPREAD_POS) and isinstance(a, tuple) and a[0] == "block" and len(a) > 3 and a[2] == "spid" and a[3] in SPREAD_SITES:
                                 its_ = self.builds(self.strip(a[1]))
                                 h_ = self.strip(its_[0]) if its_ else None
                                 if h_ is not None and h_[:2] == ("post", "~"): h_ = self.strip(h_[2])
@@ -8092,7 +8092,9 @@ class Program:
         def has_promo_(x):
             if isinstance(x, list): return any(has_promo_(y) for y in x)
             return isinstance(x, tuple) and bool(x) and (x[0] == "promo" or any(has_promo_(y) for y in x if isinstance(y, (tuple, list))))
-        if fd_ and kd == "D" and has_promo_(getattr(e, "site", None)): fd_ = False      # Float へ上がった累積の自分への呼び: 複製(Float の実体)の中の自分への呼びも複製のまま
+        if fd_ and kd == "D" and has_promo_(getattr(e, "site", None)): fd_ = False
+        if fd_ and kd in ("D", "G") and (pk_.get(f) or [None] * (i + 1))[i] in ("I", "L"): fd_ = False
+        if fd_ and kd == "I" and (pk_.get(f) or [None] * (i + 1))[i] == "D" and (has_promo_(self.bodies.get(f)) or ("post", "~", ("id", self.fns[f][i])) in list(self._walk_nodes(self.bodies.get(f) or ()))): fd_ = False      # 自分への呼びが Float へ上げる累積: 複製(Int の入口)の中の呼びは、衝突してから Float の実体へ向け直す      # 複製が Float の実体: 複製の中の自分への呼びも複製(Float で回る)へ      # Float へ上がった累積の自分への呼び: 複製(Float の実体)の中の自分への呼びも複製のまま
         nodes.append(("def", f2, fresh(d[2]) if fd_ else ren(fresh(d[2]))) + tuple(d[3:]))      # Int と Float の分け: 複製の中の自分への呼びは元の関数(Float の実体)のまま
         return nodes
 
