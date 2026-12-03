@@ -7628,6 +7628,7 @@ class Program:
         if k == "promo":
             kr_ = self.kind(n[1], env)
             if kr_ == "I" and FLOAT_ON[0] and any(self.kind(y, env) in ("D", "G") for y in n[2]): return "D"
+            if kr_ == "I" and FLOAT_ON[0] and any(self.kind(y, env) == "?" for y in n[2]): return "?"      # 並びの相手の種類が決まるまで決めない
             return kr_
         if k == "vconst": return "V"
         if FLOAT_ON[0] and k == "neg" and self.kind(n[1], env) == "D": return "D"
@@ -7754,16 +7755,23 @@ class Program:
                             if not (y_[0] == "seq" and y_[1] and y_[1][0][0] == "id" and y_[1][0][1] in self.fns): return False
                             try: return any(self.maybe(a_) for a_ in y_[1][1:])
                             except Exception: return True                  # まだ読めない段(別名の表を作る前など): なりうると見る
+                        def iscall_(y_):                             # 呼びの答え: 返す種類(Float か Float のリストか)が繰り返しの途中で変わりうるので、撒きの印は残す
+                            while y_[0] == "block" and len(y_) == 2: y_ = y_[1]
+                            return y_[0] == "seq" and bool(y_[1]) and y_[1][0][0] == "id" and y_[1][0][1] in self.fns
                         if mucall_(it_[2]): self.__dict__.setdefault("g7risk", []).append((getattr(self, "cur_fn", None), it_[2]))       # 関数の撒き(G7)になりうる所がある(--strict の見積もりを止める印。g7_real が見直す)
-                        if (k_ in ("I", "C") or (k_ == "D" and FLOAT_ON[0])) and not mucall_(it_[2]): n[1][i_] = it_[2]          # 数・文字の撒きはその値(`5~` は 5。器を口へ割り振った仮引数は数になる: `f (1 2 3)` の xs は 1)
+                        if (k_ in ("I", "C") or (k_ == "D" and FLOAT_ON[0])) and not mucall_(it_[2]) and not (FLOAT_ON[0] and iscall_(it_[2]) and any(v_ in ("D", "G") for v_ in env.values())): n[1][i_] = it_[2]          # 数・文字の撒きはその値(`5~` は 5。器を口へ割り振った仮引数は数になる: `f (1 2 3)` の xs は 1)
             items = self.builds(n)
             if items is not None:
                 sk, pk_ = [], []
                 for it in items:
                     t, x = self.item_info(it)
                     (sk if t == "scalar" else pk_).append(self.kind(x, env))
+                if FLOAT_ON[0] and "D" in pk_:              # Float の撒き(`x~`、呼びの答えが Float の数)はその数そのもの
+                    sk += [x for x in pk_ if x == "D"]; pk_ = [x for x in pk_ if x != "D"]
                 if FLOAT_ON[0] and pk_ and all(x in ("I", "D", "?") for x in sk) and all(x in ("L", "G", "?") for x in pk_) and ("D" in sk or "G" in pk_):
                     return "G"                          # Float の数か Float のリストを含む平らな並び: Float のリスト(数と Int のリストの要素は Float へ上げる。type_system.md §2・§3.2)
+                if FLOAT_ON[0] and "?" in pk_ and all(x in ("I", "D", "?") for x in sk) and all(x in ("L", "G", "?") for x in pk_) and any(v_ in ("D", "G") for v_ in env.values()):
+                    return "?"                          # 撒く器の種類(Int か Float のリストか)がまだ決まらない(返値の種類を決める繰り返しの途中。Float の仮引数がある)
                 if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "D" in sk and all(x in ("I", "D") for x in sk) and not self._is_mix_top(n):
                     return "G"                          # 最上位でない Int と Float の並置: Float のリスト
                 if FLOAT_ON[0] and not pk_ and len(sk) >= 2 and "D" in sk and all(x in ("I", "D") for x in sk) and self._is_mix_top(n):
@@ -7914,6 +7922,9 @@ class Program:
                             if lit_rng and pk[f][i] is None and not final: continue
                             one = self.one_elem(a)               # `[0]` は要素 1 個のリスト ≅ Int。リストを受ける仮引数には 1 要素のリストとして渡せる
                             if pk[f][i] == "L" and kd == "I" and one is not None: continue
+                            if FLOAT_ON[0] and pk[f][i] in ("L", "G") and kd == "D" and self.strip(a)[0] == "lit" and isinstance(self.strip(a)[1], float):
+                                if pk[f][i] == "L": pk[f][i] = "G"; changed = True      # `[2.5]` は要素 1 個の Float のリスト ≅ 2.5(R24)。リストを受ける口は Float のリストへ
+                                continue
                             if kd == "I" and one is None: nonone.add((f, i))
                             if pk[f][i] == "I" and kd == "L" and (f, i) not in nonone: pk[f][i] = "L"; changed = True; continue      # Int の字面だけが先に来ていた
                             if {pk[f][i], kd} == {"I", "L"} and (f, i) not in SPREAD_POS and isinstance(x[1], list) and i < len(self.fns[f]) and self.fns[f][i].startswith("_d"):
@@ -8078,6 +8089,10 @@ class Program:
         d = next((n for n in nodes if n[0] == "def" and n[1] == f), None)
         if d is None or d[2][0] != "lam": return None
         fd_ = FLOAT_ON[0] and {kd, (pk_.get(f) or [None] * (i + 1))[i]} in ({"I", "D"}, {"L", "G"}, {"D", "G"}, {"I", "G"})      # 数・Float のリストの分け(累積が Float のリストへ上がる形、k413)
+        def has_promo_(x):
+            if isinstance(x, list): return any(has_promo_(y) for y in x)
+            return isinstance(x, tuple) and bool(x) and (x[0] == "promo" or any(has_promo_(y) for y in x if isinstance(y, (tuple, list))))
+        if fd_ and kd == "D" and has_promo_(getattr(e, "site", None)): fd_ = False      # Float へ上がった累積の自分への呼び: 複製(Float の実体)の中の自分への呼びも複製のまま
         nodes.append(("def", f2, fresh(d[2]) if fd_ else ren(fresh(d[2]))) + tuple(d[3:]))      # Int と Float の分け: 複製の中の自分への呼びは元の関数(Float の実体)のまま
         return nodes
 
@@ -8923,7 +8938,7 @@ class Program:
                 out = [x[1][0]]
                 for aj, a in enumerate(x[1][1:]):
                     sa = self.strip(a)
-                    if sa[0] == "seq" and not (f and reaches(x[1][0][1], f) and acc_form(sa, f, env, aj, x[1][0][1], x[1][1:])) and self.builds(sa) is not None and self.kind(sa, env) in ("L", "N", "S"):
+                    if sa[0] == "seq" and not (f and reaches(x[1][0][1], f) and acc_form(sa, f, env, aj, x[1][0][1], x[1][1:])) and self.builds(sa) is not None and self.kind(sa, env) in ("L", "N", "S", "G"):
                         fv = ids(sa, set())
                         ps = [p for p in (self.fns[f] if f else []) if p in fv]
                         if all(v in globs or v in ps for v in fv):
@@ -8933,7 +8948,7 @@ class Program:
                             used.add(nm)
                             try: sz0 = self.size_of(sa, f)
                             except AsmError: sz0 = None
-                            if sz0 is not None and self.kind(sa, env) in ("L", "S"): mkc[nm] = (sz0[0], dict(sz0[1]), f)      # 新しい器の大きさ(定数 + 仮引数の長さ)
+                            if sz0 is not None and self.kind(sa, env) in ("L", "S", "G"): mkc[nm] = (sz0[0], dict(sz0[1]), f)      # 新しい器の大きさ(定数 + 仮引数の長さ)
                             params = ps or ["z"]
                             newdefs.append(("def", nm, ("lam", [("name", p, None) for p in params], sa)))
                             whole_ = a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"      # `(~x)` の「丸ごと渡す」印は残す
@@ -10515,7 +10530,7 @@ def spread_rewrite(nodes, ns):
             # 器の要素と後ろの実引数を並べた順に口へ取り、余り(要素の残りと後ろの実引数)を答えのあとに積む(インタープリタと同じ。長さは L ちょうどを確かめる)
             flat = [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(L)] + [("id", "__spb%d" % i) for i in range(t)]
             call = ("seq", [("id", f)] + [("id", "__spa%d" % i) for i in range(k)] + flat[:n_ - k])
-            body = ("block", ("seq", [("block", call)] + flat[n_ - k:]), "lenchk", L, xs, True)
+            body = ("block", ("seq", [("post", "~", ("block", call)) if FLOAT_ON[0] else ("block", call)] + flat[n_ - k:]), "lenchk", L, xs, True)      # Float の道: 答えの器(Float のリスト)の後ろへ平らに積む(置き場の見積もりに答えの長さが入る)
         elif L and L > m and not lastd and t == 0:
             # 余りの要素を答えのあとに積む(`f [1 2 3]` は `(f 1 2) 3`)。長さは L ちょうどを確かめる
             body = ("block", ("seq", [("post", "~", ("block", call)) if SPREAD_REST[0] else ("block", call)] + [("block", ("bin", "'", xs, ("lit", j)), "inrange") for j in range(m, L)]), "lenchk", L, xs, True)
@@ -10610,6 +10625,16 @@ def spread_rewrite(nodes, ns):
                         call_ = ("seq", [x[1][0]] + [untag(y) for y in x[1][1:j]] + list(xs_[1][:m_]))
                         if L_ == m_: return call_ + tuple(x[2:])
                         return ("seq", [("post", "~", ("block", call_))] + list(xs_[1][m_:])) + tuple(x[2:])
+                    if FLOAT_ON[0] and isinstance(L_, int) and t > 0 and it0_ is not None and len(xs_[1]) == L_ and L_ + t >= n_ - k and not direct_bad(xs_[1], min(L_, n_ - k)) \
+                            and (selfp_ or (it0_[:1] == ("id",) and fparams[f][k][0] == "name" and it0_[1] == fparams[f][k][1])) and fparams[f][-1][0] != "destr":
+                        # Float の道: 自分の口の仮引数を撒いた並びの後ろにも実引数が続く呼び(`g (n - 1) (acc~ x) x`)も、包みを通さず
+                        # 器の要素と後ろの実引数を順に口へ取り、余りを答えのあとに積む(R142)。撒いた仮引数は並びの Float に合わせて上がる(promo)
+                        p0_ = it0_[2] if selfp_ else it0_
+                        els_ = [("promo", p0_, list(xs_[1][1:]))] + list(xs_[1][1:])
+                        flat_ = els_ + [untag(y) for y in x[1][j + 1:]]
+                        call_ = ("seq", [x[1][0]] + [untag(y) for y in x[1][1:j]] + flat_[:n_ - k])
+                        if len(flat_) == n_ - k: return call_ + tuple(x[2:])
+                        return ("seq", [("post", "~", ("block", call_))] + flat_[n_ - k:]) + tuple(x[2:])
                     args_ = [untag(y) for y in x[1][1:j]] + [a[1]] + [untag(y) for y in x[1][j + 1:]]
                     na_ = k + 1 + t                          # 包みの口の数。並びに平らに開いた後ろの項(`(f xs) 7` を `f xs 7` と読んだ物)は、答えのあとに積む
                     call_ = ("seq", [("id", helper(f, k, t, ns[a[3]]))] + args_[:na_])

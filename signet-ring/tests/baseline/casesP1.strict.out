@@ -31,7 +31,7 @@ g10: strict=[1.5, 2.0, 2.5] default=[1.5, 2.0, 2.5] sasm=[1.5, 2.0, 2.5]
 g11: strict=[1.0, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5] sasm=[1.0, 1.5, 1.5, 1.5]
 g12: strict=[2.5, 2.5]   default=[2.5, 2.5]   sasm=END trap        <<<
 k1: strict=1            default=1            sasm=1             
-k2: strict=[1.0, 1.5, 1.5] default=[1.0, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
+k2: strict=[1.0, 1.5, 1.5] default=[1.0, 1.5, 1.5] sasm=[1.0, 1.5, 1.5]
 k3: strict=[1, 7, 7]    default=[1, 7, 7]    sasm=[1, 7, 7]     
 k4: strict=[1.0, 1.5, 2.0, 1.5, 2.0] default=[1.0, 1.5, 2.0, 1.5, 2.0] sasm=[1.0, 1.5, 2.0, 1.5, 2.0]
 c1: strict=!_           default=!_           sasm=!_            
@@ -45,3 +45,13 @@ u2: strict=!_           default=!_           sasm=!_
 u3: strict=6            default=6            sasm=6             
 f1: strict=[2.5, 1.5, 1.5, 1.5] default=[2.5, 1.5, 1.5, 1.5] sasm=[2.5, 1.5, 1.5, 1.5]
 f2: strict=2.5          default=2.5          sasm=2.5           
+f3: strict=[2.5, 1.5, 1.5] default=[2.5, 1.5, 1.5] sasm=[2.5, 1.5, 1.5]
+f4: strict=1            default=1            sasm=1             
+f5: strict=[1.0, 1.5, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5, 1.5] sasm=[1.0, 1.5, 1.5, 1.5, 1.5]
+f6: strict=[0.5, 2.0, 2.0] default=[0.5, 2.0, 2.0] sasm=[0.5, 2.0, 2.0]
+f7: strict=[2.5, 4.0, 4.0, 4.0] default=[2.5, 4.0, 4.0, 4.0] sasm=[2.5, 4.0, 4.0, 4.0]
+f8: strict=[1.0, 1.5, 1.5, 1.0, 7.0, 7.0] default=[1.0, 1.5, 1.5, 1.0, 7.0, 7.0] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
+f9: strict=0.5          default=0.5          sasm=0.5           
+f10: strict=[1, 2, 2, 2] default=[1, 2, 2, 2] sasm=[1, 2, 2, 2]  
+f11: strict=[1.0, 2.5, 2.5] default=[1.0, 2.5, 2.5] sasm=[1.0, 2.5, 2.5]
+f12: strict=[1.0, 2.5, 2.5, 0.5, 2.5] default=[1.0, 2.5, 2.5, 0.5, 2.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
