@@ -6785,7 +6785,7 @@ class Program:
         for rounds in range(400):
             changed = False
             loc = {}
-            if rounds in (150, 250) and BUDGET_SLOTS[0] and not (STRICT[0] and not DVS_ASM[0]):      # --strict は走らせて当たる門(G7 など)を出す側で見られないので、見積もりで出さない
+            if rounds in (150, 250) and BUDGET_SLOTS[0] and not (STRICT[0] and not DVS_ASM[0] and self.g7_real()):      # --strict で関数の撒き(G7)になりうる所があるときは、走らせて当たる門を出す側で見られないので見積もりで出さない(関数が残る `!_` の呼びを撒く形。k221)
                 # 上界が収束しない(再帰のたびに増える形): 増え続けた関数の上界を見積もり(BUDGET 個)に決めて止める。見積もりが外れたら(置き場に入らない)
                 # 処理系の計算の量の打ち切りと同じく、走っている行まで抜けてその行の答えを `!_` にする(value_spec V10・V11。仕様では上界は見積もりで足りる)
                 grow_ = {g for g, h in hist_.items() if h >= 20 and g not in frozen_}
@@ -7565,6 +7565,7 @@ class Program:
                             if not (y_[0] == "seq" and y_[1] and y_[1][0][0] == "id" and y_[1][0][1] in self.fns): return False
                             try: return any(self.maybe(a_) for a_ in y_[1][1:])
                             except Exception: return True                  # まだ読めない段(別名の表を作る前など): なりうると見る
+                        if mucall_(it_[2]): self.__dict__.setdefault("g7risk", []).append((getattr(self, "cur_fn", None), it_[2]))       # 関数の撒き(G7)になりうる所がある(--strict の見積もりを止める印。g7_real が見直す)
                         if k_ in ("I", "C") and not mucall_(it_[2]): n[1][i_] = it_[2]          # 数・文字の撒きはその値(`5~` は 5。器を口へ割り振った仮引数は数になる: `f (1 2 3)` の xs は 1)
             items = self.builds(n)
             if items is not None:
@@ -8147,6 +8148,7 @@ class Program:
                     if nd[1] in self.live: visit(nd[2][2], {p_: r_ for p_, r_ in rnow.get(nd[1], {}).items()})
                 else: visit(nd, {})
             return acc
+        aff = self.affine_params(escaped_hint=None)
         cur = {}
         for rnd in range(16):
             acc = calls(cur)
@@ -8160,7 +8162,9 @@ class Program:
                     p_ = self.fns[f][j]; o = cur.get(f, {}).get(p_)
                     if o is not None:
                         r = (min(r[0], o[0]), max(r[1], o[1]))       # 範囲は増える一方(止まるため)
-                        if rnd >= 2: r = (-INT_MAX if r[0] < o[0] else r[0], INT_MAX if r[1] > o[1] else r[1])      # 伸び続ける端は値域の端まで広げる
+                        if rnd >= 2:
+                            cap_ = aff.get((f, j), INT_MAX)                                  # 足し引きの段だけで変わる仮引数は、その段の回数の上限で止まる(affine_params)
+                            r = (-cap_ if r[0] < o[0] else r[0], cap_ if r[1] > o[1] else r[1])      # 伸び続ける端は値域の端まで広げる
                     d[p_] = r
                 if d: new[f] = d
             if os.environ.get("PRDBG"): import sys as _s; print("round", rnd, "escaped", sorted(escaped)[:20], "new", {k_: v_ for k_, v_ in list(new.items())[:6]}, file=_s.stderr)
@@ -8168,6 +8172,105 @@ class Program:
             cur = new
         else: cur = {}
         self.prange = cur
+
+    def g7_real(self):
+        """--strict: 関数の撒き(G7)になりうると印を付けた呼び(`(f a)~`)のうち、本当に実引数が `!_` になりうるものが残るか。
+        `!_` になりうる元が、足し引きの段だけで変わる仮引数(affine_params)の `p ± 字面` の溢れだけなら、処理系に見える範囲では溢れない"""
+        spots = self.__dict__.get("g7risk") or []
+        if not spots: return False
+        try: aff = self.affine_params()
+        except Exception: return True
+        def owner(y0):                                     # 呼びを本体に持つ関数(同じ物を指すかで探す)
+            def has(n):
+                if n is y0: return True
+                if isinstance(n, (list, tuple)): return any(has(x) for x in n if isinstance(x, (list, tuple)))
+                return False
+            for nd in self.nodes:
+                if nd[0] == "def" and nd[1] in self.fns and isinstance(nd[2], tuple) and nd[2][0] == "lam" and has(nd[2][2]): return nd[1]
+            return None
+        for cf, y in spots:
+            if cf is None: cf = owner(y)
+            while y[0] == "block" and len(y) == 2: y = y[1]
+            if not (y[0] == "seq" and y[1] and y[1][0][0] == "id" and y[1][0][1] in self.fns): return True
+            pidx = {p_: j_ for j_, p_ in enumerate(self.fns.get(cf, []))}
+            cps = self.fns[y[1][0][1]]; dfr = DESTR_FRESH
+            for ja, a in enumerate(y[1][1:]):
+                if ja < len(cps) and cps[ja] in dfr: continue                   # 括りの仮引数は `!_` を受けても呼びが走る(処理系: `g 1 e` の [h ~t] が `!_` でも撒きの門に当たらない)
+                try:
+                    if not self.maybe(a): continue
+                except Exception: return True
+                b = self.strip(a)
+                if b[0] == "bin" and b[1] in ("+", "-"):
+                    l, r = self.strip(b[2]), self.strip(b[3])
+                    if l[0] == "id" and l[1] in pidx and (cf, pidx[l[1]]) in aff and r[0] == "lit" and type(r[1]) is int and abs(r[1]) < (1 << 20): continue
+                    if b[1] == "+" and r[0] == "id" and r[1] in pidx and (cf, pidx[r[1]]) in aff and l[0] == "lit" and type(l[1]) is int and abs(l[1]) < (1 << 20): continue
+                return True
+        return False
+
+    AFF_STEPS = 1 << 40
+    def affine_params(self, escaped_hint=None):
+        """--strict: 呼び出しの実引数が、どこでも「Int の字面・定数」か「同じ種類の仮引数 ± 字面」か「その仮引数そのもの」だけの Int の仮引数。
+        こういう仮引数の値は、字面から始まって呼びのたびに字面の段だけ変わるので、呼びの回数が N なら |値| <= L + N*C(L は字面の大きさ、C は段の大きさ)。
+        処理系は走っている行の計算の量に上限があり(V10。既定 5,000,000 回)、2^40 回の呼びは見えないので、N = 2^40 で上を決める(溢れが見える前に、
+        処理系は打ち切るか終わらない)。答えは (関数, 位置) → 上界。上界が値域の半分に収まらなければ入れない。"""
+        fnsI = {}
+        for f, ps in self.fns.items():
+            kinds = self.pkind.get(f) or []
+            for j in range(len(ps)):
+                if j < len(kinds) and kinds[j] == "I": fnsI[(f, j)] = True
+        sites = []                                  # (呼ぶ関数, 位置, 実引数, 囲む関数の仮引数の表)
+        bad = set()
+        def visit(n, penv):
+            if isinstance(n, list):
+                for x in n: visit(x, penv)
+                return
+            if not isinstance(n, tuple) or not n: return
+            k = n[0]
+            if k == "lam": visit(n[2] if len(n) > 2 else n[1:], {}); return          # 入れ子の関数: 囲む関数の仮引数は見えないとする(保守的)
+            if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns:
+                f = n[1][0][1]; args = n[1][1:]
+                if len(args) != len(self.fns[f]):
+                    for j in range(len(self.fns[f])): bad.add((f, j))
+                else:
+                    for j, a in enumerate(args): sites.append((f, j, a, penv))
+                for a in args: visit(a, penv)
+                return
+            if k == "id" and len(n) == 2 and n[1] in self.fns:
+                for j in range(len(self.fns[n[1]])): bad.add((n[1], j))
+                return
+            for x in n[1:]: visit(x, penv)
+        for nd in self.nodes:
+            if nd[0] == "def" and nd[1] in self.fns and isinstance(nd[2], tuple) and nd[2][0] == "lam":
+                if nd[1] in self.live: visit(nd[2][2], {p_: (nd[1], j_) for j_, p_ in enumerate(self.fns[nd[1]])})
+            else: visit(nd, {})
+        S = {fj for fj in fnsI if fj not in bad}
+        L, C = [0], [0]
+        def lit_(x):
+            x = self.strip(x)
+            if x[0] == "lit" and len(x) == 2 and type(x[1]) is int: return x[1]
+            if x[0] == "neg":
+                v = lit_(x[1]); return None if v is None else -v
+            if x[0] == "id" and x[1] in self.consts and type(self.consts[x[1]]) is int: return self.consts[x[1]]
+            return None
+        def ok(a, penv):
+            a = self.strip(a)
+            v = lit_(a)
+            if v is not None: L[0] = max(L[0], abs(v)); return True
+            if a[0] == "id": return a[1] in penv and penv[a[1]] in S
+            if a[0] == "bin" and a[1] in ("+", "-"):
+                l, r = self.strip(a[2]), self.strip(a[3])
+                for q, c in ((l, r), (r, l)) if a[1] == "+" else ((l, r),):
+                    cv = lit_(c)
+                    if q[0] == "id" and q[1] in penv and penv[q[1]] in S and cv is not None: C[0] = max(C[0], abs(cv)); return True
+            return False
+        changed = True
+        while changed:
+            changed = False; L[0] = C[0] = 0
+            for f, j, a, penv in sites:
+                if (f, j) in S and not ok(a, penv): S.discard((f, j)); changed = True
+        cap = L[0] + self.AFF_STEPS * max(C[0], 1)
+        if cap >= INT_MAX // 4: return {}
+        return {fj: cap for fj in S}
 
     def solve_maybe(self):
         """関数ごとの『返値が __ になりうるか』を、動かなくなるまで繰り返して決める(増える一方なので止まる)。"""
@@ -8343,6 +8446,7 @@ class Program:
             if len(set(names + ([dflt] if dflt else []))) != len(names) + (1 if dflt else 0): raise AsmError("%s: 括りの中の名前が重なっています" % fname)
             fresh = "_d%d" % i
             out.append(("name", fresh, None))
+            DESTR_FRESH.add(fresh)          # 括りの仮引数(`[h ~t]`): `!_` を受けても呼びは走る(関数が残らない。g7_real)
             for k, nm in enumerate(names):
                 mapping[nm] = ("block", ("bin", "'", ("id", fresh), ("lit", k)))
             if dflt: mapping[dflt] = ("block", ("bin", "'", ("id", fresh), ("post", "~", ("lit", len(names))))) if names else ("id", fresh)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
@@ -10108,6 +10212,7 @@ def generate(nodes, target="bare", *a, **k):
 
 R143_UNIT = ("block", ("id", "__"), "r143")
 SPEC_FAILED = [None]
+DESTR_FRESH = set()        # 括りの仮引数を直した名前(`_dN`)。この名前の仮引数は `!_` を受けても呼びが走る(g7_real)
 BUDGET_SLOTS = [4096]      # 上界が収束しない器を返す関数の置き場の見積もり(要素の数)。0 なら断る
 FOLDED_UNIT = ("block", ("id", "__"), "folded")      # fold_int_len が畳んで `!_` にした項(並びから消す印)
 SPREAD_REST = [True]        # 長さが実行で決まる器を口へ撒く包みで、余りを答えのあとに積む(R142)。出せなければ False で罠の形へやり直す
