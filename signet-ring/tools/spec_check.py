@@ -33,7 +33,7 @@ def run_dt(rows):
         if f.endswith('.py') or f == 'std.sn': shutil.copy(os.path.join(HERE, f), w)
     with open(os.path.join(w, 'spec.txt'), 'w', encoding='utf-8') as fo:
         for r in rows: fo.write('%s§%s\n' % (r['id'], r['prog']))
-    out = subprocess.run(['python3', 'dt.py', 'spec.txt', 'strict'], cwd=w, capture_output=True, text=True, timeout=3600).stdout
+    out = subprocess.run(['python3', 'dt.py', 'spec.txt', 'strict'], cwd=w, env=dict(os.environ, DT_CHECKINT='1'), capture_output=True, text=True, timeout=3600).stdout
     shutil.rmtree(w, ignore_errors=True)
     res = {}
     for l in out.split('\n'):
@@ -79,10 +79,10 @@ def main():
     L.append('- 文書が手で書いた `!_`(説明の綴り、R138)は `(3 < 2)` に置き換えた(文書が「実行時に `!_` が来ても同じ」と述べている所だけ)。')
     L.append('- impl/ は実装の仕様(規範)、guide/ は手引き(説明。古い書き方が残ることがある)として分けて数える。')
     L.append('- 注の [遅れ] は、文書の答えより新しい設計者の答えがある物。仕様の答えは新しい方にした(率に入れる)。[食い違い]（文書どうしで答えが違う）と [要確認]（新しい答えがありそうだが言い切れない）は率から外し、下の表に挙げる。')
-    L.append('- 既定のモードは Int が桁無し(利用者の決め。【実装】)なので、溢れの例(i01)は既定のモードでは違って当然。')
+    L.append('- 仕様と比べるので、既定のモードは `--check-int`(Int を 64 ビットにし、溢れは `!_`)を付けて走らせる。付けない既定のモードの Int は桁無し(【実装】の決め)で、溢れの例は仕様と違って当然。')
     L.append('- 【実装】コンパイラの「断る」は、出せない形を名指しで断った物(違う値は出していない)。\n')
     L.append('## 充足率\n')
-    L.append('| 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 | コンパイラ `--strict --asm` |')
+    L.append('| 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |')
     L.append('| --- | --- | --- | --- | --- |')
     for name, sel in (('impl/(規範)', norm_), ('guide/(手引き)', guide_), ('合計', lambda r: True)):
         cells = []
@@ -94,7 +94,7 @@ def main():
     L.append('')
     L.append('率から外した例(食い違い・要確認): %d 個。\n' % sum(1 for r in rows if r['excl']))
     L.append('## 合わなかった例\n')
-    L.append('| 番号 | 出どころ | プログラム | 仕様の答え | `--strict` | 既定 | コンパイラ | 注 |')
+    L.append('| 番号 | 出どころ | プログラム | 仕様の答え | `--strict` | 既定 `--check-int` | コンパイラ | 注 |')
     L.append('| --- | --- | --- | --- | --- | --- | --- | --- |')
     esc = lambda s: s.replace('|', '\\|').replace('⏎', ' ⏎ ').replace('\t', '⇥')
     for r in rows:
@@ -102,7 +102,7 @@ def main():
         L.append('| %s | %s | `%s` | `%s` | %s | %s | %s | %s |' % (r['id'], r['src'], esc(r['prog']), esc(r['want']), esc(r['strict'][:60]), esc(r['default'][:60]), esc(r['sasm'][:60]), esc(r['note'])))
     L.append('')
     L.append('## すべての例\n')
-    L.append('| 番号 | 出どころ | プログラム | 仕様の答え | `--strict` | 既定 | コンパイラ |')
+    L.append('| 番号 | 出どころ | プログラム | 仕様の答え | `--strict` | 既定 `--check-int` | コンパイラ |')
     L.append('| --- | --- | --- | --- | --- | --- | --- |')
     for r in rows:
         L.append('| %s | %s | `%s` | `%s` | %s | %s | %s |' % (r['id'], r['src'], esc(r['prog']), esc(r['want']), r['vi'], r['vd'], r['vc']))
