@@ -526,6 +526,15 @@ def expand_aliases(nodes):
             return h_[:1] == ("sec",) and h_[1] in ("right", "left") and h_[3] is not None and len(h_) > 4 and bool(h_[4])
         return False
     mapseen_ = set()
+    def scal_lit_(y, d=0):                            # 数の字面か、数の字面を本体にした値の名前(`xs : [10]` は数 10、`[x] ≅ x`)
+        while isinstance(y, tuple) and y and y[0] == "block" and len(y) == 2: y = y[1]
+        if not isinstance(y, tuple) or not y or d > 4: return False
+        if y[0] == "lit" and type(y[1]) is int: return True
+        if y[0] == "neg" and scal_lit_(y[1], d + 1): return True
+        if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) == 1: return scal_lit_(y[1][0], d + 1)
+        if y[0] == "id" and isinstance(y[1], str) and y[1] in top_defs and len(top_defs[y[1]]) > 2 and isinstance(top_defs[y[1]][2], tuple) and top_defs[y[1]][2][:1] != ("lam",):
+            return scal_lit_(top_defs[y[1]][2], d + 1)
+        return False
     def pure_(y):
         if isinstance(y, tuple):
             if y[:1] == ("seq",) and isinstance(y[1], list) and y[1] and isinstance(y[1][0], tuple) and y[1][0][:1] == ("id",) and y[1][0][1] in bound: return False
@@ -537,12 +546,18 @@ def expand_aliases(nodes):
             if t[:1] == ("bin",) and len(t) == 4 and t[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^"):
                 mapseen_.clear(); ml_ = mapapp_(t[2]); mapseen_.clear(); m_ = ml_ or mapapp_(t[3]); mapseen_.clear()
                 if ml_ and t[1] in ("*", "/", "^"):
-                    # 器 * Int は繰り返し・器 / Int は分け・器 ^ Int は入れ子の繰り返し(器の答え。インタープリタの binop)。器を作る形はまだ無い
-                    raise AsmError("写像の点なしの答え(器)を `%s` で繰り返す・分ける形はまだ出せません" % t[1])
+                    # 器 * Int は繰り返し・器 / Int は分け・器 ^ Int は入れ子の繰り返し(器の答え。インタープリタの binop)。答えの長さが実行時の数で決まる器は、
+                    # 返す器の大きさを出す時に決める作り(sret のスロット)では出せない(補助で組むと上界が収束しない)
+                    raise AsmError("写像の点なしの答え(器)を `%s` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の数で決まる器)" % t[1])
                 if m_:
                     # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8: 段を変えるのは書き方で、長さではない)。器と Int の算術は `!_`、比べは持ち上げて比べる
                     if not (pure_(t[2]) and pure_(t[3])): raise AsmError("写像の点なしの答えを算術の項にして、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
                     return ("block", ("id", "__"))
+            if t[:1] == ("bin",) and len(t) == 4 and t[1] == "'" and isinstance(t[3], tuple) and t[3][:2] == ("post", "~") and isinstance(t[3][2], tuple) \
+                    and t[3][2] == ("lit", 0) and scal_lit_(t[2]):
+                # 数の 0 番目からの切り出し(負の始まりはインタープリタで `!_`): 数は長さ 1 の器と同じに読めるので答えは長さ 1 の器(切り出しは段を変えない、原理8)。器に持ち上げる補助で出す
+                xsrc["_secm_0"] = ("_secm_0 : [h ~t] ? h (_secm_0 t)~\n", None)
+                return ("seq", [("id", "_secm_0"), rw(t[2])])
             if t[:1] == ("neg",) and len(t) == 2:
                 mapseen_.clear(); m_ = mapapp_(t[1]); mapseen_.clear()
                 if m_:                                  # 器の符号を反すのも型どおり `!_`(原理8)
@@ -8517,7 +8532,7 @@ class Program:
                         and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~"):
                     k_ = self.strip(x[3])[2]                                   # 末尾の切り出し `x ' k~`: `[x]` の k 番目から(k は 0 か -1 なら x、ほかは空で `!_`)
                     c_ = self.const_int(k_) if isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") else None
-                    if c_ is not None: return self.strip(x[2]) if c_ in (0, -1) else FOLDED_UNIT
+                    if c_ is not None: return self.strip(x[2]) if c_ == 0 else FOLDED_UNIT          # 負の始まり(`x ' -1~`)は `!_`(インタープリタと同じ)
                     k_ = walk(k_, ps)
                     return ("cases", [(("cmp", [("neg", ("lit", 1)), k_, ("lit", 0)], ["<=", "<="]), self.strip(x[2])), (None, ("id", "__"))])     # 枝の値の `!_` は次の行へ落ちるので、`!_` は既定の行に置く
                 if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and sc_(x[2], ps):
