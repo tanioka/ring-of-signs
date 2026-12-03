@@ -222,11 +222,11 @@ k221: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x
 k222: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[1, 2, 3]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
 k223: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[0, 3, 4]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
 k224: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=[4, 4, 1, 2, 5] sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  (両方断る)
-k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+k225: strict=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 default=ERR interpret-not-yet: 5 行目の答えを出している途中の呼び出しを、同じ関数・同じ実引 sasm=!_              (処理系は解釈できない形。出す側は打ち切りで !_)
 k226: strict=[2, 1, 3, 5, 5] default=[2, 1, 3, 5, 5] sasm=[2, 1, 3, 5, 5]
 k227: strict=[2, 3, 5, 5] default=[2, 3, 5, 5] sasm=[2, 3, 5, 5]  
 k228: strict=[0, 2, 3]    default=[0, 2, 3]    sasm=[0, 2, 3]     
-k229: strict=!_           default=!_           sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
+k229: strict=!_           default=!_           sasm=!_            
 k230: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 k231: strict=[1, 1, 2, 3] default=[1, 1, 2, 3] sasm=[1, 1, 2, 3]  
 k232: strict=`bcx`        default=`bcx`        sasm=`bcx`         
@@ -251,7 +251,7 @@ k250: strict=`ab`         default=`ab`         sasm=`ab`
 k251: strict=5            default=5            sasm=5             
 k252: strict=`aab`        default=`aab`        sasm=`aab`         
 k253: strict=[\a, \b, 1, 2] default=[\a, \b, 1, 2] sasm=[\a, \b, 1, 2]
-k254: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k254: strict=!_           default=!_           sasm=!_            
 k255: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k256: strict=3            default=3            sasm=3             
 k257: strict=`hello`      default=`hello`      sasm=`hello`       
@@ -487,7 +487,7 @@ k486: strict=26           default=26           sasm=26
 k487: strict=1005         default=1005         sasm=1005          
 k488: strict=[1, 4, 9]    default=[1, 4, 9]    sasm=[1, 4, 9]     
 k489: strict=[3, 4, 5, 6] default=[3, 4, 5, 6] sasm=[3, 4, 5, 6]  
-k490: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  <<<
+k490: strict=[3, 2, 3]    default=[3, 2, 3]    sasm=[3, 2, 3]     
 k491: strict=15           default=15           sasm=15            
 k492: strict=14           default=14           sasm=14            
 k493: strict=12           default=12           sasm=12            
