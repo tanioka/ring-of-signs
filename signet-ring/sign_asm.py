@@ -905,6 +905,7 @@ class FnGen:
             return True
         if n[0] == "bin":
             op, l, r = n[1], n[2], n[3]
+            if op == "'": return False                 # Float の数の切り出し・取り出しは Int と同じ道(gen_bin・gen_index。数は長さ 1 の器)
             if op not in ("+", "-", "*", "/"): raise AsmError("Float の `%s` は、字面だけの式のほかはまだ出せません" % op)
             kl, kr = self.prog.kind(l, self.kinds), self.prog.kind(r, self.kinds)
             if (self.mu(l) and kr != "D") or (self.mu(r) and kl != "D"):
@@ -1636,7 +1637,7 @@ class FnGen:
         if op == "'" and (self.prog.tail_of(n) is not None or self.prog.slice_of(n) is not None):
             try: kb_ = self.prog.kind(l, self.kinds)
             except AsmError: kb_ = None
-            if kb_ == "I":
+            if kb_ in ("I", "D"):                                     # Float の数も長さ 1 の器と同じ(切り出しの答えは同じ)
                 tl_ = self.prog.tail_of(n); sl_ = self.prog.slice_of(n) if tl_ is None else None
                 if (tl_ is not None and tl_[1] == 0) or (sl_ is not None and sl_[1] == 0 and sl_[2] == 0):        # `[0 ~ 1]` は長さが足りず `!_`
                     # Int は長さ 1 の器と同じに読めるので、0 番目からの切り出しは長さ 1 の器(`[10] ' 0~` は `[10]`。切り出しは段を変えない、原理8)。器を作る形はまだ無い
@@ -2400,7 +2401,7 @@ class FnGen:
         if mi is not None: self.gen_seq_count(mi); return
         if self.prog.kind(n[1], self.kinds) == "R":
             self.load_rule(n[1], "x9", "x10", "x12"); self.emit_rule_count("x9", "x10", "x12", "x0"); return
-        if self.prog.kind(n[1], self.kinds) == "I":      # Int は長さ 1 の並び。`__` なら 0
+        if self.prog.kind(n[1], self.kinds) in ("I", "D"):      # Int・Float は長さ 1 の並び。`__` なら 0(Float の `!_` も niche)
             self.gen(n[1])
             if self.mu(n[1]):
                 lz = self.prog.label(); self.niche(); self.emit("cmp x0, x13"); self.emit("mov x0, #1"); self.emit("b.ne %s" % lz, "__ なら 0、そうでなければ 1"); self.emit("mov x0, #0"); self.lines.append("%s:" % lz)
@@ -2525,7 +2526,10 @@ class FnGen:
                 skip = self.prog.label()
                 self.gen(x)
                 if self.mu(x): self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % skip, "`!_` の項は消える")
-                put(0); self.lines.append("%s:" % skip)
+                if has_d[0]:                           # Float と並ぶ数は Float へ上げる(type_system.md §3.2 の要素型の join。`2.5 3` は `[2.5 3.0]`)
+                    self.emit("scvtf d0, x0", "Int を Float へ上げる"); self.emit("fmov x0, d0"); put(2)
+                else: put(0)
+                self.lines.append("%s:" % skip)
             elif k == "D" and not strmode:
                 if self.prog.target != "bare": raise AsmError("Int と Float の混ざる並びの答えは --target=bare だけ出せます(印字はまだ)")
                 skip = self.prog.label()
@@ -2535,6 +2539,7 @@ class FnGen:
             elif k == "S": seqcopy(x, "S", 1)
             elif k == "L" and not strmode: seqcopy(x, "L", 0)
             else: raise AsmError("文字と数の混ざる並びに置けるのは、文字列・文字・数・数のリストだけです")
+        has_d = [any(self.prog.kind(self.prog.item_info(it)[1], self.kinds) == "D" for it in self.prog.builds(e))]
         for it in self.prog.builds(e):
             t, x = self.prog.item_info(it)
             k = self.prog.kind(x, self.kinds)
@@ -2618,7 +2623,7 @@ class FnGen:
         lk = self.prog.kind(l, self.kinds)
         if lk == "R": return self.gen_index_rule(l, r)
         if lk == "N": raise AsmError("内部の誤り: 入れ子の取り出しは load_list の道")
-        if lk == "I":                                    # Int は長さ 1 の並びと読まれる(処理系の観測): 添字が 0 か -1 なら自分、ほかは `__`。自分が `__` なら `__` のまま
+        if lk in ("I", "D"):                             # Int・Float は長さ 1 の並びと読まれる(処理系の観測): 添字が 0 か -1 なら自分、ほかは `__`。自分が `__` なら `__` のまま
             if self.prog.kind(r, self.kinds) != "I": raise AsmError("添字は Int だけです")
             t = self.tmp(); self.gen(l); self.emit("str x0, [x29, #%d]" % self.off(t), "Int の値を預ける")
             self.gen(r); self.emit("mov x11, x0")
@@ -7462,11 +7467,12 @@ class Program:
         if k == "bin" and n[1] == "'":
             if isinstance(n[3], tuple) and n[3][:2] == ("post", "~"):
                 bk_ = self.kind(n[2], env)
-                if bk_ in ("I", "C"): return bk_          # Int・文字の末尾の切り出しは、要素1つの器の切り出し(R24: x か `!_`。fold_int_len が仮引数なら畳む)
+                if bk_ in ("I", "C") or (bk_ == "D" and FLOAT_ON[0]): return bk_          # Int・Float・文字の末尾の切り出しは、要素1つの器の切り出し(R24: x か `!_`。fold_int_len が仮引数なら畳む)
                 if bk_ == "?" and getattr(self, "_solving", False): return "?"      # 種類を解いている途中: 元の種類が決まるまで待つ
             tl = self.tail_of(n)
             if tl is not None:
                 ik = self.kind(tl[0], env)
+                if ik == "D" and FLOAT_ON[0]: return "D"      # Float の切り出しも `!_`(Int と同じ)
                 if ik == "I": return "I"                # Int の切り出しは `!_`(インタープリタと同じ。出す側は gen_bin が単位にする)
                 if ik == "R": return "R"                # 規則の末尾の切り出しは規則(load_rule)
                 if ik not in ("L", "S", "N", "?"): raise AsmError("末尾の切り出しができるのはリストと文字列だけです")
@@ -7491,6 +7497,7 @@ class Program:
                 if self.nest_ik == "X": raise AsmError("文字列とリストが混ざる入れ子の要素の取り出しはまだ出せません(要素が文字列かリストかで、その先の種類が変わる)")
                 if self.ndepth(n[2], env) > 1: return "N"      # 3 段以上の入れ子の途中の段: まだ入れ子
                 return "S" if self.nest_ik == "S" else "L"
+            if lk == "D" and FLOAT_ON[0]: return "D"      # Float は長さ1の器: 引いた答えも Float
             return "C" if lk in ("S", "C") else "?" if lk == "?" else "I"       # 文字は長さ1の器: 引いた答えも文字
         if k == "bin" and n[1] == "~":
             if self.range_values(n) is not None: return "L"
@@ -12210,7 +12217,12 @@ def pre_lower(nodes, layer=None):
         if not isinstance(x, tuple) or not x: return x
         if STRICT[0] and not DVS_ASM[0] and x[0] == "seq" and len(x[1]) >= 2 and not (unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2):
             _ls = [unb(z) for z in x[1]]
-            if any(z[0] == "lit" and len(z) > 2 and z[2] == "Address" for z in _ls) and any(z[0] == "lit" and len(z) == 2 and isinstance(z[1], int) and not isinstance(z[1], bool) for z in _ls):
+            _hu_ = any(z[0] == "lit" and len(z) > 2 and z[2] == "UInt" for z in _ls)
+            _ha_ = any(z[0] == "lit" and len(z) > 2 and z[2] == "Address" for z in _ls)
+            _hi_ = any(z[0] == "lit" and len(z) == 2 and isinstance(z[1], int) and not isinstance(z[1], bool) for z in _ls)
+            _hf_ = any(z[0] == "lit" and type(z[1]) is float for z in _ls)
+            if _ha_ + _hu_ + _hi_ >= 2 and not _hf_:
+                if not _ha_: raise AsmError("G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--strict。type_system.md §2: Int・UInt・Address は揃わない。混ぜた組を持つなら `,` で並べる)")
                 raise AsmError("G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict。type_system.md §2・§3.2: Int・Address は揃わない。混ぜた組を持つなら `,` で並べる)")
         if x[0] == "lam":
             sv = SHL[0]; SHL[0] = sv | pnames_(x[1])
@@ -12399,8 +12411,14 @@ def splice_float_lit_args(nodes, need_float=True):
         return y[0] == "lit" and type(y[1]) is float
     def litbox(a):
         while isinstance(a, tuple) and a[0] == "block" and (len(a) == 2 or (len(a) == 4 and a[2] == "spid")): a = a[1]
-        if isinstance(a, tuple) and a[0] == "seq" and isinstance(a[1], list) and len(a[1]) >= 2 and all(numlit(y) for y in a[1]) and (not need_float or any(flt(y) for y in a[1])): return a[1]
+        if isinstance(a, tuple) and a[0] == "seq" and isinstance(a[1], list) and len(a[1]) >= 2 and all(numlit(y) for y in a[1]) and (not need_float or any(flt(y) for y in a[1])):
+            if any(flt(y) for y in a[1]): return [tofl(y) for y in a[1]]          # 器の字面の数は Float へ上がっている(type_system.md §3.2 の要素型の join。`[1.5 2]` は `[1.5 2.0]`)
+            return a[1]
         return None
+    def tofl(y):
+        while isinstance(y, tuple) and y[0] == "block" and len(y) == 2: y = y[1]
+        if y[0] == "neg": return ("neg", tofl(y[1]))
+        return ("lit", float(y[1])) if type(y[1]) is int else y
     def walk(x):
         if isinstance(x, list): return [walk(y) for y in x]
         if not isinstance(x, tuple) or not x: return x

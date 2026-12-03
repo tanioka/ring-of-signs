@@ -2616,9 +2616,31 @@ def stack(items):
         if isinstance(y, str): out.extend(Char(c) for c in y)
         else: out.extend(y)
     return out
+def promote_flat(r):
+    """並びの要素の数の昇格(type_system.md §2「カンマの並び」・§3.2 の要素型の join、利用者の裁定 2026-10-11):
+    Float と Int・UInt・Address が並べば、数を Float へ上げる(`[1 2.5]` は `List(Float)`)。作り終えた器の中身は上げない。
+    要素が数(Float と整数)だけの平らな並びだけを見る"""
+    if not isinstance(r, list) or isinstance(r, (Struct, dict)) or len(r) < 2: return r
+    hf = hi = False
+    for x in r:
+        if type(x) is float: hf = True
+        elif isinstance(x, int) and not isinstance(x, bool): hi = True
+        else: return r
+    if not (hf and hi): return r
+    try: out = [x if type(x) is float else float(x) for x in r]
+    except OverflowError: return r
+    if type(r) is not list:
+        try: return type(r)(out)
+        except Exception: return out
+    return out
 def align_rows(vals):
-    """`,`: 要素をいちばん深い階に揃えて、1段上の並びにする(list_model.md §3)"""
+    """`,`: 要素をいちばん深い階に揃えて、1段上の並びにする(list_model.md §3)。数の要素は昇格で揃える(promote_flat)。
+    スカラーを持ち上げて器と揃える時は、器の要素が Float ならスカラーも Float へ上げる(`1 , [2.5 3.5]` は `List(List(Float))`)"""
     rs = [rank(x) for x in vals]; R = max(rs) if rs else 0
+    if R == 0: return promote_flat(list(vals))
+    if R == 1 and any(r == 0 and type(x) is not float and isinstance(x, int) and not isinstance(x, bool) for x, r in zip(vals, rs)) \
+            and any(r == 1 and isinstance(x, list) and x and all(type(y) is float for y in x) for x, r in zip(vals, rs)):
+        vals = [float(x) if r == 0 and isinstance(x, int) and not isinstance(x, bool) else x for x, r in zip(vals, rs)]
     return [lift_to(x, R - r) for x, r in zip(vals, rs)]
 def mu(v):
     """後置 `~`: 段を1つ下ろす(μ。list_model.md §3.2)。1階の並び・数・文字列は下ろした先が自分"""
@@ -2649,14 +2671,19 @@ def close(v, nogate=False):
         r = stack(list(v))
         if not isinstance(r, list): return r
         if STRICT_GATES and not nogate and len(r) >= 2 and not isinstance(r, (Struct, dict)):
-            _ha = _hi = False
+            _ha = _hi = _hu = _hf = False
             for _x in r:
                 if isinstance(_x, (list, str, Closure)) or is_unit(_x): continue
-                if addr_face(_x) != "other": _ha = True
+                if type(_x) is float: _hf = True
+                elif addr_face(_x) != "other": _ha = True
+                elif isinstance(_x, UInt): _hu = True
                 elif isinstance(_x, int) and not isinstance(_x, bool): _hi = True
-            if _ha and _hi:
+            if (_ha + _hu + _hi) >= 2 and not _hf:
+                if not _ha: strict_gate("G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UInt・Address は互いに揃いません(type_system.md §2「カンマの並び」: "
+                                    "3つの最小上界は Float だが、Float へ上げるのは相手に Float が居る時だけ。§3.2 の要素型の join)。混ぜた組を持つなら `,` で並べます(`1 , 0r2`)")
                 strict_gate("G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address は互いに揃いません(type_system.md §2「カンマの並び」・§3.2 の要素型の join、"
                             "利用者の裁定 2026-10-12: 余積で List を作ろうとして混ざった場合だけがエラー)。混ぜた組を持つなら `,` で並べます(`$inc , 3`)")
+        r = promote_flat(r)                                                                   # 数の昇格(`1 2.5` は `[1.0 2.5]`。type_system.md §3.2 の join)
         return r if (not STRICT_GATES or getattr(v, "fs", False) or not r) else WLen(r)       # R91: 書き並べた行は書いた時点で長さが分かる
     return v          # 並置の途中経過を閉じた器にする
 
