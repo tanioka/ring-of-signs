@@ -10197,6 +10197,14 @@ def _generate_loop(nodes, target, source, real_dev, fps):
         try:
             p = Program(nodes); text = p.generate(target, source); break
         except AsmError as e:
+            if ("値が字面でない定義" in str(e) or "まだ出せない識別子" in str(e)) and "idfold" not in done_:
+                done_.add("idfold")
+                nn_ = identity_fold(nodes)
+                if nn_ is not None: nodes = nn_; continue
+            if ("値が字面でない定義" in str(e) or "まだ出せない形です(addr)" in str(e)) and "vdollar" not in done_:
+                done_.add("vdollar")
+                nn_ = value_dollar_unit(nodes)
+                if nn_ is not None: nodes = nn_; continue
             if ("枝の値の種類が揃っていません" in str(e) or "スライスの端が定数でない" in str(e)) and "cfold" not in done_:
                 done_.add("cfold")              # 仮引数がどの呼びでも同じ字面なら字面に置いて畳む(数の字面の器の実引数は口へ開いてから)
                 nn_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))
@@ -12534,6 +12542,114 @@ def inline_struct_ctor(nodes):
     out = [walk(nd) for nd in nodes]
     return out if changed[0] else None
 
+def identity_fold(nodes):
+    """恒等射の名前(`i : _`)と、字面から `!_` と分かる値の名前(`w : 3 < 2`)を畳む。
+    - `,` の積から `!_` と分かる因子を落とし、1つ残れば、その因子(alpha1 R124・value_spec V4: 単位が消えて1つ残った因子は関数のまま)
+    - 恒等射だけの並び(`i i`)は恒等射(合成)。恒等射の名前に1つだけ当てた `i 5` は 5
+    - 仮引数を1つそのまま返す関数(`fp : [a b c] ? a`)に、その口へ恒等射を渡す呼びは `!_`(本体が返す裸の関数は `!_`、alpha1 R125)
+    直す所が無ければ None"""
+    defs = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def": defs.setdefault(d[1], d[2])
+    ids = {k for k, v in defs.items() if v in (("hole",), HOLE_NODE)} | (set(IDN_LAST[0]) - set(defs))
+    if not ids: return None
+    def unb(y):
+        while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or (len(y) == 4 and y[2] == "spid")): y = y[1]
+        return y
+    def lit_false(c):
+        c = unb(c)
+        if c[0] == "id" and c[1] in units: return True
+        if c[0] != "cmp" or len(c[1]) != 2 or len(c[2]) != 1: return False
+        a, b = unb(c[1][0]), unb(c[1][1])
+        if not (a[0] == "lit" and b[0] == "lit" and len(a) == 2 and len(b) == 2 and type(a[1]) is int and type(b[1]) is int): return False
+        return not {"<": a[1] < b[1], ">": a[1] > b[1], "<=": a[1] <= b[1], ">=": a[1] >= b[1], "=": a[1] == b[1], "==": a[1] == b[1]}.get(c[2][0], True)
+    units = set()
+    for k, v in defs.items():
+        if k not in ids and isinstance(v, tuple) and v[0] == "cmp" and lit_false(v): units.add(k)
+    def is_id(y):
+        y = unb(y)
+        if y[0] == "id" and y[1] in ids: return True
+        return y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 1 and all(is_id(z) for z in y[1])
+    changed = [False]
+    def walk(x):
+        if isinstance(x, list): return [walk(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam": return ("lam", x[1], walk(x[2])) + tuple(x[3:])
+        if x[0] == "prod" and isinstance(x[1], list):
+            keep = [f for f in x[1] if not lit_false(f) and unb(f) != ("id", "__")]
+            if len(keep) == 1 and is_id(keep[0]):
+                changed[0] = True; return ("id", sorted(ids)[0])
+            x = ("prod", [walk(f) for f in x[1]]) + tuple(x[2:])
+            return x
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2:
+            h = unb(x[1][0])
+            if is_id(x[1][0]) and not is_id(x) :
+                rest = [z for z in x[1][1:]]
+                k_ = 0
+                while k_ < len(rest) and is_id(rest[k_]): k_ += 1
+                if k_ < len(rest):
+                    changed[0] = True
+                    rem = [walk(z) for z in rest[k_:]]
+                    return rem[0] if len(rem) == 1 else ("seq", rem) + tuple(x[2:])
+            if h[0] == "id" and h[1] in defs and isinstance(defs[h[1]], tuple) and defs[h[1]][0] == "lam":
+                lam = defs[h[1]]; ps = lam[1] or []; body = unb(lam[2])
+                if len(ps) == len(x[1]) - 1 and body[0] == "id":
+                    for j, q in enumerate(ps):
+                        names = [q[1]] if q[0] == "name" else (q[1] if q[0] == "destr" else [])
+                        if body[1] in names and (q[0] == "name" or names.index(body[1]) == 0) and is_id(x[1][1 + j]):
+                            changed[0] = True; return ("id", "__")
+        return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
+    out = []
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def":
+            nv = walk(d[2])
+            if nv != d[2] and nv == ("id", sorted(ids)[0]): nv = HOLE_NODE          # 値の定義が恒等射に畳めた(`x : w , i i` は恒等射)
+            nd2 = ("def", d[1], nv) + tuple(d[3:])
+            out.append(("export", nd2) + tuple(nd[2:]) if nd[0] == "export" else nd2)
+        else: out.append(walk(nd))
+    if not changed[0]: return None
+    nid = {k[1] for nd in out for k in [((nd[1] if nd[0] == "export" else nd))] if k[0] == "def" and k[2] in (("hole",), HOLE_NODE)}
+    if nid - ids:
+        IDN_LAST[0] = set(IDN_LAST[0]) | nid
+        out = identity_fold(out) or out
+    def refs(x, nm):
+        if isinstance(x, list): return any(refs(y, nm) for y in x)
+        if not isinstance(x, tuple): return False
+        return x == ("id", nm) or any(refs(y, nm) for y in x if isinstance(y, (tuple, list)))
+    return [nd for nd in out if not ((nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[2] in (("hole",), HOLE_NODE)
+                                     and nd[0] != "export" and not refs([m for m in out if m is not nd], nd[1]))]      # 畳み終えて使う所の無い恒等射の名前の定義は置かない
+
+def value_dollar_unit(nodes):
+    """値の名前に当てた `$`(`$v`、v は関数でない定義)を `!_` にする(alpha1 R99・dollar-non-function、spec_audit_2026-12-01 の N16)。
+    関数の本体の中で、仮引数・括りの名前が同じ綴りで隠す所は触らない。直す所が無ければ None"""
+    vals, fns = set(), set()
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def":
+            (fns if isinstance(d[2], tuple) and d[2][0] == "lam" else vals).add(d[1])
+    vals -= fns
+    if not vals: return None
+    changed = [False]
+    def pn(ps):
+        o = set()
+        for q in ps or []:
+            if isinstance(q, tuple) and q[0] == "name": o.add(q[1])
+            elif isinstance(q, tuple) and q[0] == "destr": o |= set(q[1]) | ({q[2]} if isinstance(q[2], str) else set())
+        return o
+    def walk(x, hid):
+        if isinstance(x, list): return [walk(y, hid) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam": return ("lam", x[1], walk(x[2], hid | pn(x[1]))) + tuple(x[3:])
+        if x[0] == "addr":
+            u = x[1]
+            while isinstance(u, tuple) and u[0] == "block" and len(u) == 2: u = u[1]
+            if u[:1] == ("id",) and len(u) == 2 and u[1] in vals and u[1] not in hid: changed[0] = True; return ("id", "__")
+        return tuple(walk(y, hid) if isinstance(y, (tuple, list)) else y for y in x)
+    out = [walk(nd, set()) for nd in nodes]
+    return out if changed[0] else None
+
 def const_param_fold(nodes):
     """枝の値の種類が揃わない関数のうち、どの呼びも同じ Int の字面を渡す仮引数があるものは、仮引数を字面に置き、
     字面どうしの比べで決まる枝を畳む(偽の枝は落とし、真の枝の値が `!_` にならない字面の器・数なら、その後ろの枝を落とす)。
@@ -13708,8 +13824,10 @@ def strict_lower(nodes, comp_only=False):
         return n
     if always_u: out = [drop_u(nd) for nd in out]
     out = [unitize(nd) if nd[0] not in ("def", "export") else nd for nd in out]      # 行の置かれた所に丸ごと立つ関数は `!_`(V4)
+    IDN_LAST[0] = set(idn)
     return [nd for nd in out if not ((nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] in idn)]      # 恒等射の名前の定義(`i : _`)は値を持たないので置かない
 HOLE_NODE = ("not", ("hole",))
+IDN_LAST = [set()]     # 直前に畳んだ恒等射の名前(`i : _`。定義は節から除く。identity_fold が使う)
 
 USAGE = """使い方: python3 sign.py --asm 〈プログラム.sn〉 [--target=bare|linux] [--charset=ascii|utf32] [--strict] [--via-sir] [--no-opt] [--no-peephole] [--no-lint] [--no-fuse] [--no-share] [--no-hoist] [--no-scalar] [--no-neon] [--real-dev] [--display=幅x高さ] [-o 出力.s] [--elf=出力ファイル]
 
