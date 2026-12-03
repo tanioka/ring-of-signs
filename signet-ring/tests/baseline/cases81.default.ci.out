@@ -156,7 +156,7 @@ e95: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]
 e96: strict=!_           default=!_           sasm=!_            
 e97: strict=20           default=20           sasm=20            
 e98: strict=7            default=7            sasm=7             
-e99: strict=18446744073709551615 default=18446744073709551615 sasm=18446744073709551615
+e99: strict=!_           default=!_           sasm=!_            
 f01: strict=1            default=1            sasm=1             
 f02: strict=6            default=6            sasm=6             
 f03: strict=1            default=1            sasm=1             

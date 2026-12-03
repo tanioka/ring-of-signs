@@ -43,6 +43,32 @@ WIDTHS = (1, 2, 4, 8)
 class Addr(int): pass                                   # Address 型の値(0x…)。型は左辺の域を選ぶ(integer_overflow.md §1.1・operator_table.md の爆発律の欄)。数としては int と同じ
 UMASK = (1 << 64) - 1
 class UInt(int): pass                                    # UInt 型の値(0r…・0b…)。環 ℤ/2^64ℤ で回る(integer_overflow.md §1)。ビットマスクで済むので速い
+class Raw(int):
+    """番地から読んだ語(type_system.md §1 の IMPORTANT「型が不定の値は、その後に当たる演算が型を決める」・value_representation.md §5.1 の `Raw`・
+    alpha1 R62「生まれの見えない番地の先の語は種類を持たない」)。数としては Int の読み(符号つき)で、相手が UInt なら UInt、番地なら番地として読む
+    (raw_pair)。相手も Raw なら Int の法則。bits は読んだ幅のビット列"""
+    bits = 0
+    @staticmethod
+    def of(x, w=8):
+        b = int(x) & ((1 << (8 * w)) - 1)
+        if w == 8 and b == (1 << 63): return UInt(b)                 # Int の値域に無いビット(Int の niche、value_representation §3.5)。§5.8 はデータの側から `!_` は来ないとするので、
+                                                                       # 数として読める唯一の読みの UInt で返す【実装の決め。設計者への問い N24 の残り】
+        v = b - (1 << 64) if w == 8 and b >= (1 << 63) else b
+        r = Raw(v); r.bits = b
+        return r
+def raw_pair(a, b, op=None):
+    """二項の演算の前に、読んだ語(Raw)の型を相手で決める。相手が番地の時は、射のある組に読む: 右に来た語の `*`・`<<`・`>>`・`^` は
+    数(番地 * 数は番地、R62)、ほかは番地(`0x0 + @p` は番地、type_system.md §1)"""
+    ta, tb = type(a), type(b)
+    if ta is not Raw and tb is not Raw: return a, b
+    def res(x, other, right):
+        if type(x) is not Raw: return x
+        if type(other) is UInt: return UInt(x.bits)
+        if isinstance(other, Addr) or type(other).__name__ == "WInt":
+            if right and op in ("*", "<<", ">>", "^"): return int(x)
+            return Addr(x.bits)
+        return int(x)
+    return res(a, b, False), res(b, a, True)
 ADDR_END = 1 << 64                                       # 番地の域は 0 以上 2^64 未満。0x8000000000000000 は niche(__)で番地になりえない
 def mk_addr(v):
     return Addr(v) if (0 <= v < ADDR_END and v != 0x8000000000000000) else UNIT
@@ -3323,6 +3349,7 @@ CMP = {"<", "<=", "=", "==", ">=", ">", "!=", "!=="}
 def witness(a, b): return a        # value_spec V6: 0/1 の例外なし(成り立てばいつも左。`0 < 5` は 0。既定も --strict も同じ)
 
 def compare(op, a, b):
+    if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     if STRICT_GATES and addr_operand_gate(a, b, "比べ"): return fn_addr_op(op, a, b)
     if STRICT_GATES and (is_addr(a) or is_addr(b)):
         r_ = addr_cmp(op, a, b)
@@ -3496,6 +3523,7 @@ INTCHK = [False]                               # --check-int : Int の値域(int
 INT_MAX = (1 << 63) - 1
 _arith_plain = _arith_core
 def arith(op, a, b):
+    if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_core(op, a, b)
     if STRICT_GATES and not DVS[0] and type(r) is int and (r > INT_MAX or r < -INT_MAX):        # V5: Int(64 bit)の溢れは _。生まれた行に information `int-overflow`
         if ("int-overflow", CURLINE[0]) not in OVF_SEEN:            # V11: 同じ理由と行の組は1回だけ(最初の溢れの式を言う)
@@ -3513,6 +3541,7 @@ def ovf_note(msg):
     try: sys.stderr.write("知らせ: int-overflow: " + msg + (f" [{ROW_LINE[0]} 行目]" if ROW_LINE[0] else "") + "\n")
     except Exception: pass
 def arith_checked(op, a, b):
+    if type(a) is Raw or type(b) is Raw: a, b = raw_pair(a, b, op)
     r = _arith_plain(op, a, b)
     if type(r) is int and (r > INT_MAX or r < -INT_MAX):
         ovf_note(f"Int(64 bit)の溢れなので `!_` です: {show(a)} {op} {show(b)} の答え {r} は -{INT_MAX} 〜 {INT_MAX} の外です(V5・V11)")
@@ -5548,7 +5577,8 @@ def _ev(n, env):
                 x = d.read(v - d.base); x = UNIT if x is None else x
             else: x = MEMORY.get(v, UNIT if DEV_BAND[0] <= v < DEV_BAND[1] else 0)   # value_representation.md §5.8: 番地の読みの答えはその幅の数。普通のメモリの書いていない所は 0
                                                               # (【実装】機械の 0 で埋めた記憶に合わせる。利用者の決め 2026-11-30)。装置の帯でつないでいない所は「何も居ない」の `!_` のまま
-            if vw and isinstance(x, int) and not isinstance(x, bool): x = x & ((1 << (8 * vw)) - 1)
+            if isinstance(x, int) and not isinstance(x, bool) and d is None and v != UART: x = Raw.of(x, vw or 8)      # 普通のメモリの語は種類を持たない(読んだ語の型は相手の演算が決める)
+            elif vw and isinstance(x, int) and not isinstance(x, bool): x = x & ((1 << (8 * vw)) - 1)
             return x
         if isinstance(v, Closure): return UNIT                        # 印の無い関数名は番地ではない(`$` の印が届かない入力の項)。未定義の名前・印の無い実引数の `@g` と同じに `_`
         return UNIT                                                   # `@i`(i が文字列)・`@[1 2]` : アドレスとして読めない値は解なしの `_`(reference.md「`@i = __`。iがhexでないため、解なし」)

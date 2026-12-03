@@ -11,3 +11,10 @@ p10§g : a b ? b⏎g [1.5 2] 3
 p11§g : [a ~r] b ? b⏎g [1 2.5] 3
 p12§f : x ? x + 0.5⏎(f 3) 3 0
 p13§2.5 (0 - 3) 7
+r1§seq2 : a b ? b⏎seq2 (0x600000 # 0r7FFFFFFFFFFFFFFF) ((@0x600000) + 1)
+r2§seq2 : a b ? b⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) ((@0x600000) + 1)
+r3§seq2 : a b ? b⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) (0 + (@0x600000))
+r4§seq2 : a b ? b⏎seq2 (0x600000 # -1) ((@0x600000) + 0r1)
+r5§seq2 : a b ? b⏎seq2 (0x600000 # 0r5) ((@0x600000) + 0r1)
+r6§seq2 : a b ? b⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) ((@0x600000) < 0)
+r7§seq2 : a b ? b⏎seq2 (0x600000 # 0rFFFFFFFFFFFFFFFF) ((@0x600000) > 0r0)
