@@ -9,7 +9,7 @@ s08: strict=[x: 3]       default=[x: 3]       sasm=[x: 3]
 s09: strict=ERR define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は名前でない default=ERR branch-outside-match-case: 括りか `名前 :` の下のブロックに、左辺が sasm=ASMERR エラー: t.sn:2:5: define-not-name: 定義と欄の `:` の左は名前です。この `:` の左は  (両方断る)
 s10: strict=[x: 3, y: [a: 7, b: [c: 1, d: 2]]] default=[x: 3, y: [a: 7, b: [c: 1, d: 2]]] sasm=[x: 3, y: [a: 7, b: [c: 1, d: 2]]]
 s11: strict=[x: [1, 2], y: 4] default=[x: [1, 2], y: 4] sasm=[x: [1, 2], y: 4]
-s12: strict=[p: 3, q: [x: 1, y: 2]] default=[p: 3, q: [x: 1, y: 2]] sasm=ASMERR t.sn: 出せません: 構造体の欄 q に、式(関数の呼びなど)の答えの構造体を置く形はまだ出せません   <<<
+s12: strict=[p: 3, q: [x: 1, y: 2]] default=[p: 3, q: [x: 1, y: 2]] sasm=[p: 3, q: [x: 1, y: 2]]
 s13: strict=2            default=2            sasm=2             
 s14: strict=8            default=8            sasm=8             
 s15: strict=2            default=2            sasm=2             
