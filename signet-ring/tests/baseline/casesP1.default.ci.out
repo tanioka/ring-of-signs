@@ -1,0 +1,13 @@
+p1: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
+p2: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+p3: strict=[2.5, 3.0]   default=[2.5, 3.0]   sasm=[2.5, 3.0]    
+p4: strict=[1.0, 2.0, 1.5] default=[1.0, 2.0, 1.5] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)でき  <<<
+p5: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 関数でない物の  <<<
+p6: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+p7: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=[1, 2]       sasm=[1, 2]        
+p8: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+p9: strict=[16.0, 1.5]  default=[16.0, 1.5]  sasm=[16.0, 1.5]   
+p10: strict=[2.0, 3.0]   default=[2.0, 3.0]   sasm=[2.0, 3.0]    
+p11: strict=[2.5, 3.0]   default=[2.5, 3.0]   sasm=[2.5, 3.0]    
+p12: strict=[3.5, 3.0, 0.0] default=[3.5, 3.0, 0.0] sasm=[3.5, 3.0, 0.0]
+p13: strict=[2.5, -3.0, 7.0] default=[2.5, -3.0, 7.0] sasm=[2.5, -3.0, 7.0]

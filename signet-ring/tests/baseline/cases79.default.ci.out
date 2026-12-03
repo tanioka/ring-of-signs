@@ -410,7 +410,7 @@ k409: strict=[7, 1, 2, 3, 4, 8, 9] default=[7, 1, 2, 3, 4, 8, 9] sasm=[7, 1, 2, 
 k410: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=!_              <<<
 k411: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 k412: strict=[0, 1, 2, 2, 4, 3, 6] default=[0, 1, 2, 2, 4, 3, 6] sasm=[0, 1, 2, 2, 4, 3, 6]
-k413: strict=[1, 1.5, 1.5, 1.5] default=[1, 1.5, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
+k413: strict=[1.0, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('cases', [(('cmp', [('id'  <<<
 k414: strict=[77, 4, 5]   default=[77, 4, 5]   sasm=[77, 4, 5]    
 k415: strict=[1, 1, 2, 3, 2] default=[1, 1, 2, 3, 2] sasm=[1, 1, 2, 3, 2]
 k416: strict=[0, 101, 102, 103] default=[0, 101, 102, 103] sasm=[0, 101, 102, 103]
@@ -421,7 +421,7 @@ k420: strict=[3, 3, 4, 0] default=[3, 3, 4, 0] sasm=[3, 3, 4, 0]
 k421: strict=7            default=7            sasm=7             
 k422: strict=5            default=5            sasm=5             
 k423: strict=ERR empty-written: 書いた空の器 `[]` があります。空の器は手で書きません。空は計算の default=<fn/1>       sasm=ASMERR t.sn: 出せません: 整数でない字面([])はまだ出せません 
-k424: strict=[3.5, 3, 0]  default=[3.5, 3, 0]  sasm=[3.5, 3, 0]   
+k424: strict=[3.5, 3.0, 0.0] default=[3.5, 3.0, 0.0] sasm=[3.5, 3.0, 0.0]
 k425: strict=`30`         default=`30`         sasm=`30`          
 k426: strict=[3, 3, 0]    default=[3, 3, 0]    sasm=[3, 3, 0]     
 k427: strict=[4, 5, 6]    default=[4, 5, 6]    sasm=[4, 5, 6]     
