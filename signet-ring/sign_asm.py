@@ -9188,7 +9188,8 @@ class Program:
                 if n2 != n: n = n2; changed = True
             out.append(n)
         if not changed: return False
-        self.nodes = self.lift_returns(out)
+        rf_ = unit_arg_ret_fold(out) if FLOAT_ON[0] or True else None      # 返す所の呼びの実引数が畳んで `!_` になった: 呼びは `!_`(V3・R125)
+        self.nodes = self.lift_returns(rf_ if rf_ is not None else out)
         return True
 
     def lift_returns(self, nodes):
@@ -9605,6 +9606,8 @@ class Program:
         self.fold_nest_pick()
         nn = self.inline_wide_dyn()
         if nn is None: nn = self.lift_args()
+        if nn is None and not getattr(self, "_urf_done", False):
+            nn = unit_arg_ret_fold(self.nodes)            # 返す所の呼びの実引数が畳んで `!_`: 呼びは `!_`(V3・R125)。呼ばれなくなった実体は解かない
         if nn is not None:
             sub = Program(nn); sub.mk_const = getattr(self, "mkc_next", getattr(self, "mk_const", 0)); out = sub.generate(target, source)
             self.__dict__.update(sub.__dict__)
@@ -10345,6 +10348,11 @@ def _generate_loop(nodes, target, source, real_dev, fps):
         try:
             p = Program(nodes); text = p.generate(target, source); break
         except AsmError as e:
+            if "上界が出せません" in str(e) and "unitcall" not in done_:
+                done_.add("unitcall")
+                nn_ = unit_arg_ret_fold(nodes)
+                if nn_ is None and getattr(p, "nodes", None) is not None: nn_ = unit_arg_ret_fold(p.nodes)      # 畳んだ後の節(実引数の `__` は種類を決めてから分かる)
+                if nn_ is not None: nodes = nn_; continue
             if ("値が字面でない定義" in str(e) or "まだ出せない識別子" in str(e)) and "idfold" not in done_:
                 done_.add("idfold")
                 nn_ = identity_fold(nodes)
@@ -12693,6 +12701,62 @@ def inline_struct_ctor(nodes):
         if x[0] == "struct" and isinstance(x[1], list): return ("struct", [(k, field(v)) for k, v in x[1]]) + tuple(x[2:])
         return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [walk(nd) for nd in nodes]
+    return out if changed[0] else None
+
+def unit_arg_ret_fold(nodes):
+    """関数の返す所の呼びで、実引数に字面から `!_` と分かる物(畳んだ `__`)があれば、その呼びは `!_`。`!_` の実引数は消え(V3)、
+    口の残った関数が返る所に残るので、本体が返す裸の関数は `!_`(alpha1 R125)。返す所(枝の値・本体そのもの)だけを直す。直す所が無ければ None"""
+    fns, ar_ = set(), {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam": fns.add(d[1]); ar_[d[1]] = len(d[2][1] or [])
+    changed = [False]
+    def unb(y):
+        while isinstance(y, tuple) and y and y[0] == "block" and (len(y) == 2 or (len(y) >= 3 and y[2] in ("spid", "folded"))): y = y[1]
+        return y
+    def ret(v):
+        u = unb(v)
+        if isinstance(u, tuple) and u and u[0] == "cases" and isinstance(u[1], list):
+            return ("cases", [(c, ret(x)) for c, x in u[1]]) + tuple(u[2:])
+        if isinstance(u, tuple) and u and u[0] == "seq" and isinstance(u[1], list) and u[1] and unb(u[1][0])[:1] == ("id",) and unb(u[1][0])[1] in fns \
+                and len(u[1]) - 1 == ar_.get(unb(u[1][0])[1], -1) and any(unb(a) == ("id", "__") or (isinstance(unb(a), tuple) and unb(a)[:2] == ("bin", "'") and len(unb(a)) == 4 and unb(unb(a)[3]) == ("id", "__")) for a in u[1][1:]):      # 鍵が `!_` の引き(`fs ' [1 ~]` の区間の鍵、R26)も `!_`
+            changed[0] = True; return ("id", "__")
+        return v
+    out = []
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and d[1] in fns:
+            lam = d[2]; nd2 = ("def", d[1], ("lam", lam[1], ret(lam[2])) + tuple(lam[3:])) + tuple(d[3:])
+            out.append(("export", nd2) + tuple(nd[2:]) if nd[0] == "export" else nd2)
+        else: out.append(nd)
+    # 本体がいつも `!_` になった関数(返す所が全部 `!_`)の呼びは、実引数が字面・名前・関数の番地だけなら `!_`(本体を走らせても `!_`)
+    unitf = set()
+    for nd in out:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and d[1] in fns:
+            b = unb(d[2][2])
+            def litfalse_(c):
+                c = unb(c)
+                if not (isinstance(c, tuple) and c[0] == "cmp" and len(c[1]) == 2 and len(c[2]) == 1): return False
+                a_, b_ = unb(c[1][0]), unb(c[1][1])
+                if not (a_[0] == "lit" == b_[0] and type(a_[1]) is int and type(b_[1]) is int): return False
+                return not {"<": a_[1] < b_[1], ">": a_[1] > b_[1], "<=": a_[1] <= b_[1], ">=": a_[1] >= b_[1], "=": a_[1] == b_[1], "==": a_[1] == b_[1]}.get(c[2][0], True)
+            if b == ("id", "__") or (isinstance(b, tuple) and b[0] == "cases" and isinstance(b[1], list) and b[1] and b[1][-1][0] is None
+                                     and all(unb(v) == ("id", "__") or (c is not None and litfalse_(c)) for c, v in b[1]) and all(c is None or unb(c)[0] in ("cmp", "lit", "id") for c, _ in b[1])):
+                unitf.add(d[1])
+    if unitf:
+        def pure_(a):
+            a = unb(a)
+            return isinstance(a, tuple) and (a[0] in ("lit", "id") or (a[0] == "addr" and unb(a[1])[:1] == ("id",)))
+        def sub(x):
+            if isinstance(x, list): return [sub(y) for y in x]
+            if not isinstance(x, tuple) or not x: return x
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in unitf \
+                    and len(x[1]) - 1 == len(next(nd for nd in out if (nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] == unb(x[1][0])[1])[2][1] if True else 0) \
+                    and all(pure_(a) for a in x[1][1:]):
+                changed[0] = True; return ("id", "__")
+            return tuple(sub(y) if isinstance(y, (tuple, list)) else y for y in x)
+        out = [nd if (nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] in unitf else sub(nd) for nd in out]
     return out if changed[0] else None
 
 def identity_fold(nodes):
