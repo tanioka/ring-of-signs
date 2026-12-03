@@ -581,7 +581,7 @@ k581: strict=3628800      default=3628800      sasm=3628800
 k582: strict=100          default=100          sasm=100           
 k583: strict=127          default=127          sasm=127           
 k584: strict=4.5          default=4.5          sasm=4.5           
-k585: strict=`b`          default=`b`          sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+k585: strict=`b`          default=`b`          sasm=`b`           
 k586: strict=!_           default=!_           sasm=!_            
 k587: strict=19           default=19           sasm=19            
 k588: strict=0            default=0            sasm=0             

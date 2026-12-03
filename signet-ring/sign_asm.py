@@ -4296,7 +4296,7 @@ class FnGen:
             else: emit_imm(self.lines, "x12", 0x110000); self.emit("add x11, x10, x12"); self.emit("lsl x12, x12, #1"); self.emit("cmp x11, x12"); self.emit("b.hi %s" % unit, "動きが ±U+110000 を超えれば文字の範囲の外")
             self.emit("%s x0, x0, x10" % ("add" if n[1] == "+" else "sub"))
             self.char_range(unit)
-            self.emit("cbnz x0, %s" % done); self.emit("b .Ltrap", "U+0000 の文字は Char の `__` と区別できない(罠)")
+            self.emit("cbnz x0, %s" % done, "U+0000 は Char の `!_`(value_representation.md §3.1 の niche)なので、下の `__` へ落ちる")
             self.lines.append("%s:" % unit); self.emit("mov x0, #0", "__")
             self.lines.append("%s:" % done)
             return
@@ -7781,6 +7781,21 @@ class Program:
                     if vv != ("id", "__") and self.kind(v_, env) == "D": n[1][i_] = (c_, ("seq", [("block", v_), ("id", "__")]))
                 ks = {"G"}
             if FLOAT_ON[0] and len(ks) > 1 and ks <= {"I", "D", "Q"}: return "Q"      # Int の枝と Float の枝: 返す数の種類が実行で決まる(印つきで返す)
+            if isinstance(n[1], list) and len(n[1]) > 1:      # 文字と数の比べ(`n <= 0`、n が文字)は成り立たない(射が無く `!_`)ので、その枝は決して選ばれない: 落とす
+                def pure_(y):
+                    y = self.strip(y)
+                    return y[0] in ("lit", "id") or (y[0] == "neg" and pure_(y[1]))
+                keep_ = []
+                for c_, v_ in n[1]:
+                    cc_ = self.strip(c_) if c_ is not None else None
+                    if cc_ is not None and cc_[0] == "cmp" and len(cc_[1]) == 2 and len(cc_[2]) == 1 and cc_[2][0] in ("<", "<=", ">", ">=") and all(pure_(o_) for o_ in cc_[1]):
+                        try: ko_ = {self.kind(o_, env) for o_ in cc_[1]}
+                        except AsmError: ko_ = set()
+                        if ko_ == {"C", "I"}: continue
+                    keep_.append((c_, v_))
+                if keep_ and len(keep_) < len(n[1]) and len(ks) > 1:
+                    n[1][:] = keep_
+                    return self.kind(n, env)          # 種類が揃わない時だけ、選ばれない枝を落として決め直す
             if len(ks) > 1: raise AsmError("枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)")
             return ks.pop() if ks else "I"
         return "I"
@@ -10681,7 +10696,7 @@ def key_lower(nodes):
                     if kind_ != "s" and isinstance(v_, list) and all(isinstance(e, int) for e in v_): later_ += [tonode(e) for e in v_]     # 積む器の字面は要素を並べる(`h x y 2` の y。処理系の積みは要素を足す)
                     else: later_.append(b_)
                 if kind_ == "s":                                             # 文字列の余りは文字列の字面のまま、答えと連結してから積む(後ろの数のリストとは、文字と数の混ざる並び)
-                    sx_ = ("lit", "".join(extra)) if len(extra) >= 2 else ("lit", sign_interp.Char(extra[0]))
+                    sx_ = ("lit", "".join(extra))      # 余りは文字列の切り出しで、長さ1でも文字列のまま(list_model.md §2.5。処理系も `` `b` ``)
                     if any(isinstance(litv(b_, bound), list) for b_ in later_): return ("__stack__", [("block", ("seq", out)), sx_], later_)
                     return ("__stack__", out, [sx_] + later_)
                 return ("__stack__", out, [tonode(e) for e in extra] + later_)
@@ -12425,6 +12440,8 @@ def pre_lower(nodes, layer=None):
                         cz_ = list(cu_[1]) if cu_[0] == "seq" else [cu_] if chlit_(cu_) else []
                         if cz_ and all(chlit_(z) for z in cz_) and all(chlit_(z) for z in flat[k:]):
                             return ("lit", "".join(str(unb(z)[1]) for z in cz_ + list(flat[k:])))      # 文字だけの答えと余りの文字: 連結した文字列(文字列の字面と同じ)
+                        if all(chlit_(z) for z in flat[k:]):
+                            return ("seq", [("block", call), ("lit", "".join(str(unb(z)[1]) for z in flat[k:]))])      # 文字列の余り(1 文字でも文字列の切り出し、list_model §2.5)
                         return ("seq", [("block", call)] + flat[k:])
                 def fa_(z):                                   # 関数の番地の字面 `$inc`(器の要素としては 1 つの値)
                     u = unb(z)
