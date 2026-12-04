@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-04 20:52 JST)
+# 仕様の例の充足率(2026-12-04 21:47 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
