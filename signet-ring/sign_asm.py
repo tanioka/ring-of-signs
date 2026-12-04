@@ -10476,6 +10476,7 @@ def _generate_loop(nodes, target, source, real_dev, fps):
     global LAST_INFOS
     done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
     nodes0_ = nodes; SPREAD_REST[0] = os.environ.get("SIGN_SPREAD_REST") == "1"; REST_USED[0] = False      # まだ既定では切る(伸びる器の上界が出せるまで、通る形が無い)
+    nodes = short_split_fold(nodes) or nodes            # 丈が 0 の器の分けは元の器(type_system.md §3.2)。種類(入れ子か)を決める前に畳む
     while True:
         try:
             p = Program(nodes); text = p.generate(target, source); break
@@ -10484,6 +10485,11 @@ def _generate_loop(nodes, target, source, real_dev, fps):
                 done_.add("unitcall")
                 nn_ = unit_arg_ret_fold(nodes)
                 if nn_ is None and getattr(p, "nodes", None) is not None: nn_ = unit_arg_ret_fold(p.nodes)      # 畳んだ後の節(実引数の `__` は種類を決めてから分かる)
+                if nn_ is not None: nodes = nn_; continue
+            if ("器の分け `l / n` は" in str(e) or "関数から返す器を、その関数の置き場に作る" in str(e)) and "shortsplit" not in done_:
+                done_.add("shortsplit")              # 仮引数がどの呼びでも同じ字面なら字面に置いてから、丈が 0 の器の分けを元の器に畳む
+                c_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))
+                nn_ = short_split_fold(c_ if c_ is not None else nodes)
                 if nn_ is not None: nodes = nn_; continue
             if ("値が字面でない定義" in str(e) or "まだ出せない識別子" in str(e)) and "idfold" not in done_:
                 done_.add("idfold")
@@ -12844,6 +12850,45 @@ def inline_struct_ctor(nodes):
         return tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [walk(nd) for nd in nodes]
     return out if changed[0] else None
+
+def short_split_fold(nodes):
+    """器の分け `l / c` で、l の長さと c が字面で分かり 0 < ||l|| < c の物を l に畳んだ木(丈 ||l|| / c が 0: 空の群は余積の単位元として消え、
+    元の器が残る。type_system.md §3.2 の表)。畳む所が無ければ None"""
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    def lit_len(x):
+        x = unb(x)
+        if isinstance(x, tuple) and x and x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) >= 2 \
+                and all(unb(y)[0] == "lit" and isinstance(unb(y)[1], (int, float)) and not isinstance(unb(y)[1], bool) for y in x[1]): return len(x[1])
+        return None
+    lens = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] != "lam":
+            n_ = lit_len(d[2])
+            if n_ is not None: lens[d[1]] = n_
+    hit = [False]
+    def ln(x):
+        x = unb(x)
+        if x[0] == "id" and x[1] in lens: return lens[x[1]]
+        return lit_len(x)
+    def rw(x, bound):
+        if isinstance(x, list): return [rw(y, bound) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and isinstance(x[1], list):
+            bound = bound | {p_[1] for p_ in x[1] if isinstance(p_, tuple) and len(p_) > 1 and isinstance(p_[1], str)}
+        if x[0] == "bin" and len(x) == 4 and x[1] == "/":
+            l_ = unb(x[2]); c_ = unb(x[3])
+            if not (l_[0] == "id" and l_[1] in bound):
+                L_ = ln(l_)
+                if L_ is not None and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool) and 0 < L_ < c_[1]:
+                    hit[0] = True; return x[2]
+                if L_ is not None and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool) and c_[1] <= 0:
+                    hit[0] = True; return ("id", "__")      # `r ≤ 0` は群の置き場が無いので `!_`
+        return tuple(rw(y, bound) for y in x)
+    out = [rw(n, frozenset()) for n in nodes]
+    return out if hit[0] else None
 
 def unit_arg_ret_fold(nodes):
     """関数の返す所の呼びで、実引数に字面から `!_` と分かる物(畳んだ `__`)があれば、その呼びは `!_`。`!_` の実引数は消え(V3)、
