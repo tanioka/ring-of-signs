@@ -362,3 +362,15 @@ fx60§f : x ? (0x1000 # x) & x⏎(f 2) (f 3)
 fx61§f : n ? n < 1 : 0⏎⇥f (n - 1)⏎⏎(f 2) (f 2.5)
 fx62§f : x ? x * x⏎a : f 1.5⏎b : f 2⏎a b
 fx63§f : x ? x + 1⏎(f 1) + (f 2.5)
+so1§f : [foo bar ~o] ? o⏎⏎f [⏎	bar : 20⏎	foo : 100⏎]
+so2§f : [foo bar ~o] ? (o ' foo) - bar⏎⏎f [⏎	bar : 20⏎	foo : 100⏎]
+so3§s : [⏎	bar : 20⏎	foo : 100⏎]⏎f : [foo bar ~o] ? o⏎⏎f s
+so4§f : [foo bar ~o] ? (o ' bar) + foo⏎⏎(f [⏎	bar : 20⏎	foo : 100⏎]) + 1
+so5§f : [foo ~o] ? o ' bar⏎⏎f [⏎	bar : 20⏎	foo : 100⏎]
+so6§f : [foo bar ~o] ? o⏎⏎x : f [⏎	bar : 20⏎	foo : 100⏎]⏎x
+so7§f : [foo bar ~o] ? o⏎⏎x : f [⏎	bar : 20⏎	foo : 100⏎]⏎x ' foo
+so8§f : [foo bar ~o] ? o⏎⏎x : f [⏎	bar : 20⏎	foo : 100⏎]⏎x ' bar
+so9§f : n ? [1.5 2] ^ n⏎⏎f 2
+so10§f : n ? [1.5 2] ^ n⏎⏎(f 2) ' 1
+so11§f : n ? [1 2] ^ n⏎⏎f 2
+so12§f : n ? [1.5 2] ^ n⏎⏎(f 2) (f 2)

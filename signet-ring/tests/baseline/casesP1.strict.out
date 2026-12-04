@@ -313,7 +313,7 @@ fx11: strict=[[1], [2, 3]] default=[[1], [2, 3]] sasm=[[1], [2, 3]]
 fx12: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 fx13: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 fx14: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0]]
-fx15: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('bin', '^') / Float の道: リ  <<<
+fx15: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 fx16: strict=[[2.5, 1.0], [2.5, 1.0]] default=[[2.5, 1.0], [2.5, 1.0]] sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
 fx17: strict=2.0          default=2.0          sasm=2.0           
 fx18: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
@@ -362,3 +362,15 @@ fx60: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]
 fx61: strict=ERR branch-one-line: 1行の本体の後ろに `:` があります(左の頂が `?`。§4 R default=ERR block-after-value: 値や語、前置・後置にしかならない演算子(`$`・`!!`・`! sasm=ASMERR エラー: t.sn:1:15: branch-one-line: 1行の本体の後ろに `:` があります(左の頂が `?  (両方断る)
 fx62: strict=[2.25, 4.0]  default=[2.25, 4.0]  sasm=[2.25, 4.0]   
 fx63: strict=5.5          default=5.5          sasm=5.5           
+so1: strict=[bar: 20, foo: 100] default=[bar: 20, foo: 100] sasm=[bar: 20, foo: 100]
+so2: strict=80           default=80           sasm=80            
+so3: strict=[bar: 20, foo: 100] default=[bar: 20, foo: 100] sasm=[bar: 20, foo: 100]
+so4: strict=121          default=121          sasm=121           
+so5: strict=20           default=20           sasm=20            
+so6: strict=[bar: 20, foo: 100] default=[bar: 20, foo: 100] sasm=[bar: 20, foo: 100]
+so7: strict=100          default=100          sasm=100           
+so8: strict=20           default=20           sasm=20            
+so9: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+so10: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+so11: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+so12: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
