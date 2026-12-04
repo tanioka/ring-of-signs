@@ -120,7 +120,7 @@ sp11: strict=!_           default=!_           sasm=!_
 sp12: strict=1            default=1            sasm=1             
 sp13: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
 sp14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
-sp15: strict=[[1, 2], [4], [5], [6]] default=[[1, 2], [4], [5], [6]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+sp15: strict=[[1, 2], [4], [5], [6]] default=[[1, 2], [4], [5], [6]] sasm=[[1, 2], [4], [5], [6]]
 rp1: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
 rp2: strict=4            default=4            sasm=4             
 rp3: strict=[[1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2]]
@@ -130,7 +130,7 @@ rp6: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 rp7: strict=2            default=2            sasm=2             
 rp8: strict=!_           default=!_           sasm=!_            
 rp9: strict=[[5], [5]]   default=[[5], [5]]   sasm=[[5], [5]]    
-rp10: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+rp10: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
 rp11: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
 dw1: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
 dw2: strict=5            default=5            sasm=5             
@@ -141,9 +141,24 @@ dw6: strict=1            default=1            sasm=1
 dw7: strict=[[4], [5], [6]] default=[[4], [5], [6]] sasm=[[4], [5], [6]]
 dw8: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
 dw9: strict=[[1], [2]]   default=[[1], [2]]   sasm=[[1], [2]]    
-dw10: strict=[[5], [5], [6], [6]] default=[[5], [5], [6], [6]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+dw10: strict=[[5], [5], [6], [6]] default=[[5], [5], [6], [6]] sasm=[[5], [5], [6], [6]]
 dw11: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=ASMERR t.sn: 出せません: 展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの  <<<
-dw12: strict=[[1, 2], [3, 4], [1, 2], [3, 4]] default=[[1, 2], [3, 4], [1, 2], [3, 4]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+dw12: strict=[[1, 2], [3, 4], [1, 2], [3, 4]] default=[[1, 2], [3, 4], [1, 2], [3, 4]] sasm=[[1, 2], [3, 4], [1, 2], [3, 4]]
 dw13: strict=[5]          default=[5]          sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
 dw14: strict=2            default=2            sasm=2             
 dw15: strict=[[1, 2], [3, 4], [5, 6, 7]] default=[[1, 2], [3, 4], [5, 6, 7]] sasm=[[1, 2], [3, 4], [5, 6, 7]]
+ns1: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=[[1, 2], [1, 2], [7]]
+ns2: strict=5            default=5            sasm=5             
+ns3: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+ns4: strict=[[1, 2], [3, 4], [9, 8]] default=[[1, 2], [3, 4], [9, 8]] sasm=[[1, 2], [3, 4], [9, 8]]
+ns5: strict=[[9, 8], [1, 2], [3, 4]] default=[[9, 8], [1, 2], [3, 4]] sasm=[[9, 8], [1, 2], [3, 4]]
+ns6: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+ns7: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
+ns8: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+ns9: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
+ns10: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+ns11: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
+ns12: strict=[[5], [5], [7]] default=[[5], [5], [7]] sasm=[[5], [5], [7]]
+ns13: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+ns14: strict=2            default=2            sasm=2             
+ns15: strict=[5]          default=[5]          sasm=[5]           
