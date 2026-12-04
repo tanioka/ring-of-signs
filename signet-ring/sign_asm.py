@@ -13137,6 +13137,93 @@ def short_split_fold(nodes):
                 if x[1] == "^" and 2 <= c_ <= 16 and all(type(e_[1]) is int for e_ in el_):
                     hit[0] = True; return nest([el_] * c_)
         return tuple(rw(y, bound, known) for y in x)
+    def is_lit_tree(x):
+        x = unb(x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit": return nlit(x)
+        if x[0] == "block": return is_lit_tree(x[1])
+        if x[0] == "seq" and isinstance(x[1], list): return all(is_lit_tree(y) for y in x[1])
+        return False
+    def nested_lit(x):                                  # 入れ子の字面(群の並び)なら群の並び、でなければ None
+        x = unb(x)
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and all(isinstance(y, tuple) and y[0] == "block" and len(y) == 2 for y in x[1]) \
+                and any(unb(y)[0] == "seq" for y in x[1]) and all(is_lit_tree(y) and (unb(y)[0] == "lit" or all(unb(z)[0] == "lit" for z in unb(y)[1])) for y in x[1]):
+            return list(x[1])
+        return None
+    small = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam" and isinstance(d[2][1], list) and d[2][1]:
+            ps_ = d[2][1]
+            ok_ = all(isinstance(p_, tuple) and ((p_[0] == "name" and isinstance(p_[1], str) and (len(p_) < 3 or p_[2] is None))
+                                                 or (p_[0] == "destr" and p_[1] == [] and isinstance(p_[2], str) and not p_[3] and not p_[4])) for p_ in ps_)
+            def has_lam(y):
+                if isinstance(y, list): return any(has_lam(z) for z in y)
+                return isinstance(y, tuple) and bool(y) and (y[0] == "lam" or any(has_lam(z) for z in y if isinstance(z, (tuple, list))))
+            def root_nestop(y):                         # 本体の根が器の分け・繰り返し(`xs / 2`・`[1 2] ^ n`)
+                y = unb(y)
+                return isinstance(y, tuple) and y[0] == "bin" and len(y) == 4 and y[1] in ("/", "^") and (unb(y[3])[0] == "id" or ilit(y[3]))
+            if ok_ and not has_lam(d[2][2]) and root_nestop(d[2][2]): small[d[1]] = d[2]
+    def subst(x, env):
+        if isinstance(x, list): return [subst(y, env) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "id" and len(x) == 2 and x[1] in env: return env[x[1]]
+        return tuple(subst(y, env) for y in x)
+    def call_value(x):
+        """字面の実引数だけの小さな関数の呼びで、本体が字面に畳めるなら、その値(("flat", 要素) か ("nest", 群の並び))。でなければ None"""
+        x = unb(x)
+        if not (x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and len(unb(x[1][0])) == 2 and unb(x[1][0])[1] in small): return None
+        lam_ = small[unb(x[1][0])[1]]; args_ = x[1][1:]
+        if len(args_) != len(lam_[1]): return None
+        env_, known_ = {}, {}
+        for p_, a_ in zip(lam_[1], args_):
+            if p_[0] == "name":
+                if not ilit(a_): return None
+                env_[p_[1]] = unb(a_)
+            else:
+                v_ = lit_elems(a_) if lit_elems(a_) is not None else ([unb(a_)] if nlit(a_) else None)
+                if v_ is None: return None
+                known_[p_[2]] = v_
+        b_ = unb(rw(subst(lam_[2], env_), frozenset(), known_))
+        if b_[0] in ("seq", "prod") and isinstance(b_[1], list) and len(b_[1]) >= 2 and all(isinstance(e_, tuple) and e_[0] == "lit" and type(e_[1]) is int for e_ in b_[1]):
+            return ("flat", list(b_[1]))                 # 括らない字面の並び(群の入れ子は群を括る: 要素 1 個の群 `("block", 5)` を平らな要素と読まない)
+        if b_[0] == "seq" and isinstance(b_[1], list) and b_[1] and all(isinstance(g_, tuple) and g_[0] == "block" and len(g_) == 2 for g_ in b_[1]):
+            gs_ = []
+            for g_ in b_[1]:
+                gg_ = unb(g_)
+                if gg_[0] == "lit" and type(gg_[1]) is int: gs_.append([gg_])
+                elif lit_elems(gg_) is not None and all(type(e_[1]) is int for e_ in lit_elems(gg_)): gs_.append(lit_elems(gg_))
+                else: return None
+            return ("nest", gs_)
+        return None
+    def nest_of(gs_):
+        return ("block", ("seq", [("block", ("seq", list(g_))) if len(g_) >= 2 else ("block", g_[0]) for g_ in gs_]))
+    def inline(x, item=False):
+        """字面の実引数だけの呼びで、本体が字面に畳める物を、その字面に置く(呼びは外に何も起こさない字面の計算だけ)。
+        並びの項の呼びは、並び全体を 1 つの字面にまとめられる時だけ置く(同じ階に積む、list_model.md §2.2: 入れ子があれば
+        入れ子は群をそのまま、平らな器と数は 1 つの群。入れ子が無ければ平らに繋ぐ)"""
+        if isinstance(x, list): return [inline(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and all(isinstance(y, tuple) and (y[0] == "block" and len(y) == 2 or nlit(y)) for y in x[1]) \
+                and any(call_value(y) is not None for y in x[1]):
+            vs_ = []
+            for y in x[1]:
+                v_ = call_value(y)
+                if v_ is None:
+                    if lit_elems(y) is not None and all(type(e_[1]) is int for e_ in lit_elems(y)): v_ = ("flat", lit_elems(y))
+                    elif ilit(y): v_ = ("one", [unb(y)])
+                    else: vs_ = None; break
+                vs_.append(v_)
+            if vs_ is not None:
+                if not any(v_[0] == "nest" for v_ in vs_): return x      # 入れ子の答えが無ければ畳まない(平らな並びは今の道で出る)
+                hit[0] = True
+                gs_ = []
+                for v_ in vs_: gs_ += v_[1] if v_[0] == "nest" else [v_[1]]
+                return unb(nest_of(gs_))
+            return tuple(inline(y, True) if isinstance(y, tuple) else y for y in x[:1]) + (x[1],) + tuple(x[2:]) if False else x
+        if x[0] == "seq" and isinstance(x[1], list):
+            return (x[0], [inline(y, True) if not (isinstance(y, tuple) and y[0] == "block") else inline(y) for y in x[1]]) + tuple(inline(y) for y in x[2:])
+        return tuple(inline(y) for y in x)
     out = []
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
@@ -13144,6 +13231,7 @@ def short_split_fold(nodes):
             d2 = ("def", d[1], ("lam", d[2][1], rw(d[2][2], frozenset(), {fdefs[d[1]]: known_f[d[1]]})) + tuple(d[2][3:])) + tuple(d[3:])
             out.append(("export", d2) + tuple(nd[2:]) if nd[0] == "export" else d2)
         else: out.append(rw(nd, frozenset(), {}))
+    out = [inline(nd) for nd in out]      # 字面の実引数だけの呼び(最上位の式を包んだ補助の定義の中も)
     return out if hit[0] else None
 
 def unit_arg_ret_fold(nodes):
