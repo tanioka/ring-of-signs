@@ -2201,6 +2201,34 @@ class FnGen:
             self.prog.trap_used = True; self.prog.kind_trap = True
             self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_kind", "器が尽きた `[~xs]` の繰り返し・分けは数になる(処理系): 種類が実行時に変わるので罠")
             return self.load_list(n[2], rp, rl)
+        if n[0] == "nestflat":
+            # 平らな並び(長さの語・要素の語 …)から長さの語を抜いて、平らな Int のリストへ。いちばん下(最後の空でない内側)が長さ 1 の時だけ
+            # 処理系は全部を平らに繋ぐ(guide/list_cheat_sheet.md「行を積む再帰の底」)。そうでなければ答えは入れ子なので罠
+            sv_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(n[1], "x9", "x10")
+            finally: self.ext_ok = sv_
+            lp_, dn_ = self.prog.label(), self.prog.label()
+            self.emit("lsl x11, x10, #3", "置き場の大きさの上界(並びの語の数 × 8 バイト)"); self.emit("add x11, x11, #15"); self.emit("and x11, x11, #-16")
+            self.emit("sub sp, sp, x11", "平らなリストの置き場"); self.emit("mov x11, sp")
+            self.emit("mov x12, #0", "要素の数"); self.emit("mov x14, #0", "並びの位置"); self.emit("mov x13, #0", "最後の空でない内側の長さ")
+            self.lines.append("%s:" % lp_)
+            self.emit("cmp x14, x10"); self.emit("b.hs %s" % dn_)
+            self.emit("ldr x15, [x9, x14, lsl #3]", "長さの語"); self.emit("add x14, x14, #1")
+            self.emit("sub x16, x10, x14"); self.emit("cmp x15, x16"); self.emit("csel x15, x16, x15, hi", "並びの残りを超えない")
+            self.emit("cmp x15, #0"); self.emit("csel x13, x15, x13, ne", "空でなければ覚える")
+            cp_, ce_ = self.prog.label(), self.prog.label()
+            self.lines.append("%s:" % cp_)
+            self.emit("cbz x15, %s" % ce_)
+            self.emit("ldr x16, [x9, x14, lsl #3]"); self.emit("str x16, [x11, x12, lsl #3]")
+            self.emit("add x14, x14, #1"); self.emit("add x12, x12, #1"); self.emit("sub x15, x15, #1"); self.emit("b %s" % cp_)
+            self.lines.append("%s:" % ce_)
+            self.emit("b %s" % lp_)
+            self.lines.append("%s:" % dn_)
+            self.prog.trap_used = True; self.prog.kind_trap = True
+            self.emit("cmp x13, #1"); self.emit("b.ne .Ltrap_kind", "いちばん下の内側が長さ 1 でない: 処理系の答えは入れ子(前もって見た形と違う)。出す側は種類を変えられないので罠")
+            self.emit("mov %s, x11" % rp); self.emit("mov %s, x12" % rl)
+            self.alloca += 1
+            return
         if n[0] == "nestdec":
             # 平らな並び(長さの語・要素の語 …)を、入れ子の器の記述子の表 {ptr, len} へ組み直す。表は置き場(sub sp)に取る
             sv_, self.ext_ok = self.ext_ok, True
@@ -2806,7 +2834,7 @@ class FnGen:
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = l
         while ll[0] == "block": ll = ll[1]
-        if self.is_call(ll) or ll[0] in ("cases", "bin"):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat"):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             o, self.ext_ok = self.ext_ok, True
             try: self.load_list(l, "x9", "x10")
@@ -2845,7 +2873,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec"):
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat"):
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_list(l, "x9", "x10")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
@@ -5447,10 +5475,35 @@ def nest_ret_encode(nodes):
         if isinstance(x, tuple) and x:
             y = tuple(rw(z, cur) if isinstance(z, (tuple, list)) else z for z in x)
             if y[0] == "seq" and isinstance(y[1], list) and y[1] and y[1][0][:1] == ("id",) and y[1][0][1] in enc and y[1][0][1] != cur:
-                return ("nestdec", ("block", ("seq", [("id", y[1][0][1] + "__nenc")] + list(y[1][1:]))))
+                c_ = ("block", ("seq", [("id", y[1][0][1] + "__nenc")] + list(y[1][1:])))
+                return ("nestflat" if flat_at(y) else "nestdec", c_)
             return y
         if isinstance(x, list): return [rw(z, cur) for z in x]
         return x
+    def litonly(a):
+        if isinstance(a, tuple) and a:
+            if a[0] == "lit": return type(a[1]) is int
+            if a[0] == "id": return a[1] in vdefs
+            if a[0] in ("block", "neg"): return len(a) == 2 and litonly(a[1])
+            if a[0] == "seq": return isinstance(a[1], list) and all(litonly(z) for z in a[1])
+        return False
+    vdefs, cnt_ = set(), {}
+    for d_ in nodes:
+        if d_[0] == "def": cnt_[d_[1]] = cnt_.get(d_[1], 0) + 1
+    for d_ in nodes:                                   # 字面だけの値の定義(1 度だけ定める名前)
+        if d_[0] == "def" and cnt_[d_[1]] == 1 and not (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",)) and len(d_) == 3 and litonly(d_[2]): vdefs.add(d_[1])
+    def flat_at(call):
+        """実引数が Int の字面だけの呼びで、処理系の答えが平らな Int のリスト(いちばん下の内側が長さ 1 で、全部が平らに繋がる。
+        guide/list_cheat_sheet.md「行を積む再帰の底」)なら True。答えの形(入れ子か平らか)だけを前もって見る。値は出した符号が計算する"""
+        if not all(litonly(a) for a in call[1][1:]): return False
+        import sign_interp
+        env_ = sign_interp.Env()
+        try:
+            for d_ in nodes:
+                if d_[0] == "def" and (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) or d_[1] in vdefs): sign_interp.quiet_ev(d_, env_)
+            v_ = sign_interp.quiet_ev(call, env_)
+        except Exception: return False
+        return isinstance(v_, list) and len(v_) >= 2 and all(type(z) is int for z in v_)
     out = []
     for n in nodes:
         if n[0] == "def" and n[1] in enc: continue        # 元の関数は外から呼ばれなくなる
@@ -8394,6 +8447,7 @@ class Program:
             if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
+        if k == "nestflat": return "L"
         if k == "restz": return "I"
         if k == "restk": return self.kind(n[2], env)
         if k == "prod":

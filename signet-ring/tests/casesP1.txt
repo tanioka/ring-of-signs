@@ -374,3 +374,22 @@ so9§f : n ? [1.5 2] ^ n⏎⏎f 2
 so10§f : n ? [1.5 2] ^ n⏎⏎(f 2) ' 1
 so11§f : n ? [1 2] ^ n⏎⏎f 2
 so12§f : n ? [1.5 2] ^ n⏎⏎(f 2) (f 2)
+pf1§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3]
+pf2§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5 6 7]
+pf3§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3 4 5]) ' 1
+pf4§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎||pairs [1 2 3 4 5]||
+pf5§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : pairs [1 2 3]⏎xs 9
+pf6§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3 4 5]) + 1
+pf7§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 -2 3]
+pf8§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : [1 2 3]⏎pairs xs
+pf9§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1]
+pf10§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5] [6]
+pf11§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎[0] (pairs [1 2 3])
+pf12§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3]) ' -1
+pf13§tri : [a b c ~rest] ?⏎	rest : [a b c] (tri rest)⏎	a : ~[a b c]⏎⏎tri [1 2 3 4 5 6 7]
+pf14§tri : [a b c ~rest] ?⏎	rest : [a b c] (tri rest)⏎	a : ~[a b c]⏎⏎tri [1 2 3 4 5]
+pf15§tri : [a b c ~rest] ?⏎	rest : [a b c] (tri rest)⏎	a : ~[a b c]⏎⏎tri [1 2 3 4 5 6 7 8]
+pf16§tri : [a b c ~rest] ?⏎	rest : [a b c] (tri rest)⏎	a : ~[a b c]⏎⏎(tri [1 2 3 4 5 6 7]) ' 3
+pf17§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : [1 2 3]⏎(pairs xs) ' -1
+pf18§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎n : 3⏎pairs [1 2 n]
+pf19§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5 6]
