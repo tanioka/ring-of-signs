@@ -351,8 +351,7 @@ def evaluate(funcs, top, fuel=200000):
         if k == "cmp":
             a, b = one(ev(e[2], env)), one(ev(e[3], env))
             if isinstance(a, tuple) or isinstance(b, tuple): raise Unsup("リストの比べ")
-            if isinstance(a, Str) and isinstance(b, Str) and e[1] == "=": return None      # 文字列(器)の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
-            if isinstance(a, Str) and isinstance(b, Str) and e[1] == "==": return a if a == b else None      # 同じ文字列なら左、違えば `!_`(strict の観測)
+            if isinstance(a, Str) and isinstance(b, Str) and e[1] in ("=", "=="): return a if a == b else None      # 同じ文字列なら左、違えば `!_`(文字列は `=` でも中身を比べる。type_system.md §4 の NOTE)
             if textual(a) or textual(b): raise Unsup("文字列・文字の比べ(`=`・`==` の文字列どうしだけ入れた)")
             if a is None or b is None: return None
             op = e[1]

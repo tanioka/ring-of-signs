@@ -746,10 +746,39 @@ def expand_mixed_spreads(nodes):
             if t and t[0] in ("seq", "prod") and len(t) > 1 and isinstance(t[1], list):
                 items = []
                 for x in t[1]:
-                    if isinstance(x, tuple) and x[:2] == ("post", "~") and len(x) > 2 and x[2][:1] == ("id",) and x[2][1] in ok: items += [rw(e) for e in cand[x[2][1]]]
+                    if t[0] == "seq" and isinstance(x, tuple) and x[:2] == ("post", "~") and len(x) > 2 and x[2][:1] == ("id",) and x[2][1] in ok: items += [rw(e) for e in cand[x[2][1]]]      # `,` の辺の `xs~` は1段下ろすだけで撒かない(list_model.md §3.2、N15)
                     else: items.append(rw(x))
                 return (t[0], items) + tuple(rw(y) for y in t[2:])
             return tuple(rw(x) for x in t)
+        if isinstance(t, list): return [rw(x) for x in t]
+        return t
+    return [rw(n) for n in nodes]
+
+
+def prod_flat_mu(nodes):
+    """`,` の辺の後置 `~` は1段下ろすだけで撒かない(list_model.md §3.2・operator_table.md・coproduct_resolver.md、2026-11-21
+    「1階の並びに付けた `xs~` は `xs` と同じ値」。designer_questions.md N15)。数の字面だけの器(字面か、それを右辺に持つ
+    いちばん外の名前)に付けた `~` は外して、器のまま `,` の辺にする。ほかの `~`(入れ子の器・呼びの答え)は後の段に任せる。"""
+    def flat_lit(t):
+        while isinstance(t, tuple) and t[:1] == ("block",) and len(t) == 2: t = t[1]
+        return isinstance(t, tuple) and t[:1] in (("seq",), ("prod",)) and isinstance(t[1], list) and len(t[1]) >= 1 \
+            and all(isinstance(y, tuple) and y[:1] == ("lit",) and type(y[1]) is int for y in t[1])
+    lits, cnt = {}, {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and len(n) == 3 and isinstance(n[1], str):
+            cnt[n[1]] = cnt.get(n[1], 0) + 1
+            if flat_lit(n[2]): lits[n[1]] = True
+    lits = {k for k in lits if cnt.get(k) == 1}
+    def rw(t):
+        if isinstance(t, tuple):
+            t = tuple(rw(x) if isinstance(x, (tuple, list)) else x for x in t)
+            if t[:1] == ("prod",) and isinstance(t[1], list):
+                its = []
+                for y in t[1]:
+                    if isinstance(y, tuple) and y[:2] == ("post", "~") and len(y) == 3 and (flat_lit(y[2]) or (y[2][:1] == ("id",) and y[2][1] in lits)): its.append(y[2])
+                    else: its.append(y)
+                t = (t[0], its) + t[2:]
+            return t
         if isinstance(t, list): return [rw(x) for x in t]
         return t
     return [rw(n) for n in nodes]
@@ -2255,8 +2284,9 @@ class FnGen:
             return
         if n[0] == "bin" and n[1] in ("==", "!==") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
         if n[0] == "bin" and n[1] in ("<", "<=", ">", ">=") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
-        if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("<", "<=", ">", ">=") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["S", "S"]:
-            # 文字列の大小の値: 先頭から文字の番号の辞書順。成り立てば左の文字列、外れれば `!_`(長さ 0)
+        if n[0] == "bin" and n[1] in ("=", "!=") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
+        if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["S", "S"]:
+            # 文字列の比べの値: 先頭から文字の番号の辞書順(`=`・`!=` も中身を比べる。type_system.md §4 の NOTE)。成り立てば左の文字列、外れれば `!_`(長さ 0)
             no_, dn_ = self.prog.label(), self.prog.label()
             tp_, tl_, _ = self.gen_strcmp(n[1], n[2][0], ["S", "S"], no_)
             self.emit("ldr %s, [x29, #%d]" % (rp, self.off(tp_)), "成り立てば左の文字列"); self.emit("ldr %s, [x29, #%d]" % (rl, self.off(tl_)))
@@ -4653,7 +4683,7 @@ class FnGen:
         項はすべて Int か、すべて Char(Char の `__` は 0)。"""
         operands, ops = c[1], c[2]
         if len(ops) == 1 and ops[0] in ("=", "!=") and any(k_ in WIDE and not (k_ == "L" and self.coll(o_)) for k_, o_ in ((self.prog.kind(o_, self.kinds), o_) for o_ in operands)) \
-:
+                and not all(self.prog.kind(o_, self.kinds) in ("S", "C") for o_ in operands):      # 文字列・文字どうしは例外で中身を比べる(type_system.md §4 の NOTE)
             # 器(リスト・文字列・リストのリスト)の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。項は左から評価する(呼びの中の出力・罠はそのまま起きる)
             for o_ in operands:
                 if self.prog.kind(o_, self.kinds) in WIDE:
@@ -4750,6 +4780,14 @@ class FnGen:
             self.lines.append("%s:" % dn_); return
         if false_label is not None and len(ops) == 1 and "S" in kinds and all(k in ("S", "C") for k in kinds):
             return self.gen_strcmp(operands, ops[0], kinds, false_label)
+        if false_label is None and len(ops) == 1 and "S" in kinds and "C" in kinds and all(k in ("S", "C") for k in kinds):
+            # 文字と文字列の比べの値(文字は1文字の文字列として比べる)。成り立てば左の値の文字(長さ1の文字列 ≅ 文字)、外れれば `!_`(文字の 0)
+            no_, dn_ = self.prog.label(), self.prog.label()
+            c_ = self.gen_strcmp(operands, ops[0], kinds, no_)
+            self.emit("ldr x9, [x29, #%d]" % self.off(c_[0]))
+            self.emit("ldr w0, [x9]" if CW == 4 or c_[2] else "ldrb w0, [x9]", "左の文字"); self.emit("b %s" % dn_)
+            self.lines.append("%s:" % no_); self.emit("mov x0, #0", "文字の `!_` は 0")
+            self.lines.append("%s:" % dn_); return
         if len(ops) == 1 and "I" in kinds and any(k in ("C", "S") for k in kinds) and all(k in ("I", "C", "S") for k in kinds) and (false_label is not None or kinds[0] in ("I", "C")):
             # 数と文字・文字列の比べ(type_system: 種類の違う物の比べ): `=`・`<` ほかは外れ(`!_`)、`!=`・`!==` は成り立って左の値(処理系と同じ)
             op_ = ops[0]
@@ -8476,7 +8514,7 @@ class Program:
             if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"
             ops__ = n[2] if k == "cmp" else ([n[1]] if k == "bin" else [])
             opd__ = n[1] if k == "cmp" else ([n[2], n[3]] if k == "bin" else [])
-            if len(ops__) == 1 and ops__[0] in ("<", "<=", ">", ">=") and len(opd__) == 2 and [self.kind(o_, env) for o_ in opd__] == ["S", "S"]: return "S"      # 文字列の大小: 成り立てば左の文字列      # Int のリストの構造比較: 成り立てば左の器
+            if len(ops__) == 1 and ops__[0] in ("<", "<=", ">", ">=", "=", "!=", "==", "!==") and len(opd__) == 2 and [self.kind(o_, env) for o_ in opd__] == ["S", "S"]: return "S"      # 文字列の大小: 成り立てば左の文字列      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
         if k == "nestflat": return "L"
@@ -11808,8 +11846,7 @@ def key_lower(nodes):
                 return u[1] if u[0] == "lit" and isinstance(u[1], str) and not isinstance(u[1], sign_interp.Char) else None
             a_, b_ = sv_(x_[1][0]), sv_(x_[1][1])
             if a_ is not None and b_ is not None:
-                if x_[2][0] in ("=", "!="): return ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # 文字列(器)の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)
-                eq_ = a_ == b_
+                eq_ = a_ == b_                    # 文字列は `=` でも中身を比べる(type_system.md §4 の NOTE、裁定 2026-09-30)
                 keep_ = eq_ if x_[2][0] in ("=", "==") else not eq_
                 return ("lit", a_) if keep_ else ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))      # 成り立てば左、外れれば `!_`
         if x[0] == "bin" and len(x) == 4 and x[1] == "*":                  # 文字列の字面の繰り返し `\`ab\` * K`(K は数の字面か、その定義の名前)を字面に畳む
@@ -15570,6 +15607,7 @@ def main(argv):
         nodes_ = char_call_fold(nodes_) or nodes_             # 文字・数の字面だけで呼ぶ、文字と数の計算だけの関数は、答えの字面に置く(前段の書き換えより前: ソースの字面と同じに扱われる)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = at_to_get(nodes_)                            # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)
+        nodes_ = prod_flat_mu(nodes_)                         # `,` の辺の `xs~`(数の字面の器)は撒かず、器のまま(list_model.md §3.2、N15)
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
