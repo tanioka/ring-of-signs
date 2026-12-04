@@ -29,7 +29,7 @@ g8: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]
 g9: strict=[1.0, 2.5, 3.0, 4.0] default=[1.0, 2.5, 3.0, 4.0] sasm=[1.0, 2.5, 3.0, 4.0]
 g10: strict=[1.5, 2.0, 2.5] default=[1.5, 2.0, 2.5] sasm=[1.5, 2.0, 2.5]
 g11: strict=[1.0, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5] sasm=[1.0, 1.5, 1.5, 1.5]
-g12: strict=[2.5, 2.5]   default=[2.5, 2.5]   sasm=END trap        <<<
+g12: strict=[2.5, 2.5]   default=[2.5, 2.5]   sasm=[2.5, 2.5]    
 k1: strict=1            default=1            sasm=1             
 k2: strict=[1.0, 1.5, 1.5] default=[1.0, 1.5, 1.5] sasm=[1.0, 1.5, 1.5]
 k3: strict=[1, 7, 7]    default=[1, 7, 7]    sasm=[1, 7, 7]     
@@ -92,17 +92,17 @@ ch9: strict=\a           default=\a           sasm=\a
 ch10: strict=\z           default=\z           sasm=\z            
 ch11: strict=\b           default=\b           sasm=\b            
 ch12: strict=``a`         default=``a`         sasm=``a`          
-ch13: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: `a | b` で、左が `!_` になりうる文字(または数)と、種類の違う右を並べる形はまだ  <<<
+ch13: strict=\a           default=\a           sasm=\a            
 ch14: strict=\`           default=\`           sasm=\`            
 ch15: strict=\a           default=\a           sasm=\a            
 ch16: strict=!_           default=!_           sasm=!_            
 ch17: strict=\a           default=\a           sasm=\a            
 ch18: strict=\{           default=\{           sasm=\{            
-ch19: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+ch19: strict=`ab`         default=`ab`         sasm=`ab`          
 ch20: strict=`ab`         default=`ab`         sasm=`ab`          
 ch21: strict=`bc`         default=`bc`         sasm=`bc`          
 ch22: strict=``a`         default=``a`         sasm=``a`          
-ch23: strict=``a`         default=``a`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+ch23: strict=``a`         default=``a`         sasm=``a`          
 ch24: strict=``a`         default=``a`         sasm=``a`          
 ch25: strict=``b`         default=``b`         sasm=``b`          
 ch26: strict=\`           default=\`           sasm=\`            
@@ -119,7 +119,7 @@ sp10: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]
 sp11: strict=!_           default=!_           sasm=!_            
 sp12: strict=1            default=1            sasm=1             
 sp13: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
-sp14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+sp14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
 sp15: strict=[[1, 2], [4], [5], [6]] default=[[1, 2], [4], [5], [6]] sasm=[[1, 2], [4], [5], [6]]
 rp1: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
 rp2: strict=4            default=4            sasm=4             
@@ -142,9 +142,9 @@ dw7: strict=[[4], [5], [6]] default=[[4], [5], [6]] sasm=[[4], [5], [6]]
 dw8: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
 dw9: strict=[[1], [2]]   default=[[1], [2]]   sasm=[[1], [2]]    
 dw10: strict=[[5], [5], [6], [6]] default=[[5], [5], [6], [6]] sasm=[[5], [5], [6], [6]]
-dw11: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=ASMERR t.sn: 出せません: 展開(~)できるのは、仮引数の器・字面・定数の範囲・定数端のスライスだけです(関数の結果などの  <<<
+dw11: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 f の中]   <<<
 dw12: strict=[[1, 2], [3, 4], [1, 2], [3, 4]] default=[[1, 2], [3, 4], [1, 2], [3, 4]] sasm=[[1, 2], [3, 4], [1, 2], [3, 4]]
-dw13: strict=[5]          default=[5]          sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
+dw13: strict=[5]          default=[5]          sasm=[5]           
 dw14: strict=2            default=2            sasm=2             
 dw15: strict=[[1, 2], [3, 4], [5, 6, 7]] default=[[1, 2], [3, 4], [5, 6, 7]] sasm=[[1, 2], [3, 4], [5, 6, 7]]
 ns1: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=[[1, 2], [1, 2], [7]]
@@ -152,14 +152,14 @@ ns2: strict=5            default=5            sasm=5
 ns3: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 ns4: strict=[[1, 2], [3, 4], [9, 8]] default=[[1, 2], [3, 4], [9, 8]] sasm=[[1, 2], [3, 4], [9, 8]]
 ns5: strict=[[9, 8], [1, 2], [3, 4]] default=[[9, 8], [1, 2], [3, 4]] sasm=[[9, 8], [1, 2], [3, 4]]
-ns6: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+ns6: strict=[[1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2]]
 ns7: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
 ns8: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
 ns9: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
 ns10: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
 ns11: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
 ns12: strict=[[5], [5], [7]] default=[[5], [5], [7]] sasm=[[5], [5], [7]]
-ns13: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+ns13: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
 ns14: strict=2            default=2            sasm=2             
 ns15: strict=[5]          default=[5]          sasm=[5]           
 ng1: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
@@ -173,7 +173,7 @@ ng8: strict=[20]         default=[20]         sasm=[20]
 ng9: strict=[5]          default=[5]          sasm=[5]           
 ng10: strict=!_           default=!_           sasm=!_            
 ng11: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
-ng12: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
+ng12: strict=[6]          default=[6]          sasm=[6]           
 ng13: strict=2            default=2            sasm=2             
 ng14: strict=2            default=2            sasm=2             
 ng15: strict=!_           default=!_           sasm=!_            
@@ -220,6 +220,74 @@ fh4: strict=[1.0, 1.5, 1.5, 3.0, 1.0, 1.5, 1.5, 3.0] default=[1.0, 1.5, 1.5, 3.0
 fh5: strict=[1.0, 1.5, 1.5, 3.0, 1.0, 3.0] default=[1.0, 1.5, 1.5, 3.0, 1.0, 3.0] sasm=[1.0, 1.5, 1.5, 3.0, 1.0, 3.0]
 fh6: strict=[1.0, 1.5, 1.5, 1.5] default=[1.0, 1.5, 1.5, 1.5] sasm=[1.0, 1.5, 1.5, 1.5]
 fh7: strict=[2.5, 1.5]   default=[2.5, 1.5]   sasm=[2.5, 1.5]    
-fh8: strict=[1.0, 1.5, 1.5, 3.0] default=[1.0, 1.5, 1.5, 3.0] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('id', 'h'), ('bl  <<<
+fh8: strict=[1.0, 1.5, 1.5, 3.0] default=[1.0, 1.5, 1.5, 3.0] sasm=[1.0, 1.5, 1.5, 3.0]
 fh9: strict=[1.0, 0.5]   default=[1.0, 0.5]   sasm=[1.0, 0.5]    
-fh10: strict=[1.0, 1.5, 1.5, 3.0] default=[1.0, 1.5, 1.5, 3.0] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
+fh10: strict=[1.0, 1.5, 1.5, 3.0] default=[1.0, 1.5, 1.5, 3.0] sasm=[1.0, 1.5, 1.5, 3.0]
+bt1: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt2: strict=[9, 1, 2]    default=[9, 1, 2]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt3: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt4: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt5: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt6: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 f の中]   <<<
+bt7: strict=[5]          default=[5]          sasm=[5]           
+bt8: strict=[6]          default=[6]          sasm=[6]           
+bt9: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+bt10: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+bt11: strict=!_           default=!_           sasm=!_            
+bt12: strict=!_           default=!_           sasm=!_            
+bt13: strict=1            default=1            sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 f の中]   <<<
+bt14: strict=6            default=6            sasm=6             
+bt15: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ)   <<<
+bt16: strict=5            default=5            sasm=5             
+bt17: strict=[6, 9]       default=[6, 9]       sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
+bt18: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt19: strict=[9, 1, 2]    default=[9, 1, 2]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt20: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt21: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt22: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+bt23: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
+bt24: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=ASMERR t.sn: 出せません: 範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__`  <<<
+bt25: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
+bt26: strict=\a           default=\a           sasm=\a            
+bt27: strict=`ab`         default=`ab`         sasm=`ab`          
+bt28: strict=``a`         default=``a`         sasm=``a`          
+bt29: strict=\`           default=\`           sasm=\`            
+bt30: strict=``ab`        default=``ab`        sasm=``ab`         
+bt31: strict=`bc`         default=`bc`         sasm=`bc`          
+bt32: strict=\`           default=\`           sasm=\`            
+bt33: strict=``a`         default=``a`         sasm=``a`          
+bt34: strict=`bb`         default=`bb`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+bt35: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
+bt36: strict=!_           default=!_           sasm=ASMERR 知らせ: name-shadow: 仮引数 `f` はファイルの定義 `f`を隠します。この関数の中の `f` は仮引数  <<<
+bt37: strict=!_           default=!_           sasm=ASMERR 知らせ: name-shadow: 仮引数 `f` はファイルの定義 `f`を隠します。この関数の中の `f` は仮引数  <<<
+bt38: strict=44           default=44           sasm=44            
+bt39: strict=22           default=22           sasm=22            
+bt40: strict=44           default=44           sasm=44            
+bt41: strict=44           default=44           sasm=44            
+bt42: strict=44           default=44           sasm=ASMERR t.sn: 出せません: _foldS_add$k0L$k0L$k0L の第 1 引数に、種類の違う物(Int・リスト・  <<<
+bt43: strict=4            default=4            sasm=4             
+bt44: strict=12           default=12           sasm=12            
+bt45: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+bt46: strict=[10]         default=[10]         sasm=[10]          
+bt47: strict=[[10], [12]] default=[[10], [12]] sasm=[[10], [12]]  
+bt48: strict=[[10, 12], [10, 12]] default=[[10, 12], [10, 12]] sasm=[[10, 12], [10, 12]]
+bt49: strict=6            default=6            sasm=6             
+bt50: strict=[10, 12, 9]  default=[10, 12, 9]  sasm=[10, 12, 9]   
+bt51: strict=[9, 10, 12]  default=[9, 10, 12]  sasm=[9, 10, 12]   
+bt52: strict=[-4, -5]     default=[-4, -5]     sasm=[-4, -5]      
+bt53: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=[10, 12, 10, 12]
+bt54: strict=15           default=15           sasm=15            
+bt55: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+bt56: strict=[[10]]       default=[[10]]       sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `/` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の  <<<
+bt57: strict=[[10, 12], [10, 12]] default=[[10, 12], [10, 12]] sasm=[[10, 12], [10, 12]]
+bt58: strict=!_           default=!_           sasm=!_            
+bt59: strict=!_           default=!_           sasm=!_            
+bt60: strict=!_           default=!_           sasm=!_            
+bt61: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
+bt62: strict=[2.5, 2.5]   default=[2.5, 2.5]   sasm=[2.5, 2.5]    
+bt63: strict=[2, 2]       default=[2, 2]       sasm=[2, 2]        
+bt64: strict=[2.5, 2.5]   default=[2.5, 2.5]   sasm=[2.5, 2.5]    
+bt65: strict=[4.0, 3.5]   default=[4.0, 3.5]   sasm=[4.0, 3.5]    
+bt66: strict=[3.0, 2.5]   default=[3.0, 2.5]   sasm=[3.0, 2.5]    
+bt67: strict=2.5          default=2.5          sasm=2.5           
+bt68: strict=-1.0         default=-1.0         sasm=-1.0          
