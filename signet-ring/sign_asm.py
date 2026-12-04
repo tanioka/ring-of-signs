@@ -2254,6 +2254,16 @@ class FnGen:
             self.alloca += 1
             return
         if n[0] == "bin" and n[1] in ("==", "!==") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
+        if n[0] == "bin" and n[1] in ("<", "<=", ">", ">=") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
+        if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("<", "<=", ">", ">=") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["S", "S"]:
+            # 文字列の大小の値: 先頭から文字の番号の辞書順。成り立てば左の文字列、外れれば `!_`(長さ 0)
+            no_, dn_ = self.prog.label(), self.prog.label()
+            tp_, tl_, _ = self.gen_strcmp(n[1], n[2][0], ["S", "S"], no_)
+            self.emit("ldr %s, [x29, #%d]" % (rp, self.off(tp_)), "成り立てば左の文字列"); self.emit("ldr %s, [x29, #%d]" % (rl, self.off(tl_)))
+            self.emit("b %s" % dn_)
+            self.lines.append("%s:" % no_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "外れは `!_`")
+            self.lines.append("%s:" % dn_)
+            return
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "I"]:
             # Int のリストと数の `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
             no_, dn_ = self.prog.label(), self.prog.label()
@@ -2836,7 +2846,7 @@ class FnGen:
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = l
         while ll[0] == "block": ll = ll[1]
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat"):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp"):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             o, self.ext_ok = self.ext_ok, True
             try: self.load_list(l, "x9", "x10")
@@ -2875,7 +2885,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat"):
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp"):
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_list(l, "x9", "x10")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
@@ -4634,6 +4644,7 @@ class FnGen:
         for lab, nm in ((lt_, "lt"), (gt_, "gt"), (eq_, "eq")):
             self.lines.append("%s:" % lab); self.emit("b %s" % (ok if nm in holds else false_label))
         self.lines.append("%s:" % ok)
+        return cells[0]
 
     def gen_cmp(self, c, false_label):
         """比較。false_label があれば条件として(外れたらそこへ飛ぶ)、無ければ値として
@@ -5436,7 +5447,14 @@ def nest_ret_encode(nodes):
         return a
     def inner(a):                                      # 内側のリストの字面 `[x y]`: 要素は器の字面でない
         if not (isinstance(a, tuple) and a[:1] == ("block",) and len(a) == 2 and a[1][:1] == ("seq",) and len(a[1][1]) >= 2): return False
-        return all(isinstance(z, tuple) and z[:1] in (("id",), ("lit",)) for z in a[1][1])      # 要素は名前と字面だけ(長さの語のために2度読むので、呼びは置かない)
+        def pure_(z):                                  # 要素は名前・字面と、その算術だけ(長さの語のために2度読むので、呼びは置かない)
+            if not isinstance(z, tuple) or not z: return False
+            if z[0] in ("id", "lit"): return True
+            if z[0] == "block" and len(z) == 2 and isinstance(z[1], tuple) and z[1][:1] != ("seq",): return pure_(z[1])
+            if z[0] == "bin" and len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;", "&", "|"): return pure_(z[2]) and pure_(z[3])
+            if z[0] == "neg" and len(z) == 2: return pure_(z[1])
+            return False
+        return all(pure_(z) for z in a[1][1])
     def cnt(a):                                        # 消えない要素の数 = Σ (x & 1 | 0)
         e = None
         for z in a[1][1]:
@@ -8455,7 +8473,10 @@ class Program:
             if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "L"]: return "L"
             if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "I"]: return "L"      # 器と数の構造比較: 成り立てば左の器
             if k == "bin" and n[1] in ("==", "!==") and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "I"]: return "L"
-            if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"      # Int のリストの構造比較: 成り立てば左の器
+            if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"
+            ops__ = n[2] if k == "cmp" else ([n[1]] if k == "bin" else [])
+            opd__ = n[1] if k == "cmp" else ([n[2], n[3]] if k == "bin" else [])
+            if len(ops__) == 1 and ops__[0] in ("<", "<=", ">", ">=") and len(opd__) == 2 and [self.kind(o_, env) for o_ in opd__] == ["S", "S"]: return "S"      # 文字列の大小: 成り立てば左の文字列      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
         if k == "nestflat": return "L"
