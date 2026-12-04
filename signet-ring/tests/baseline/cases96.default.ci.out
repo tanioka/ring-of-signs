@@ -22,7 +22,7 @@ x3: strict=!_           default=!_           sasm=!_
 x4: strict=!_           default=!_           sasm=!_            
 x5: strict=1            default=1            sasm=1             
 y1: strict=!_           default=!_           sasm=!_            
-y2: strict=10           default=10           sasm=10            
+y2: strict=[10]         default=[10]         sasm=[10]          
 y3: strict=!_           default=!_           sasm=!_            
 y4: strict=!_           default=!_           sasm=!_            
 z1: strict=!_           default=!_           sasm=!_            

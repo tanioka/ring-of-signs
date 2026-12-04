@@ -5,7 +5,7 @@ e4: strict=!_           default=!_           sasm=!_
 e5: strict=!_           default=!_           sasm=!_            
 e6: strict=!_           default=!_           sasm=!_            
 e7: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
-e8: strict=20           default=20           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+e8: strict=[20]         default=[20]         sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
 e9: strict=5            default=5            sasm=5             
 e10: strict=\a           default=\a           sasm=\a            
 e11: strict=7            default=7            sasm=7             
