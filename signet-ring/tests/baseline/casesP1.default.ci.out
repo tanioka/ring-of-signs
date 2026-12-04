@@ -182,3 +182,11 @@ ng17: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]
 ng18: strict=9            default=9            sasm=ASMERR t.sn: 出せません: 範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__`  <<<
 ng19: strict=[3, 9, 8]    default=[3, 9, 8]    sasm=[3, 9, 8]     
 ng20: strict=`c`          default=`c`          sasm=`c`           
+eq1: strict=[20]         default=[20]         sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+eq2: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+eq3: strict=20           default=20           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+eq4: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+eq5: strict=[20]         default=[20]         sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+eq6: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違う物の比べはま  <<<
+eq7: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+eq8: strict=5            default=5            sasm=5             
