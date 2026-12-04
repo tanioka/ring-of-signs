@@ -393,3 +393,14 @@ pf16§tri : [a b c ~rest] ?⏎	rest : [a b c] (tri rest)⏎	a : ~[a b c]⏎⏎(t
 pf17§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : [1 2 3]⏎(pairs xs) ' -1
 pf18§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎n : 3⏎pairs [1 2 n]
 pf19§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3 4 5 6]
+pf20§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs (1 ~ 5)
+pf21§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs (1 ~ 6)
+pf22§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : 1 ~ 7⏎pairs xs
+pf23§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎xs : [9 1 2 3 4]⏎pairs (xs ' 1~)
+pf24§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs ([1 2 3] * 2)
+pf25§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2] [3]
+pf26§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2] [3 4]
+pf27§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs 1 2 3
+pf28§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1]) + 1
+pf29§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎g 5
+pf30§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3] 4 5
