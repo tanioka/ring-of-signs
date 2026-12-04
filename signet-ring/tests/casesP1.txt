@@ -80,3 +80,29 @@ v3§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 2.5)⏎⏎(bf 0 [1
 v4§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 2.5)⏎⏎(bf 2 [1]) (bf 0 [0.5])
 v5§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 2.5)⏎⏎h : m ? (bf m [1]) (bf m [0.5])⏎h 2
 v6§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 2.5)⏎⏎(bf 2 [1]) (bf 1 [0.5]) (bf 3 [7])
+ch1§(\a - 97) | 5
+ch2§(\b - 1) | 5
+ch3§(\b - 1) | \z
+ch4§(\a - 97) | \z
+ch5§x : \a - 97⏎x | \q
+ch6§f : c ? (c - 97) | \z⏎f \a
+ch7§f : c ? (c - 97) | \z⏎f \c
+ch8§\b | 5
+ch9§(\a - 97) | (\b - 1)
+ch10§f : c ? (c + 100) | \z⏎f \a
+ch11§f : c ? (c + 1) | \z⏎f \a
+ch12§f : c ? (c - 1) | \z⏎(f \a) (f \b)
+ch13§f : c ? (c - 1) | 5⏎f \b
+ch14§f : c ? (c - 1) | (c + 1)⏎f \a
+ch15§f : c ? c | \z⏎f \a
+ch16§(\a - 97) | (\a - 97)
+ch17§(\b - 1) | 5
+ch18§((\a - 97) | \z) + 1
+ch19§f : c ? c - 1⏎(f \b) (f \c)
+ch20§f : c ? (c - 1) | \z⏎(f \b) (f \c)
+ch21§f : c ? c⏎(f \b) (f \c)
+ch22§f : c ? (c - 1) | \z⏎(f \a) (f \b)
+ch23§f : c ? c - 1⏎(f \a) (f \b)
+ch24§f : c ? c⏎(f \`) (f \a)
+ch25§f : c ? (c - 1) | \z⏎(f \a) (f \c)
+ch26§f : c ? (c - 1) | \z⏎f \a
