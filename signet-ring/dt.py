@@ -98,6 +98,7 @@ def asm(src, strict):
         if (x & ((1 << 64) - 1)) == 0x7FF0000000000002: return "-0.0"
         return repr(struct.unpack("<d", struct.pack("<Q", x & ((1 << 64) - 1)))[0])
     if mk and mk.group(1) == "C" and x == 0: return "!_"      # 文字の答えの 0 は `!_`(文字の `!_` は 0 で持つ約束。文字コード 0 は出さない)
+    if mk and mk.group(1) == "T": return "!_" if mx1 and int(mx1.group(1)) == 0 else "SNEST %d" % int(mx1.group(1) if mx1 else 0)      # 文字列の入れ子: 要素は deepchk が1つずつ引いて比べる
     if mk and mk.group(1) in ("L", "S", "N") and mx1 and int(mx1.group(1)) == 0 and int(m.group(3)) != 1: return "!_"      # 器の答えの長さ 0 は `__`(処理系の `!_`)
     if x == -(1 << 63) and int(m.group(3)) == 0x55: return str(1 << 63)     # 根の答えが `!_` になりえない UInt の 2^63(コンパイラが x2 に印を置く)
     return "!_" if x == -(1 << 63) else str(x)
@@ -162,6 +163,8 @@ def main_():                                                  # CLI と同じ大
             def val():
                 while i[0] < len(t) and t[i[0]] == ' ': i[0] += 1
                 if t.startswith('!_', i[0]): i[0] += 2; return ('u',)
+                ms_ = re.match(r'`[^`\\]*`', t[i[0]:])
+                if ms_: i[0] += len(ms_.group(0)); return ('s', ms_.group(0))
                 m = re.match(r'-?\d+', t[i[0]:])
                 if m: i[0] += len(m.group(0)); return int(m.group(0))
                 if t[i[0]:i[0] + 1] != '[': raise ValueError
@@ -186,13 +189,17 @@ def main_():                                                  # CLI と同じ大
         def deepchk(src, iv, sa, strict):
             """構造体と入れ子のリスト: 出す側は置き場の番地を返すので、欄(`' 名前`)・要素(`' k`)を1つずつ引いて比べる(2026-12-01)。
             数の葉だけ比べ、長さは1つ先が `!_` かで見る(構造体は欄の名前で引くので長さを見ない)"""
-            if not (iv.startswith('[') and ('[' in iv[1:] or ':' in iv)): return False
+            if not (iv.startswith('[') and ('[' in iv[1:] or ':' in iv or '`' in iv)): return False
             if sa.startswith(("ASMERR", "EMU", "END")): return False
             v = parse_show(iv)
             if v is None: return False
             ls = src.rstrip('\n').split('\n'); last = ls[-1]; n_ = [0]
             def walk(v, path):
                 if n_[0] > 40: return False
+                if isinstance(v, tuple) and v[:1] == ('s',):           # 文字列の葉: 1 文字ずつ比べる(strchk)
+                    n_[0] += 1
+                    s1 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
+                    return strchk(s1, v[1], strict) == v[1]
                 if isinstance(v, int) or v == ('u',):
                     n_[0] += 1
                     want = "!_" if v == ('u',) else str(v)

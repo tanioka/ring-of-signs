@@ -5181,6 +5181,39 @@ def spread_self_tail(nodes):
         else: out.append(n)
     return out
 
+def stack_str_nests(nodes):
+    """文字列の入れ子に文字列を積む並び `` `ab` ts ``(ts : `` `cd` , `ef` ``。guide/list_cheat_sheet.md: [`ab`, `cd`, `ef`])を、
+    字面の積 `` `ab` , `cd` , `ef` `` に直す。最上位に置いた文字列の字面の積は、名前の定義へ持ち上げる(出す側は定義の入れ子だけ置ける)"""
+    def un(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        return a
+    def sl(a): a = un(a); return isinstance(a, tuple) and a[:1] == ("lit",) and type(a[1]) is str
+    nest = {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[2], tuple):
+            r = un(n[2])
+            if r[:1] == ("prod",) and len(r[1]) >= 2 and all(sl(y) for y in r[1]): nest[n[1]] = [un(y) for y in r[1]]
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and any(un(z)[:1] == ("id",) and un(z)[1] in nest for z in y[1]) \
+                    and all(sl(z) or (un(z)[:1] == ("id",) and un(z)[1] in nest) for z in y[1]) \
+                    and not any(sl(a) and sl(b) for a, b in zip(y[1], y[1][1:])):          # 並んだ文字列どうしは連結なので、直さない
+                els = []
+                for z in y[1]: els += nest[un(z)[1]] if un(z)[:1] == ("id",) else [un(z)]
+                return ("prod", els)
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    out, k = [], 0
+    for n in [rw(n) for n in nodes]:
+        r = un(n) if n[0] != "def" else None
+        if r is not None and r[:1] == ("prod",) and len(r[1]) >= 2 and all(sl(y) for y in r[1]):
+            k += 1; nm = "_snest%d_" % k
+            out.append(("def", nm, r)); out.append(("id", nm)); continue
+        out.append(n)
+    return out
+
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
     `k @ xs` は `xs ' k`。インタープリタも右(引く器)を先に評価するので、評価の順も同じ。"""
@@ -10173,7 +10206,8 @@ class Program:
             elif tk in WIDE:
                 ee = self.strip(e)
                 if tk == "N" and ((ee[0] == "id" and ee[1] in self.__dict__.get("str_nests", ())) or self.nested_is_str(ee)):
-                    raise AsmError("文字列を要素に持つ入れ子のリスト(`` `cd` , `ef` ``)を最上位の答えとして印字する形はまだ出せません(要素を引いて使う形は出せます)")
+                    if CW != 1: raise AsmError("文字列を要素に持つ入れ子のリストを最上位で印字する形は、--charset=utf32 ではまだ出せません")
+                    top = "T"                                 # 文字列の入れ子: 記述子の表 {ptr, len} の ptr は CW バイトの文字の並び
                 raw = self.scalar_nest and tk == "L" and ee[0] == "bin" and ee[1] == "'" and self.tail_of(ee) is None and self.slice_of(ee) is None and self.kind(ee[2], {}) == "N"
                 if raw: g.ext_raw = True; top = "E"      # 混ざる入れ子の要素そのものの印字: 印のまま渡し、印字がスカラーかリストかを見る
                 try: g.load_list(e, "x0", "x1")
@@ -10373,7 +10407,7 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
     struct_n = bool(prints and STRUCT_ROOT[0] and not STRUCT_ROOT[0][1] and top == "N" and MIXED[0])
     if struct_n: s.append("\tbl _sign_print_struct")
     elif prints and top == "G": raise AsmError("Float のリストの答えの印字はまだ出せません(--target=bare だけ)")
-    elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed"}[top])
+    elif prints: s.append("\tbl _sign_print_" + {"I": "int", "S": "str", "C": "char", "L": "list", "R": "rule", "N": "nested", "E": "elem", "M": "mixed", "T": "snest"}[top])
     if fn_text:                                              # 式の無いファイルの最後の定義が関数: `<fn/N>` と改行を標準出力へ
         txt = fn_text + "\n"
         s += ["\tmov x0, #1", "\tadrp x1, .Lfnval", "\tadd x1, x1, :lo12:.Lfnval", "\tmov x2, #%d" % len(txt), "\tmov x8, #64  // write", "\tsvc #0"]
@@ -10570,6 +10604,35 @@ def linux_start(prints, maybe_unit=False, top="I", flag=False, overflow=False, f
             "2:",
             "\tmov x0, #10", "\tbl _sign_putc",
             "\tldr x30, [x27]", "\tadd x27, x27, #16", "\tret", "",
+        ]
+        s += put_helpers()
+    elif prints and top == "T":
+        s += [
+            "// 文字列の入れ子(x0 = 記述子の表, x1 = 文字列の数)を `[`ab`, `cd`]` の綴りで 1 行。0 個(= __)は __",
+            "_sign_print_snest:",
+            "\tmov x22, x30",
+            "\tmov x24, x0", "\tmov x25, x1", "\tmov x23, #0",
+            "\tcbnz x25, 1f",
+            "\tmov x0, #95", "\tbl _sign_putc", "\tmov x0, #95", "\tbl _sign_putc", "\tb 8f",
+            "1:",
+            "\tmov x0, #91", "\tbl _sign_putc",
+            "2:",
+            "\tcbz x23, 3f",
+            "\tmov x0, #44", "\tbl _sign_putc", "\tmov x0, #32", "\tbl _sign_putc",
+            "3:",
+            "\tlsl x9, x23, #4", "\tadd x9, x24, x9", "\tldr x19, [x9]", "\tldr x20, [x9, #8]", "\tmov x21, #0",
+            "\tmov x0, #96", "\tbl _sign_putc",
+            "4:",
+            "\tcmp x21, x20", "\tb.hs 6f",
+            "\tldrb w0, [x19, x21]", "\tbl _sign_putc",
+            "\tadd x21, x21, #1", "\tb 4b",
+            "6:",
+            "\tmov x0, #96", "\tbl _sign_putc",
+            "\tadd x23, x23, #1", "\tcmp x23, x25", "\tb.lo 2b",
+            "\tmov x0, #93", "\tbl _sign_putc",
+            "8:",
+            "\tmov x0, #10", "\tbl _sign_putc",
+            "\tmov x30, x22", "\tret", "",
         ]
         s += put_helpers()
     elif prints and top == "N":
@@ -14846,6 +14909,7 @@ def main(argv):
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
+        nodes_ = stack_str_nests(nodes_)                      # 文字列の入れ子に文字列を積む並びは、字面の積に直す
         nodes_ = spread_self_tail(nodes_)                     # 本体の並びの末尾の自分への呼びは、答えの器を並びへ積む(撒く形 `(f t)~` と同じ)
         nodes_ = struct_fn_fields(nodes_)                     # 欄に関数を置いた構造体を括りの仮引数へ渡す呼びは、欄の関数を持ち上げて特殊化する
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
