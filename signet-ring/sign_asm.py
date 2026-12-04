@@ -5108,6 +5108,79 @@ def struct_fn_fields(nodes):
     extra = [("def", e[1], e[2][2]) if e[2][:1] == ("lam",) and not e[2][1] and e[1] in spec.values() else e for e in extra]
     return extra + body
 
+def spread_self_tail(nodes):
+    """関数の本体の並びの末尾に自分への呼びを置いた形 `(h * 10) (f t)`・`@f h  map f t` は、呼びの答え(器)を並びへ積む
+    (処理系: 並びに置いた呼びの答えの器は、その並びへ平らに積まれる。`1 (g 2)` は `[1, 2, 2]`)。撒く形 `(f t)~` と同じ値なので、そう直す。
+    並びの頭が関数(名前・`@f`・`_`)なら、その口の数より後ろに自分への呼びがある時だけ(口に入る実引数は積みではない)"""
+    ar, lams = {}, {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",): ar[n[1]] = len(n[2][1] or []); lams[n[1]] = n[2]
+    def un(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        return a
+    calls = {}                                          # 関数 → 呼びの実引数の並びの一覧
+    def scan(x):
+        if isinstance(x, tuple) and x:
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and un(x[1][0])[:1] == ("id",) and un(x[1][0])[1] in ar:
+                calls.setdefault(un(x[1][0])[1], []).append(x[1][1:])
+            for z in x: scan(z) if isinstance(z, (tuple, list)) else None
+        elif isinstance(x, list):
+            for z in x: scan(z)
+    scan(nodes)
+    def addr_arity(a):
+        a = un(a)
+        if a[:1] == ("addr",):
+            t = un(a[1])
+            if t[:1] == ("sec",) and t[1] in ("right", "left") and t[3] is not None and not (len(t) > 4 and t[4]): return 1
+            if t[:1] == ("id",) and t[1] in ar: return ar[t[1]]
+        return None
+    def param_arity(f, pname):                          # 仮引数 pname へ渡る関数の番地の口の数(呼ぶ所が全部同じ時)
+        ps = lams[f][1]
+        idx = next((i for i, p_ in enumerate(ps) if isinstance(p_, tuple) and p_[:2] == ("name", pname)), None)
+        if idx is None: return None
+        got = set()
+        for args in calls.get(f, []):
+            if idx >= len(args): return None
+            a = un(args[idx])
+            if a == ("id", pname): continue             # 自分への呼びは同じ番地をそのまま渡す
+            got.add(addr_arity(a))
+        return got.pop() if len(got) == 1 and None not in got else None
+    def head_arity(h, f):
+        if isinstance(h, tuple) and h[:1] == ("block",) and len(h) == 2 and un(h)[:1] == ("seq",): return 0      # 括った呼び `(@f h)` は値
+        h = un(h)
+        if h[:1] == ("id",) and h[1] in ar: return ar[h[1]]
+        if h in (("hole",), ("not", ("hole",))): return 1
+        if h[:1] == ("input",) and un(h[1])[:1] == ("id",): return param_arity(f, un(h[1])[1])
+        if h[:1] in (("lit",), ("block",), ("neg",), ("bin",), ("cmp",), ("str",), ("chr",)): return 0
+        if h[:1] == ("id",): return 0                   # 値の名前・仮引数(関数でない)
+        return None
+    def rw(x, f):
+        if isinstance(x, tuple) and x:
+            if x[0] == "lam": return x
+            y = tuple(rw(z, f) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2:
+                it = list(y[1])
+                ha = head_arity(it[0], f)
+                if ha is None or un(it[0]) == ("id", f): return y
+                last = it[-1]
+                if isinstance(last, tuple) and last[:1] == ("block",) and len(last) == 2 and len(it) - 1 > ha:
+                    c = un(last)
+                    if c[:1] == ("seq",) and c[1] and un(c[1][0]) == ("id", f) and len(c[1]) - 1 == ar[f]:
+                        return ("seq", it[:-1] + [("post", "~", last)]) + y[2:]
+                for k in range(ha + 1, len(it)):
+                    if it[k] == ("id", f) and len(it) - 1 - k == ar[f]:
+                        return ("seq", it[:k] + [("post", "~", ("block", ("seq", it[k:])))]) + y[2:]
+            return y
+        if isinstance(x, list): return [rw(z, f) for z in x]
+        return x
+    out = []
+    for n in nodes:
+        if n[0] == "def" and n[1] in ar and ar[n[1]] >= 1:
+            lam = n[2]
+            out.append(("def", n[1], ("lam", lam[1], rw(lam[2], n[1])) + lam[3:]))
+        else: out.append(n)
+    return out
+
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
     `k @ xs` は `xs ' k`。インタープリタも右(引く器)を先に評価するので、評価の順も同じ。"""
@@ -14671,6 +14744,7 @@ def main(argv):
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
+        nodes_ = spread_self_tail(nodes_)                     # 本体の並びの末尾の自分への呼びは、答えの器を並びへ積む(撒く形 `(f t)~` と同じ)
         nodes_ = struct_fn_fields(nodes_)                     # 欄に関数を置いた構造体を括りの仮引数へ渡す呼びは、欄の関数を持ち上げて特殊化する
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
