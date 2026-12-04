@@ -291,3 +291,11 @@ bt65§f : x y ? x + y⏎xs : 1.5 2.5 3.5⏎f xs
 bt66§f : x ? x * 2.0⏎f 1.5 2.5
 bt67§f : x ? x + 1.0⏎xs : 1.5 2.5⏎(f xs) ' 1
 bt68§f : x y ? x - y⏎xs : 1.5 2.5⏎f xs
+vh1§g : a b ? a + b⏎h : x ? x > 5⏎f : x ? 1 (g (h x) 2) 7 8⏎f 9
+vh2§g : a b ? a + b⏎h : x ? x > 5⏎f : x ? 1 (g (h x) 2) 7 8⏎f 3
+vh3§g : a b ? a - b⏎h : x ? x + 1⏎f : x ? 1 (g (h x) 2) 7⏎f 3
+vh4§g : a b ? a * b⏎h : x ? (x > 2) + 0⏎f : x ? [(g 3 (h x)) 5 6]⏎f 1
+vh5§g : a b ? a * b⏎h : x ? (x > 2) + 0⏎f : x ? [(g 3 (h x)) 5 6]⏎f 4
+vh6§g : a b c ? a + b + c⏎h : x ? x > 5⏎f : x y ? [(g (h x) (h y) 1) 4 5]⏎f 9 9
+vh7§g : a b c ? a + b + c⏎h : x ? x > 5⏎f : x y ? [(g (h x) (h y) 1) 4 5]⏎f 1 9
+vh8§g : a b ? a + b⏎h : x ? x > 5⏎f : x ? [(g (h x) 2) (g (h x) 3) 9]⏎f 7

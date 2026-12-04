@@ -3719,6 +3719,21 @@ class FnGen:
             c_ = self.prog.strip(x); f_ = c_[1][0][1]; args_ = list(c_[1][1:])
             if len(self.prog.fns.get(f_, [])) != len(args_): continue
             j = next((j for j, a in enumerate(args_) if self.mu(a) and light0(a) and self.prog.kind(a, self.kinds) in ("I", "L")), None)
+            if any(self.mu(a) and not light0(a) for a in args_):
+                # 軽くない実引数(関数の呼び `sh … (bv …)`)が `!_` になりうる: 1 度だけ先に計算して置き場に預け、預けた値を軽い実引数として組み分ける。
+                # 先に計算するので、並びの前の要素は外に何も起こさない物だけ(処理系と同じ順の効果。実引数は処理系でも 1 度だけ評価される)
+                hv_ = [jj for jj, a in enumerate(args_) if self.mu(a) and not light0(a)]
+                if len(hv_) == 1 and self.prog.kind(args_[hv_[0]], self.kinds) == "I" and all(self.prog.effect_free(it_) for it_ in items[:i]) \
+                        and self.__dict__.get("_v3hoist", 0) < 8:
+                    jh_ = hv_[0]
+                    t_ = self.tmp(); self.gen(args_[jh_]); self.emit("str x0, [x29, #%d]" % self.off(t_), "`!_` になりうる実引数を先に 1 度だけ計算して預ける(V3 の組み分け)")
+                    nm_ = "__v3h%s" % self.prog.label()[2:]
+                    self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.prog.maybe_ids.add(nm_)
+                    call2_ = ("seq", [c_[1][0]] + args_[:jh_] + [("id", nm_)] + args_[jh_ + 1:])
+                    n2_ = ("seq", list(items[:i]) + [("block", call2_)] + list(items[i + 1:])) + tuple(n[2:])
+                    self._v3hoist = self.__dict__.get("_v3hoist", 0) + 1
+                    try: return self.gen_build(n2_)
+                    finally: self._v3hoist -= 1
             if j is None: continue
             alt_call = ("seq", [c_[1][0]] + args_[:j] + args_[j + 1:] + [items[i + 1]])
             alt_items = list(items[:i]) + [("block", alt_call)] + list(items[i + 2:])
@@ -3772,6 +3787,22 @@ class FnGen:
             ms_ = [a for a in c_[1][1:] if self.mu(a) and not nonempty_(a)]
             if not ms_: continue
             if not all(light(a) and self.prog.kind(a, self.kinds) == "I" for a in ms_):
+                # 軽くない実引数(関数の呼び)を 1 度だけ先に計算して預け、預けた値を軽い実引数として、下の罠の確かめに乗せる(前の要素は外に何も起こさない物だけ。
+                # 実引数は処理系でも 1 度だけ評価される)。組み分けの深さの上限に達した後も、`!_` でない時は正しい値、`!_` の時は罠(誤った値は出さない)
+                hv_ = [a for a in c_[1][1:] if self.mu(a) and not light(a)]
+                if all(self.prog.kind(a, self.kinds) == "I" for a in hv_) and all(self.prog.effect_free(it_) for it_ in items[:i]) and self.__dict__.get("_v3hoist", 0) < 8:
+                    args2_ = []
+                    for a in c_[1][1:]:
+                        if any(a is h_ for h_ in hv_):
+                            t_ = self.tmp(); self.gen(a); self.emit("str x0, [x29, #%d]" % self.off(t_), "`!_` になりうる実引数を先に 1 度だけ計算して預ける(V3 の確かめ)")
+                            nm_ = "__v3h%s" % self.prog.label()[2:]
+                            self.slot[nm_] = t_; self.kinds[nm_] = "I"; self.prog.maybe_ids.add(nm_)
+                            args2_.append(("id", nm_))
+                        else: args2_.append(a)
+                    n2_ = ("seq", list(items[:i]) + [("block", ("seq", [c_[1][0]] + args2_))] + list(items[i + 1:])) + tuple(n[2:])
+                    self._v3hoist = self.__dict__.get("_v3hoist", 0) + 1; d0_ = self.__dict__.get("_v3depth", 0); self._v3depth = 6      # 預けた後は組み分けず、罠で確かめる
+                    try: return self.gen_build(n2_)
+                    finally: self._v3hoist -= 1; self._v3depth = d0_
                 # V3: 実引数の `!_` は消え、関数は口を残して後ろの要素を取る(`1 (g (x > 5)) 7 8` は x ≤ 5 なら `[1, 8, 8]`)。出す側は呼びごと `!_` にするので食い違う
                 raise AsmError("`!_` になりうる実引数(軽い式でない物)を持つ呼びの後ろに要素が続く並び(`!_` の実引数は消えて、関数が後ろの要素を取る。V3)はまだ出せません")
             v3chk.append((i, ms_))

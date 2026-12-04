@@ -291,3 +291,11 @@ bt65: strict=[4.0, 3.5]   default=[4.0, 3.5]   sasm=[4.0, 3.5]
 bt66: strict=[3.0, 2.5]   default=[3.0, 2.5]   sasm=[3.0, 2.5]    
 bt67: strict=2.5          default=2.5          sasm=2.5           
 bt68: strict=-1.0         default=-1.0         sasm=-1.0          
+vh1: strict=[1, 11, 7, 8] default=[1, 11, 7, 8] sasm=[1, 11, 7, 8] 
+vh2: strict=[1, 9, 8]    default=[1, 9, 8]    sasm=[1, 9, 8]     
+vh3: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]     
+vh4: strict=[0, 5, 6]    default=[0, 5, 6]    sasm=[0, 5, 6]     
+vh5: strict=[12, 5, 6]   default=[12, 5, 6]   sasm=[12, 5, 6]    
+vh6: strict=[19, 4, 5]   default=[19, 4, 5]   sasm=[19, 4, 5]    
+vh7: strict=[14, 5]      default=[14, 5]      sasm=END trap        <<<
+vh8: strict=[9, 10, 9]   default=[9, 10, 9]   sasm=[9, 10, 9]    
