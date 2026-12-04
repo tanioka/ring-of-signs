@@ -404,3 +404,32 @@ pf27§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pair
 pf28§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1]) + 1
 pf29§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎g 5
 pf30§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎pairs [1 2 3] 4 5
+ps1§f : [~xs] ? (xs / 3) 9⏎⏎(f [1 2]) ' 1
+ps2§f : [~xs] ? (xs / 2) 9⏎⏎(f [1 2 3 4]) ' 2
+ps3§f : [~xs] ? (xs / 2) 9⏎⏎f [1 2 3 4] [5]
+ps4§f : [~xs] ? (xs / 2) 9⏎⏎f [1 2 3]
+ps5§f : [~xs] ? (xs / 2) 9⏎g : n ? f (1 ~ n)⏎g 4
+ps6§f : [~xs] ? (xs / 2) 9⏎⏎[0] (f [1 2 3 4])
+ps7§f : x ? ([x x] / 3) x⏎⏎f 5
+ps8§f : x ? ([x x x x] / 2) x⏎⏎f 5
+ps9§[+] : a b ? a * b⏎xs : [1 2 3 4]⏎(xs / 2) 9
+ps10§xs : [1 2 3 4]⏎((xs / 2) 9) ' 0
+ps11§xs : [1 2 3 4]⏎||(xs / 2) 9||
+ps12§xs : 1 ~ 4⏎(xs ^ 2) 7
+ps13§f : [~xs] ? (xs / 2) 9⏎⏎(f [1 2 3 4]) (f [5 6])
+ps14§xs : [1 2 3 4]⏎m : (xs / 2) 9⏎m ' 2
+ps15§f : [~xs] ? (xs / 2) 9⏎⏎f (1 ~ 5000)
+ps16§xs : [1 2 3 4]⏎((xs / 2) 9) + 1
+psa1§xs : [1 2]⏎xs / 3
+psa2§xs : [1 2 3 4]⏎(xs / 2) 9
+psa3§xs : [1 2 3 4]⏎(xs / 2) [9 8]
+psa4§xs : [1 2 3 4]⏎9 (xs / 2)
+psa5§f : [~xs] ? xs / 2⏎⏎f [1 2 3 4]
+psa6§m : 1 2 , 3 4⏎m 9
+psa7§m : 1 2 , 3 4⏎m [5 6]
+psa8§m : 1 2 , 3 4⏎(m) 9
+psb1§xs : [1 2 3 4]⏎m : xs / 2⏎m 9
+psb2§m : [1 2 3 4] / 2⏎m 9
+psb3§m : [1 2 3 4] / 2⏎9 m
+psb4§xs : [1 2]⏎m : xs / 3⏎m 9
+psb5§m : [1 2 3] / 2⏎m [7 8]

@@ -11226,6 +11226,7 @@ def _generate_loop(nodes, target, source, real_dev, fps):
     done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
     nodes0_ = nodes; SPREAD_REST[0] = os.environ.get("SIGN_SPREAD_REST") == "1"; REST_USED[0] = False      # まだ既定では切る(伸びる器の上界が出せるまで、通る形が無い)
     nodes = short_split_fold(nodes) or nodes            # 丈が 0 の器の分けは元の器(type_system.md §3.2)。種類(入れ子か)を決める前に畳む
+    nodes = pure_stack_fold(nodes) or nodes             # 分け・繰り返しを含む字面だけの並びは、処理系で解いた値の字面に置く
     while True:
         try:
             p = Program(nodes); text = p.generate(target, source); break
@@ -11252,6 +11253,7 @@ def _generate_loop(nodes, target, source, real_dev, fps):
                 k_ = next(i_ for i_ in range(1, 7) if "cfold%d" % i_ not in done_); done_.add("cfold%d" % k_)      # 仮引数がどの呼びでも同じ字面なら字面に置いて畳む(数の字面の器の実引数は口へ開いてから)。
                 nn_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))                        # 置いた字面が別の呼びの字面の実引数になる(`h : m ? bf m [1]` の `h 2`、関数を挟めば段ごとに 1 回)ので、変わる間は 6 回まで
                 if nn_ is not None: nn_ = short_split_fold(nn_) or nn_                                           # 字面を置いた後の器の分け・繰り返しと、答えを並べた並び(`(f 2) (f 2)`)も畳む
+                if nn_ is not None: nn_ = pure_stack_fold(nn_) or nn_
                 if nn_ is not None and nn_ != nodes: nodes = nn_; continue
             if REST_USED[0] and SPREAD_REST[0] and not isinstance(e, SpreadRewrite):
                 # 余りを積む包み(R142)で出せなかった: 包みを使わない形(長さが合わなければ実行時の罠)で最初からやり直す
@@ -13695,6 +13697,118 @@ def float_site_split(nodes):
         return tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [rw(nd) if nd[0] != "def" else (("def", nd[1], rw(nd[2])) + tuple(nd[3:]) if isval(nd) else nd) for nd in nodes]
     return extra + out
+
+def pure_stack_fold(nodes):
+    """器の分け・繰り返し(`l / c`・`l ^ c`)を含む並び(`(xs / 3) 9`・`m 9`)で、項が全部副作用の無い字面の式(字面・字面だけの値の名前・
+    算術・範囲・切り出し・分け・繰り返し)なら、処理系で解いた値の字面(平らな Int のリスト、または Int の行の入れ子 `1 2 , 3 4 , 9`)に置く。
+    答えが入れ子か平らかは長さで変わる(`[1 2] / 3` は元の器、type_system.md §3.2)が、字面なら前もって分かる。
+    置くのは、答えになる所・値の定義の右辺・枝の値だけ(並びの項の中には置かない)。畳む所が無ければ None"""
+    if _has_opdef(nodes): return None
+    import sign_interp
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    cnt_ = {}
+    for d_ in nodes:
+        if isinstance(d_, tuple) and d_[0] == "def": cnt_[d_[1]] = cnt_.get(d_[1], 0) + 1
+    vdefs, pfns = {}, {}
+    def pure(a, sh, loc=frozenset()):
+        if isinstance(a, tuple) and a:
+            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
+            if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
+            if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
+            if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
+                return all(pure(z, sh, loc) for z in a[1][1:])      # 副作用の無い関数の呼び(本体は仮引数と字面の値だけ)
+            if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
+            if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
+            if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
+        return False
+    def has_split(a):
+        if isinstance(a, tuple) and a:
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
+            if a[0] == "id" and a[1] in vdefs: return vdefs[a[1]][1]
+            if a[0] == "id" and a[1] in pfns: return pfns[a[1]][1]
+            return any(has_split(z) for z in a[1:] if isinstance(z, (tuple, list)))
+        if isinstance(a, list): return any(has_split(z) for z in a)
+        return False
+    for d_ in nodes:
+        if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and cnt_[d_[1]] == 1 and not (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",)) and pure(d_[2], set()):
+            vdefs[d_[1]] = (d_, has_split(d_[2]))
+    def names(x, acc):
+        if isinstance(x, str): acc.add(x)
+        elif isinstance(x, (tuple, list)):
+            for z in x: names(z, acc)
+        elif isinstance(x, dict):
+            for z in x.values(): names(z, acc)
+        return acc
+    for d_ in nodes:                                   # 副作用の無い関数: 仮引数は名前か括り(既定値なし)、本体は仮引数・字面の値・字面だけの式(呼び・枝なし)
+        if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and cnt_[d_[1]] == 1 and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and len(d_[2]) == 3:
+            ps_ = d_[2][1]
+            if not all(isinstance(q, tuple) and (q[:1] == ("name",) and len(q) >= 2 and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) or q[:1] == ("destr",) and not (len(q) > 3 and q[3]) and not (len(q) > 4 and q[4])) for q in ps_): continue
+            loc_ = frozenset(n_ for q in ps_ for n_ in ([q[1]] if q[0] == "name" else list(q[1]) + ([q[2]] if q[2] else [])))
+            if pure(d_[2][2], set(), loc_): pfns[d_[1]] = (d_, has_split(d_[2][2]))
+    if not any(v_[1] for v_ in vdefs.values()) and not any(v_[1] for v_ in pfns.values()) and not has_split(nodes): return None
+    env_ = sign_interp.Env()
+    try:
+        for d_, _ in list(vdefs.values()) + list(pfns.values()): sign_interp.quiet_ev(d_, env_)
+    except Exception: return None
+    changed = [False]
+    class _Late(BaseException): pass
+    def solve(y):                                      # 前もって解く(2 秒で打ち切る)
+        import signal, threading
+        if threading.current_thread() is not threading.main_thread():
+            try: return sign_interp.quiet_ev(y, env_)
+            except Exception: return None
+        def late(*_): raise _Late()
+        old = signal.signal(signal.SIGALRM, late); signal.setitimer(signal.ITIMER_REAL, 2.0)
+        try: return sign_interp.quiet_ev(y, env_)
+        except (Exception, _Late): return None
+        finally: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old)
+    def lit_of(v):
+        if isinstance(v, list) and len(v) >= 2 and all(type(z) is int for z in v): return ("block", ("seq", [("lit", z) for z in v]))
+        if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(type(z) is int for z in r) for r in v) and all(len(r) >= 2 or True for r in v):
+            return ("prod", [("seq", [("lit", z) for z in r]) if len(r) >= 2 else ("lit", r[0]) for r in v])
+        return None
+    def fold(x, sh):
+        y = unb(x)
+        if isinstance(y, tuple) and y and y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and pure(y, sh) and has_split(y):
+            v = solve(y)
+            if isinstance(v, list) and not any(isinstance(r, list) for r in v) is False or isinstance(v, list):
+                l_ = lit_of(v)
+                if l_ is not None: changed[0] = True; return l_
+        return x
+    hoisted = []
+    def rec(x, sh, par, top=False):
+        if isinstance(x, list): return [rec(z, sh, par) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if par not in ("seq", "prod", "post", "lift"):
+            f_ = fold(x, sh)
+            if f_ is not x:
+                if f_[0] == "prod" and not top:          # 入れ子の字面は名前の付いた定数に出す(`m : 1 2 , 3 4` と同じ形)
+                    nm_ = "psf%d_q" % len(hoisted); hoisted.append(("def", nm_, f_)); return ("id", nm_)
+                return f_
+        if x[0] == "lam":
+            sh2 = sh | names(x[1], set())
+            return ("lam", x[1]) + tuple(rec(z, sh2, "lam") if isinstance(z, (tuple, list)) else z for z in x[2:])
+        if x[0] == "cases":
+            return ("cases", [(rec(c, sh, "cond"), rec(v, sh, "cases")) for c, v in x[1]]) + tuple(x[2:])
+        return tuple(rec(z, sh, x[0]) if isinstance(z, (tuple, list)) else z for z in x)
+    out = []
+    for n in nodes:
+        if isinstance(n, tuple) and n[0] == "def":
+            if n[1] in vdefs: out.append(n)
+            else: out.append(("def", n[1], rec(n[2], set(), "def", True)) + tuple(n[3:]))
+        else: out.append(rec(n, set(), "top"))
+    out = hoisted + out
+    def refs(x, nm):
+        if isinstance(x, tuple):
+            if x[:2] == ("id", nm): return True
+            return any(refs(z, nm) for z in x[1:] if isinstance(z, (tuple, list)))
+        if isinstance(x, list): return any(refs(z, nm) for z in x)
+        return False
+    if changed[0]:                                     # 畳んで呼ばれなくなった関数は落とす
+        out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in pfns and not any(m is not n and refs(m, n[1]) for m in out))]
+    return out if changed[0] else None
 
 def short_split_fold(nodes):
     """器の分け `l / c`・繰り返し `l ^ c`(type_system.md §3.2 の表)で、l の要素と c が字面で分かる物を畳んだ木。
