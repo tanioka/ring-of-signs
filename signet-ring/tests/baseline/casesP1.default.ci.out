@@ -121,3 +121,14 @@ sp12: strict=1            default=1            sasm=ASMERR t.sn: 出せません
 sp13: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=ASMERR t.sn: 出せません: 器の分け `l / n` は、器の長さと n が出す時に分かり、長さが n 以上の時だけ出せま  <<<
 sp14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
 sp15: strict=[[1, 2], [4], [5], [6]] default=[[1, 2], [4], [5], [6]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+rp1: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
+rp2: strict=4            default=4            sasm=4             
+rp3: strict=[[1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2]]
+rp4: strict=[[1, 2, 3], [1, 2, 3]] default=[[1, 2, 3], [1, 2, 3]] sasm=[[1, 2, 3], [1, 2, 3]]
+rp5: strict=!_           default=!_           sasm=!_            
+rp6: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+rp7: strict=2            default=2            sasm=2             
+rp8: strict=!_           default=!_           sasm=!_            
+rp9: strict=[[5], [5]]   default=[[5], [5]]   sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
+rp10: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+rp11: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
