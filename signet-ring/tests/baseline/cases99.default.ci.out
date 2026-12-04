@@ -24,7 +24,7 @@ n8: strict=4            default=4            sasm=4
 n9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 n10: strict=!_           default=!_           sasm=!_            
 n11: strict=6            default=6            sasm=6             
-m1: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=ASMERR t.sn: 出せません: 範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__`  <<<
+m1: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
 m2: strict=[1, 2, 3, 9] default=[1, 2, 3, 9] sasm=[1, 2, 3, 9]  
 m3: strict=[1, 2, 1, 2, 9] default=[1, 2, 1, 2, 9] sasm=[1, 2, 1, 2, 9]
 k1: strict=[1, 2, 1, 2, 9] default=[1, 2, 1, 2, 9] sasm=[1, 2, 1, 2, 9]

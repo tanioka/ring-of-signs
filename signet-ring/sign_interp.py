@@ -4600,7 +4600,11 @@ def strict_key_get(obj, key_node, env):
             if isinstance(obj, Struct):
                 its = list(obj.items()); k = k if k >= 0 else len(its) + k
                 return Struct(its[k:]) if 0 <= k < len(its) else UNIT
-            if k < 0: return UNIT
+            if k < 0:                                               # 負の位置は後ろから数える(type_system.md 鍵の字面の表・list_model.md の `[1 ~ 5] ' -2~` は [4 5])
+                c = as_container(obj) if not isinstance(obj, (list, str)) else obj
+                if isinstance(obj, Closure) or not -len(c) <= k: return UNIT      # 長さより前の位置は範囲の外(空の切り出しは `!_`)
+                part = c[len(c) + k:]
+                return part if part else UNIT
             return NOKEY
     return NOKEY
 
@@ -4632,7 +4636,9 @@ def do_get(obj, key_node, env):                # 鍵の字面で読みが決ま�
     if mode == "rest":
         if isinstance(obj, Struct): return get_value(obj, kv)   # k~~ は k~ と同じ値
         if not isinstance(kv, int) or isinstance(obj, Closure): return UNIT
-        r = as_container(obj)[kv:]
+        c_ = as_container(obj)
+        if kv < 0 and kv < -len(c_): return UNIT                # 負の位置は後ろから数える。長さより前は範囲の外
+        r = c_[kv:]
         return r if r else UNIT
     return get_value(obj, kv)
 
