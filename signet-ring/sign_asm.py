@@ -5600,6 +5600,7 @@ class Program:
 
     def nest_ikind(self, n):
         """入れ子の字面 n の、内側の種類: "L" = Int のリスト(スカラー込み)、"S" = 文字列、"X" = 文字列とそれ以外が混ざる。"""
+        if FLOAT_ON[0] and self._has_float_lit(n) and self._fnested(n) is not None: return "Y" if self._fnest_mixed else "G"      # Float のリストの入れ子(Int の行と混ざれば Y)
         out = self._nested(n)[0]
         flat = []
         def walk(es):
@@ -5611,6 +5612,7 @@ class Program:
         return "S" if ns == len(flat) else "L" if ns == 0 else "X"
 
     def nest_depth_lit(self, n):
+        if FLOAT_ON[0] and self._has_float_lit(n) and self._fnested(n) is not None: return 1      # Float のリストの入れ子は 2 段
         d = self.nest_depth_of_lit(self._nested(n)[0])
         if d < 0: raise AsmError("入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形はまだ出せません)")
         return d
@@ -5627,9 +5629,41 @@ class Program:
     def nested_values(self, n):
         """n が入れ子のリストの字面(中身がどれも字面のリスト・定数の範囲・そういう名前、または中身がどれも文字列の字面・名前)なら、
         内側の要素の並びの並び、でなければ None。スカラーが混ざる並びは None(種類の検査で断る)。文字列の入れ子かどうかは nested_is_str。"""
-        if FLOAT_ON[0] and self._has_float_lit(n): return None      # Float を含む入れ子の字面は、まだ出さない(内側が Float のリストになる)
+        if FLOAT_ON[0] and self._has_float_lit(n): return self._fnested(n)      # Float を含む入れ子の字面: 行は Float のリスト(binary64 のビット列)
         r = self._nested(n)
         return None if r is None else r[0]
+
+    def _fnested(self, n):
+        """Float を含む 2 段の入れ子の字面(`1 , [2.5 3.5]`・`[1.5 2.0] [3.5]` を積で並べた物)の行の並び(各行は Float のビット列の並び)。
+        スカラーの行は Float へ上げて長さ 1 の行に持ち上げる(type_system.md §2「カンマの並び」: `1 , [2.5 3.5]` は List(List(Float)))。
+        Int のリストの行と Float のリストの行が並ぶ形(`[1 2] , [1.0 2.0]`)は揃わない(構造体)ので None"""
+        import struct
+        def fb(v): return struct.unpack("<q", struct.pack("<d", float(v)))[0]
+        while n[0] == "block" and len(n) == 2: n = n[1]
+        if n[0] not in ("seq", "prod") or not isinstance(n[1], list) or (len(n[1]) < 2 and not (n[0] == "prod" and len(n[1]) == 1)): return None
+        if n[1] and n[1][0][0] == "id" and n[1][0][1] in self.fns: return None
+        rows, nrow = [], 0
+        irow_ = [False]
+        for it in n[1]:
+            u = it
+            while u[0] == "block" and len(u) == 2: u = u[1]
+            neg = u[0] == "neg"
+            v_ = u[1] if neg else u
+            while v_[0] == "block" and len(v_) == 2: v_ = v_[1]
+            if v_[0] == "lit" and len(v_) == 2 and type(v_[1]) in (int, float):
+                if it[0] == "block": return None      # 括った数の行: ソースの `[1] , [2.5]`(Float へ上がる)と、空白で積んだ数を前の段が積に入れた物(`(1 , [2.5 3.5]) 9` の 9、上がらない)が見分けられない
+                rows.append([fb(-v_[1] if neg else v_[1])]); continue      # スカラーは Float へ上げた長さ 1 の行
+            if u[0] == "id" and u[1] in self.lists and u[1] in self.__dict__.get("flists", ()): rows.append(list(self.lists[u[1]][1])); nrow += 1; continue
+            fv = self.flist_values(u) if u[0] in ("seq", "prod") else None
+            if fv is not None: rows.append(list(fv)); nrow += 1; continue
+            if n[0] == "prod":                                            # Int のリストの行(積だけ): 揃わない(構造体、type_system.md §2)。行は Int の語のまま
+                lv_ = self.list_values(u) if u[0] in ("seq", "prod") else (list(self.lists[u[1]][1]) if u[0] == "id" and u[1] in self.lists else None)
+                if lv_ is not None and self.flist_values(u) is None: rows.append(list(lv_)); nrow += 1; irow_[0] = True; continue
+            return None                                                   # 入れ子の行・名前ほか(まだ出さない)
+        if nrow == 0: return None                                         # スカラーだけの並びは Float のリスト(入れ子でない)
+        if irow_[0] and getattr(self, "cur_fn", None) not in (None, "_.main"): return None      # 行の型が揃わない積は、最上位の式と名前の定義でだけ(関数から返すと、行の種類が呼ぶ側で決まらない)
+        self.__dict__["fnest_seen"] = True; self._fnest_mixed = irow_[0]
+        return rows
 
     def _has_float_lit(self, x):
         if isinstance(x, list): return any(self._has_float_lit(y) for y in x)
@@ -8174,6 +8208,8 @@ class Program:
         """`__` にならない要素だけの並びの字面(入れ子も可)、またはそれの定数の添字で選んだ入れ子の並び、なら、その並びの節。違えば None。"""
         while l[0] == "block": l = l[1]
         if l[0] == "seq": return l if self.solid_seq(l, env, lenient) is not None else None
+        if l[0] == "prod" and FLOAT_ON[0] and self._has_float_lit(l) and self._fnested(l) is not None: return l      # Float の入れ子の積の字面(行は字面の並び)
+        if l[0] == "id" and FLOAT_ON[0] and l[1] in self.__dict__.get("fnest_defs", {}): return self.static_list(self.fnest_defs[l[1]], env, lenient)
         if l[0] == "bin" and l[1] == "'":
             k = self.const_int(l[3]); base = self.static_list(l[2], env, lenient)
             if k is None or base is None: return None
@@ -8229,6 +8265,9 @@ class Program:
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
             if n[1] in env: return env[n[1]]            # "?" = まだ分からない仮引数
+            if FLOAT_ON[0] and n[1] in self.__dict__.get("fnest_defs", {}) and getattr(self, "cur_fn", None) not in (None, "_.main"):
+                if self._fnested(self.fnest_defs[n[1]]) is not None and self._fnest_mixed:
+                    raise AsmError("Int のリストの行と Float のリストの行が並ぶ積(揃わない、構造体)は、最上位の式でだけ出せます(関数の中では行の種類が呼ぶ側で決まらない)")
             if n[1] in self.orules and n[1] not in self.lists: return "R"
             if n[1] in self.lists and n[1] in self.__dict__.get("flists", ()): return "G"
             return "L" if n[1] in self.lists else "S" if n[1] in self.strs else "N" if n[1] in self.nests else "C" if n[1] in self.chars else "I"
@@ -8271,6 +8310,13 @@ class Program:
                 if ik not in ("L", "S", "N", "?"): raise AsmError("スライスできるのはリストと文字列だけです")
                 return ik
             sl_ = self.static_list(n[2], env, True); kk_ = self.const_int(n[3])
+            if sl_ is not None and kk_ is not None and FLOAT_ON[0] and sl_[0] == "prod" and self._has_float_lit(sl_) and self._fnested(sl_) is not None:
+                it_ = sl_[1]                                          # Float の入れ子の積の行: スカラーは Float へ上げた長さ 1 の行、Int のリストの行は Int のリスト
+                if not -len(it_) <= kk_ < len(it_): return "G"
+                e_ = self.strip(it_[kk_])
+                if e_[0] in ("lit", "neg"): return "G"
+                if self.flist_values(e_) is not None or (e_[0] == "id" and e_[1] in self.__dict__.get("flists", ())): return "G"
+                return "L"
             if sl_ is not None and kk_ is not None:                  # 入れ子の字面の定数の添字: 選んだのが Int の要素(か範囲の外 = `__`)なら Int
                 it_ = sl_[1]
                 if not -len(it_) <= kk_ < len(it_): return "I"
@@ -8280,9 +8326,10 @@ class Program:
                 return self.kind(e_, env)                             # 選んだのが入れ子の並び: その並びの種類
             lk = self.kind(n[2], env)
             if lk == "N":
+                if self.nest_ik == "Y": raise AsmError("Int のリストの行と Float のリストの行が並ぶ入れ子(揃わない積、構造体)の行は、字面の添字でだけ引けます(行ごとに種類が違うため)")
                 if self.nest_ik == "X": raise AsmError("文字列とリストが混ざる入れ子の要素の取り出しはまだ出せません(要素が文字列かリストかで、その先の種類が変わる)")
                 if self.ndepth(n[2], env) > 1: return "N"      # 3 段以上の入れ子の途中の段: まだ入れ子
-                return "S" if self.nest_ik == "S" else "L"
+                return "S" if self.nest_ik == "S" else ("G" if self.nest_ik == "G" else "L")      # Float の入れ子の行は Float のリスト
             if lk in ("D", "G") and FLOAT_ON[0]: return "D"      # Float は長さ1の器、Float のリストの要素も Float
             return "C" if lk in ("S", "C") else "?" if lk == "?" else "I"       # 文字は長さ1の器: 引いた答えも文字
         if k == "bin" and n[1] == "~":
@@ -8575,6 +8622,8 @@ class Program:
                     self._cur_f = f if any(p_.startswith("_d") for p_ in self.fns[f]) else None      # 器を丸ごと受ける口(括りの口)を持つ関数だけ: 自分を呼ぶ枝の種類を他の枝で決める
                     try: rk = self.kind(body, env)
                     finally: self._cur_f = None
+                    if rk == "N" and self.nest_ik == "Y":      # 行の型が揃わない積を関数から返す: 行の種類が呼ぶ側で決まらない
+                        raise AsmError("Int のリストの行と Float のリストの行が並ぶ積(揃わない、構造体)は、最上位の式でだけ出せます(関数から返すと行の種類が呼ぶ側で決まらない)")
                     if rk != "?" and self.retk.get(f) != rk: self.retk[f] = rk; changed = True
         self._solving = False
         for f in self.fns: self.retk.setdefault(f, "I")
@@ -9280,6 +9329,7 @@ class Program:
                 lv = self.list_values(r)
                 nv = self.nested_values(r) if lv is None and sv is None else None
                 if nv is not None:
+                    if FLOAT_ON[0] and self._has_float_lit(r): self.__dict__.setdefault("fnest_defs", {})[name] = r      # 字面の添字で行を引くため(行ごとに種類が違う積)
                     st = False; self.nest_mark_lit(r)
                     self.nests[name] = (self.nest_label(nv), len(nv), sum(len(v) for v in nv))
                     if self.nested_is_str(r): self.__dict__.setdefault("str_nests", set()).add(name)      # 文字列の入れ子(要素は CW バイトの文字列)
@@ -13462,6 +13512,70 @@ def _has_opdef(x):
     if isinstance(x, list): return any(_has_opdef(y) for y in x)
     return isinstance(x, tuple) and bool(x) and (x[0] == "opdef" or any(_has_opdef(y) for y in x[1:] if isinstance(y, (tuple, list))))
 
+def float_site_split(nodes):
+    """最上位の式で、字面の実引数だけで呼ばれる関数が、Float を含む字面と含まない字面の両方で呼ばれる時、Float で呼ぶ所だけを関数の複製へ
+    向けた木(複製の中の自分への呼びは複製自身へ)。同じ本体なので値は変わらない。それぞれの実体は 1 通りの数の種類でだけ呼ばれる
+    (`(g 2 [1] 1.5) (g 2 [1] 7)`: Int と Float の x が同じ関数に来て、型ごとの実体の分けが決まらなかった)。直す所が無ければ None"""
+    if _has_opdef(nodes): return None                  # (読んだ直後に走る。複製は同じ本体なので、どの道でも値は変わらない)
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    defs = {}
+    for nd in nodes:
+        if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and isinstance(nd[2][1], list) and nd[2][1]: defs[nd[1]] = nd
+    def litk(a):
+        a = unb(a)
+        if a[0] == "neg": return litk(a[1])
+        if a[0] == "lit" and len(a) == 2 and type(a[1]) in (int, float): return "F" if type(a[1]) is float else "I"
+        if a[0] in ("seq", "prod") and isinstance(a[1], list) and a[1]:
+            ks = [litk(y) for y in a[1]]
+            if None in ks: return None
+            return "F" if "F" in ks else "I"
+        return None
+    sites = {}
+    def scan(x):
+        if isinstance(x, list):
+            for y in x: scan(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and len(unb(x[1][0])) == 2 and unb(x[1][0])[1] in defs:
+            f_ = unb(x[1][0])[1]; ks_ = [litk(a) for a in x[1][1:]]
+            if len(ks_) == len(defs[f_][2][1]) and None not in ks_: sites.setdefault(f_, set()).add("F" if "F" in ks_ else "I")
+            else: sites.setdefault(f_, set()).add("?")
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): scan(y)
+    isval = lambda nd: nd[0] == "def" and not (isinstance(nd[2], tuple) and nd[2][:1] == ("lam",))      # 値の定義(`x : g 2 [1] 1.5`)の右辺も呼ぶ所
+    for nd in nodes:
+        if nd[0] != "def": scan(nd)
+        elif isval(nd): scan(nd[2])
+    def refd(f_, x):                                   # 関数の本体の外(ほかの関数の中)から呼ばれ・指されていないか
+        if isinstance(x, list): return any(refd(f_, y) for y in x)
+        return isinstance(x, tuple) and bool(x) and (x == ("id", f_) or any(refd(f_, y) for y in x[1:] if isinstance(y, (tuple, list))))
+    targets = [f_ for f_, ks in sites.items() if ks == {"I", "F"} and not any(nd[0] == "def" and nd[1] != f_ and not isval(nd) and refd(f_, nd[2]) for nd in nodes)]
+    if not targets: return None
+    extra = []
+    def ren(x, a, b):
+        if isinstance(x, list): return [ren(y, a, b) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x == ("id", a): return ("id", b)
+        if x[0] == "block" and len(x) == 4 and x[2] == "spid" and x[3] in SPREAD_SITES:      # 撒く印は複製の呼びの印に振り直す(印の番号 → 呼ぶ関数)
+            f0_, k0_, t0_ = SPREAD_SITES[x[3]]
+            nid_ = len(SPREAD_SITES) + 1; SPREAD_SITES[nid_] = (b if f0_ == a else f0_, k0_, t0_)
+            return ("block", ren(x[1], a, b), "spid", nid_)
+        return tuple(ren(y, a, b) if isinstance(y, (tuple, list)) else y for y in x)
+    for f_ in targets:
+        g_ = f_ + "$fl"
+        extra.append(("def", g_, ren(defs[f_][2], f_, g_)) + tuple(defs[f_][3:]))
+    def rw(x):
+        if isinstance(x, list): return [rw(y) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and len(unb(x[1][0])) == 2 and unb(x[1][0])[1] in targets:
+            f_ = unb(x[1][0])[1]
+            if "F" in [litk(a) for a in x[1][1:]]: return ("seq", [("id", f_ + "$fl")] + [rw(a) for a in x[1][1:]]) + tuple(x[2:])
+        return tuple(rw(y) if isinstance(y, (tuple, list)) else y for y in x)
+    out = [rw(nd) if nd[0] != "def" else (("def", nd[1], rw(nd[2])) + tuple(nd[3:]) if isval(nd) else nd) for nd in nodes]
+    return extra + out
+
 def short_split_fold(nodes):
     """器の分け `l / c`・繰り返し `l ^ c`(type_system.md §3.2 の表)で、l の要素と c が字面で分かる物を畳んだ木。
     分けは、丈 ||l|| / c が 0(0 < ||l|| < c)なら空の群は余積の単位元として消えて元の器、1 以上なら群の入れ子の字面(余りは最後の群)。
@@ -13482,6 +13596,7 @@ def short_split_fold(nodes):
         if isinstance(x, tuple) and x and x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) >= 2 and all(nlit(y) for y in x[1]):
             return [unb(y) for y in x[1]]
         return None
+    extra_defs = []
     lits = {}
     fdefs = {}
     fdefs_all = {(nd[1] if nd[0] == "export" else nd)[1] for nd in nodes if (nd[1] if nd[0] == "export" else nd)[0] == "def" and isinstance((nd[1] if nd[0] == "export" else nd)[2], tuple) and (nd[1] if nd[0] == "export" else nd)[2][:1] == ("lam",)}
@@ -13542,7 +13657,10 @@ def short_split_fold(nodes):
         return out_
     def nest(groups):
         if len(groups) == 1:                            # 群 1 つの入れ子 `[[1 2 3]]` は、器を 1 段上げた物(前置 `~`、list_model.md §3.2)
-            return ("prod", [("block", ("seq", list(groups[0])))]) if len(groups[0]) >= 2 else None      # 前の段が `~[1 2 3]` を直す形と同じ
+            if len(groups[0]) < 2: return None
+            nm_ = "__nest1_%d" % len(extra_defs)       # 前の段が `~[1 2 3]` を直す形と同じ、名前の定義の積(関数の中でも出せる)
+            extra_defs.append(("def", nm_, ("prod", [("block", ("seq", list(groups[0])))])))
+            return ("id", nm_)
         return ("block", ("seq", [("block", ("seq", list(g_))) if len(g_) >= 2 else ("block", g_[0]) for g_ in groups]))
     def rw(x, bound, known, item=False):
         if isinstance(x, list): return [rw(y, bound, known) for y in x]
@@ -13589,7 +13707,7 @@ def short_split_fold(nodes):
                         groups = [el_[i_ * k_:(i_ + 1) * k_] for i_ in range(c_ - 1)] + [el_[(c_ - 1) * k_:]]
                         nn_ = nest(groups)
                         if nn_ is not None: hit[0] = True; return nn_
-                if x[1] == "^" and 2 <= c_ <= 16 and all(type(e_[1]) is int for e_ in el_):
+                if x[1] == "^" and 2 <= c_ <= 16 and (all(type(e_[1]) is int for e_ in el_) or (FLOAT_ON[0] and any(type(e_[1]) is float for e_ in el_))):      # Float の器の繰り返しは Float の入れ子
                     hit[0] = True; return nest([el_] * c_)
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and x[3][:2] == ("post", "~") and unb(x[2])[0] == "id" and unb(x[2])[1] in known:
             k_ = unb(x[3][2]); el_ = known[unb(x[2])[1]]      # 口へ来た器の末尾の切り出し `xs ' k~`(負の位置は後ろから数える、type_system.md 鍵の字面の表)
@@ -13700,7 +13818,7 @@ def short_split_fold(nodes):
             out.append(("export", d2) + tuple(nd[2:]) if nd[0] == "export" else d2)
         else: out.append(rw(nd, frozenset(), {}))
     out = [inline(nd) for nd in out]      # 字面の実引数だけの呼び(最上位の式を包んだ補助の定義の中も)
-    return out if hit[0] else None
+    return (list(extra_defs) + out) if hit[0] else None
 
 def char_call_fold(nodes):
     """本体が文字と数の字面の計算だけの小さな関数(`f : c ? (c - 1) | 5`)を、文字・数の字面だけで呼ぶ所を、答えの字面に置いた木。
@@ -15328,6 +15446,7 @@ def main(argv):
         USER_REST.update((n_[1], i_) for n_ in nodes_ if n_[0] == "def" and isinstance(n_[2], tuple) and n_[2][:1] == ("lam",)
                          for i_, p_ in enumerate(n_[2][1] or []) if isinstance(p_, tuple) and p_[:1] == ("destr",) and not p_[1] and p_[2] and not (len(p_) > 3 and p_[3]))
         nodes_ = dedup_defs(nodes_, path)
+        nodes_ = float_site_split(nodes_) or nodes_           # Float と Int の字面で呼ばれる関数は、Float で呼ぶ所を複製へ向ける(前段の書き換えより前: 手で書き分けたのと同じ)
         nodes_ = char_call_fold(nodes_) or nodes_             # 文字・数の字面だけで呼ぶ、文字と数の計算だけの関数は、答えの字面に置く(前段の書き換えより前: ソースの字面と同じに扱われる)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = at_to_get(nodes_)                            # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)
