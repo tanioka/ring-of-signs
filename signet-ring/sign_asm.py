@@ -2226,6 +2226,8 @@ class FnGen:
             self.lines.append("%s:" % dn_)
             self.prog.trap_used = True; self.prog.kind_trap = True
             self.emit("cmp x13, #1"); self.emit("b.ne .Ltrap_kind", "いちばん下の内側が長さ 1 でない: 処理系の答えは入れ子(前もって見た形と違う)。出す側は種類を変えられないので罠")
+            if len(n) > 2:
+                self.emit("cmp x12, #%d" % n[2]); self.emit("b.ne .Ltrap_kind", "前もって見た長さと違う(見積もった置き場の大きさを超えうる)ので罠")
             self.emit("mov %s, x11" % rp); self.emit("mov %s, x12" % rl)
             self.alloca += 1
             return
@@ -5474,7 +5476,7 @@ def nest_ret_encode(nodes):
                 else: return None
             return out if any_in else None
         return None
-    enc = {}
+    enc, orig = {}, {}
     fnames = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
     for n in nodes:
         if n[0] != "def" or not (isinstance(n[2], tuple) and n[2][:1] == ("lam",)): continue
@@ -5487,14 +5489,20 @@ def nest_ret_encode(nodes):
             if e is None: break
             new_rows.append((c, ("seq", e)))
         else:
+            orig[f] = n
             enc[f] = ("def", f + "__nenc", ("lam", lam[1], ("cases", new_rows) + body[2:]) + lam[3:])
     if not enc: return nodes
     def rw(x, cur):
         if isinstance(x, tuple) and x:
             y = tuple(rw(z, cur) if isinstance(z, (tuple, list)) else z for z in x)
             if y[0] == "seq" and isinstance(y[1], list) and y[1] and y[1][0][:1] == ("id",) and y[1][0][1] in enc and y[1][0][1] != cur:
-                c_ = ("block", ("seq", [("id", y[1][0][1] + "__nenc")] + list(y[1][1:])))
-                return ("nestflat" if flat_at(y) else "nestdec", c_)
+                a_ = list(y[1][1:])
+                lam_ = orig[y[1][0][1]][2]
+                if len(a_) > 1 and len(lam_[1]) == 1 and lam_[1][0][:1] == ("destr",) and all(litonly(z) for z in a_):
+                    a_ = [("block", ("seq", a_))]          # 括りの口 1 つに並べた実引数: 処理系は全部を 1 つの並びにして渡す
+                c_ = ("block", ("seq", [("id", y[1][0][1] + "__nenc")] + a_))
+                n_ = flat_at(y)
+                return ("nestflat", c_, n_) if n_ else ("nestdec", c_)
             return y
         if isinstance(x, list): return [rw(z, cur) for z in x]
         return x
@@ -5502,8 +5510,10 @@ def nest_ret_encode(nodes):
         if isinstance(a, tuple) and a:
             if a[0] == "lit": return type(a[1]) is int
             if a[0] == "id": return a[1] in vdefs
-            if a[0] in ("block", "neg"): return len(a) == 2 and litonly(a[1])
+            if a[0] in ("block", "neg", "norm"): return len(a) == 2 and litonly(a[1])
             if a[0] == "seq": return isinstance(a[1], list) and all(litonly(z) for z in a[1])
+            if a[0] == "post": return len(a) == 3 and a[1] == "~" and litonly(a[2])
+            if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "~", "'") and litonly(a[2]) and litonly(a[3])      # 副作用の無い式だけ(前もって処理系で解く)
         return False
     vdefs, cnt_ = set(), {}
     for d_ in nodes:
@@ -5521,7 +5531,7 @@ def nest_ret_encode(nodes):
                 if d_[0] == "def" and (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) or d_[1] in vdefs): sign_interp.quiet_ev(d_, env_)
             v_ = sign_interp.quiet_ev(call, env_)
         except Exception: return False
-        return isinstance(v_, list) and len(v_) >= 2 and all(type(z) is int for z in v_)
+        return len(v_) if isinstance(v_, list) and len(v_) >= 1 and all(type(z) is int for z in v_) else 0
     out = []
     for n in nodes:
         if n[0] == "def" and n[1] in enc: continue        # 元の関数は外から呼ばれなくなる
@@ -7426,6 +7436,7 @@ class Program:
         while x[0] == "block": x = x[1]
         if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): return (max(x[1], 0), {})          # 回る回数を Int で見積もる引数(定数)
         if x[0] == "lift1": return (1, {})                       # 数を持ち上げた長さ 1 の器
+        if x[0] == "nestflat" and len(x) > 2: return (x[2], {})      # 形を前もって見た平らな答え: 長さも分かる(実行時に超えれば罠)
         env_ = dict(zip(self.fns[f], self.pkind[f])) if f is not None and f in self.fns and f in self.pkind else {}
         if x[0] == "bin" and x[1] == "*" and self.kind(x[2], env_) == "L" and self.const_int(x[3]) is not None:      # 器の繰り返し(回数が定数): ||器|| × 回数
             r_ = self.size_of(x[2], f); c_ = max(self.const_int(x[3]), 0)
