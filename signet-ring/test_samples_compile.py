@@ -14,7 +14,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 NOT_YET = {
-    "suika_flat.sn": "`!_` になりうる実引数(軽い式でない物)を持つ呼びの後ろに要素が続く並び",
+    # suika_flat.sn は 2026-12-04 に出せるようになった(`!_` になりうる軽くない実引数を先に 1 度だけ計算して預け、V3 の組み分け・罠で確かめる)
 }
 
 
