@@ -374,3 +374,22 @@ so9: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5
 so10: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 so11: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
 so12: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
+pf1: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+pf2: strict=[1, 2, 3, 4, 5, 6, 7] default=[1, 2, 3, 4, 5, 6, 7] sasm=[1, 2, 3, 4, 5, 6, 7]
+pf3: strict=2            default=2            sasm=2             
+pf4: strict=5            default=5            sasm=5             
+pf5: strict=[1, 2, 3, 9] default=[1, 2, 3, 9] sasm=ASMERR t.sn: 出せません: 展開(~)する物の長さが見積もれません(字面・定数の範囲・定数端のスライスだけ)   <<<
+pf6: strict=!_           default=!_           sasm=!_            
+pf7: strict=[1, -2, 3]   default=[1, -2, 3]   sasm=[1, -2, 3]    
+pf8: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+pf9: strict=[1]          default=[1]          sasm=END trap        <<<
+pf10: strict=[[1, 2], [3, 4], [5, 6]] default=[[1, 2], [3, 4], [5, 6]] sasm=ASMERR t.sn: 出せません: pairs__nenc は引数 1 個の関数ですが、2 個で呼ばれています(部分適用・余った引  <<<
+pf11: strict=[0, 1, 2, 3] default=[0, 1, 2, 3] sasm=ASMERR t.sn: 出せません: 展開(~)する物の長さが見積もれません(字面・定数の範囲・定数端のスライスだけ)   <<<
+pf12: strict=3            default=3            sasm=3             
+pf13: strict=[1, 2, 3, 4, 5, 6, 7] default=[1, 2, 3, 4, 5, 6, 7] sasm=[1, 2, 3, 4, 5, 6, 7]
+pf14: strict=[[1, 2, 3], [4, 5]] default=[[1, 2, 3], [4, 5]] sasm=[[1, 2, 3], [4, 5]]
+pf15: strict=[[1, 2, 3], [4, 5, 6], [7, 8]] default=[[1, 2, 3], [4, 5, 6], [7, 8]] sasm=[[1, 2, 3], [4, 5, 6], [7, 8]]
+pf16: strict=4            default=4            sasm=4             
+pf17: strict=3            default=3            sasm=3             
+pf18: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+pf19: strict=[[1, 2], [3, 4], [5, 6]] default=[[1, 2], [3, 4], [5, 6]] sasm=[[1, 2], [3, 4], [5, 6]]
