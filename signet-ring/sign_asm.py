@@ -2115,6 +2115,16 @@ class FnGen:
     def load_list(self, n, rp, rl):
         """リスト・文字列を表す項 n の先頭の番地を rp へ、長さを rl へ。"""
         while n[0] == "block": n = n[1]
+        if n[0] == "bin" and n[1] in ("==", "!==") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
+        if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "L"]:
+            # Int のリストの `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
+            no_, dn_ = self.prog.label(), self.prog.label()
+            tp_, tl_ = self.gen_listeq(n[1], n[2][0], no_)
+            self.emit("ldr %s, [x29, #%d]" % (rp, self.off(tp_)), "成り立てば左の器"); self.emit("ldr %s, [x29, #%d]" % (rl, self.off(tl_)))
+            self.emit("b %s" % dn_)
+            self.lines.append("%s:" % no_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "外れは `!_`(長さ 0)")
+            self.lines.append("%s:" % dn_)
+            return
         if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_rep(n[2], n[3], rp, rl)
         if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
@@ -4335,6 +4345,32 @@ class FnGen:
         if self.is_call(n): return self.gen_call(n)
         raise AsmError("この形の文字はまだ出せません(文字の字面・`s ' i`・比較だけ)")
 
+    def gen_listeq(self, operands, op, false_label, keep=None):
+        """条件の所の Int のリストの構造比較 `==`・`!==`(categorical_truth.md §7: 同型かつ同値。長さと要素を先頭から比べる)。
+        `!_`(長さ 0)が混ざれば外れ。成り立たなければ false_label へ。keep があれば、左の (番地, 長さ) を置いた枠を返す"""
+        cells = []
+        for o_ in operands:
+            tp, tl = self.tmp(), self.tmp()
+            sv_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(o_, "x9", "x10")
+            finally: self.ext_ok = sv_
+            self.emit("str x9, [x29, #%d]" % self.off(tp)); self.emit("str x10, [x29, #%d]" % self.off(tl))
+            cells.append((tp, tl))
+        self.emit("ldr x9, [x29, #%d]" % self.off(cells[0][0])); self.emit("ldr x10, [x29, #%d]" % self.off(cells[0][1]))
+        self.emit("ldr x11, [x29, #%d]" % self.off(cells[1][0])); self.emit("ldr x12, [x29, #%d]" % self.off(cells[1][1]))
+        self.emit("cbz x10, %s" % false_label, "`!_` との比べは外れ"); self.emit("cbz x12, %s" % false_label)
+        eq_, ne_, ok = self.prog.label(), self.prog.label(), self.prog.label()
+        self.emit("cmp x10, x12"); self.emit("b.ne %s" % ne_, "長さが違えば同型でない")
+        self.emit("mov x14, #0")
+        loop = self.prog.label(); self.lines.append("%s:" % loop)
+        self.emit("cmp x14, x10"); self.emit("b.eq %s" % eq_)
+        self.emit("ldr x15, [x9, x14, lsl #3]"); self.emit("ldr x16, [x11, x14, lsl #3]"); self.emit("cmp x15, x16"); self.emit("b.ne %s" % ne_)
+        self.emit("add x14, x14, #1"); self.emit("b %s" % loop)
+        self.lines.append("%s:" % eq_); self.emit("b %s" % (ok if op == "==" else false_label))
+        self.lines.append("%s:" % ne_); self.emit("b %s" % (ok if op == "!==" else false_label))
+        self.lines.append("%s:" % ok)
+        return cells[0]
+
     def gen_strcmp(self, operands, op, kinds, false_label):
         """条件の所の文字列の比べ(`s = `ab` : 1`)。文字は長さ1の文字列として比べる(`[x] ≅ x`)。先頭から文字の番号で辞書順に比べる
         (処理系は Python の str の比べ)。`!_`(長さ 0 の文字列・文字の 0)が混ざれば、`!=`・`!==` は片方だけなら成り立ち、ほかは外れ(数の比べと同じ)。
@@ -4469,6 +4505,8 @@ class FnGen:
                     finally: self.ext_ok = sv_
             if false_label is not None: self.emit("b %s" % false_label, "リストの比べは外れ"); return
             self.niche(); self.emit("mov x0, x13", "リストの比べは __"); return
+        if false_label is not None and len(ops) == 1 and ops[0] in ("==", "!==") and kinds == ["L", "L"]:
+            return self.gen_listeq(operands, ops[0], false_label)
         if false_label is not None and len(ops) == 1 and "S" in kinds and all(k in ("S", "C") for k in kinds):
             return self.gen_strcmp(operands, ops[0], kinds, false_label)
         if len(ops) == 1 and "I" in kinds and any(k in ("C", "S") for k in kinds) and all(k in ("I", "C", "S") for k in kinds) and (false_label is not None or kinds[0] in ("I", "C")):
@@ -7740,6 +7778,8 @@ class Program:
                 ks_ = [self.kind(o_, env) for o_ in (n[1] if k == "cmp" else [n[2], n[3]])]
                 if "S" in ks_ and "C" in ks_: return "C"        # 文字列と文字の比べ: 成り立てば長さ1の文字列 = 文字(R24)
             if FLOAT_ON[0] and self.kind(first, env) == "D": return "D"      # Float の比べ: 成り立てば左の値(Float)
+            if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "L"]: return "L"
+            if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "prod":
             if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
