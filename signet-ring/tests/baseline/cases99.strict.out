@@ -20,7 +20,7 @@ n4: strict=[[1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2]] sasm=[[1, 2
 n5: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
 n6: strict=3            default=3            sasm=3             
 n7: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
-n8: strict=4            default=4            sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
+n8: strict=4            default=4            sasm=4             
 n9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 n10: strict=!_           default=!_           sasm=!_            
 n11: strict=6            default=6            sasm=6             

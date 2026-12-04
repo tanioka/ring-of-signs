@@ -12937,12 +12937,12 @@ def short_split_fold(nodes):
         if isinstance(x, tuple) and x and x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) >= 2 \
                 and all(unb(y)[0] == "lit" and isinstance(unb(y)[1], (int, float)) and not isinstance(unb(y)[1], bool) for y in x[1]): return len(x[1])
         return None
-    lens = {}
+    lens = {}; lits = {}
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] != "lam":
             n_ = lit_len(d[2])
-            if n_ is not None: lens[d[1]] = n_
+            if n_ is not None: lens[d[1]] = n_; lits[d[1]] = unb(d[2])[1]
     hit = [False]
     def ln(x):
         x = unb(x)
@@ -12961,6 +12961,15 @@ def short_split_fold(nodes):
                     hit[0] = True; return x[2]
                 if L_ is not None and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool) and c_[1] <= 0:
                     hit[0] = True; return ("id", "__")      # `r ≤ 0` は群の置き場が無いので `!_`
+        if x[0] == "bin" and len(x) == 4 and x[1] == "^":      # 器の繰り返し `[1 2] ^ 2`(右辺 Int 回次元を上げてコピー、type_system.md §3.2): 字面の器と字面の回数なら入れ子の字面
+            l_ = unb(x[2]); c_ = unb(x[3])
+            if not (l_[0] == "id" and l_[1] in bound) and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool):
+                el_ = l_[1] if lit_len(l_) is not None else (lits.get(l_[1]) if l_[0] == "id" else None)
+                if el_ is not None and all(type(unb(y)[1]) is int for y in el_):
+                    if c_[1] <= 0: hit[0] = True; return ("id", "__")      # 0 回・負の回数は `!_`
+                    if 2 <= c_[1] <= 16:
+                        hit[0] = True
+                        return ("block", ("seq", [("block", ("seq", [unb(y) for y in el_])) for _ in range(c_[1])]))
         return tuple(rw(y, bound) for y in x)
     out = [rw(n, frozenset()) for n in nodes]
     return out if hit[0] else None
