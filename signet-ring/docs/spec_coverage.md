@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-04 08:32 JST)
+# 仕様の例の充足率(2026-12-04 09:28 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -13,9 +13,9 @@
 
 | 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |
 | --- | --- | --- | --- | --- |
-| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 56/65(86%)、断る 9 |
+| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 57/65(88%)、断る 8 |
 | guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 58/67(87%)、断る 9 |
-| 合計 | 132 | 132/132(100%) | 132/132(100%) | 114/132(86%)、断る 18 |
+| 合計 | 132 | 132/132(100%) | 132/132(100%) | 115/132(87%)、断る 17 |
 
 率から外した例(食い違い・要確認): 7 個。
 
@@ -28,13 +28,12 @@
 | g05 | guide/README.md:104 | `sum : [x ~xs] ? ⏎ ⇥xs & x + (sum xs) \| x ⏎  ⏎ sum [1 2 3 4 5]` | `15` | 15 | 15 | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | r02 | guide/reference.md:454 | `[x y ? (x + y) ^ 2] 2 3` | `25` | 25 | 25 | ASMERR t.sn: 出せません: まだ出せない形です(lam) |  |
 | r08 | guide/reference.md:540 | `sum_list : [x ~xs] ? xs & x + (sum_list xs) \| x ⏎  ⏎ sum_list [1 2 3 4 5]` | `15` | 15 | 15 | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
-| r16 | guide/reference.md:632 | `length : [~xs] ? ⏎ ⇥!xs : 0 ⏎ ⇥1 + (length (xs ' 1~)) ⏎  ⏎ length 1 2 3` | `3` | !_ | !_ | ASMERR t.sn: 出せません: まだ出せない形です(not) [関数 length の中] | [要確認] 底で `length !_` の実引数が消え、関数に `+` が当たる。U 2026-11-16「関数に演算子が当たってる段階で !_」なら全体が `!_` |
+| r16 | guide/reference.md:632 | `length : [~xs] ? ⏎ ⇥!xs : 0 ⏎ ⇥1 + (length (xs ' 1~)) ⏎  ⏎ length 1 2 3` | `3` | !_ | !_ | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ | [要確認] 底で `length !_` の実引数が消え、関数に `+` が当たる。U 2026-11-16「関数に演算子が当たってる段階で !_」なら全体が `!_` |
 | r17 | guide/reference.md:647 | `[_!] 5` | `120` | 120 | 120 | ASMERR t.sn: 出せません: まだ出せない形です(sec) |  |
 | r18 | guide/reference.md:654 | `[7 -] [* 5] 3` | `20` | 20 | 20 | ASMERR t.sn: 出せません: まだ出せない形です(sec) |  |
 | r21 | guide/reference.md:678 | `map : f [h ~t] ? @f h  map f t ⏎  ⏎ map $[+ 2] [1 2 3 4]` | `[3, 4, 5, 6]` | [3, 4, 5, 6] | [3, 4, 5, 6] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 42 | 42 | ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 m の中] |  |
 | f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | [3, 10, 20] | [3, 10, 20] | [3, 10, 20] | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
-| k04 | impl/appendix/categorical_truth.md:155 | `!(2 < 3)` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: まだ出せない形です(not) |  |
 | k08 | impl/appendix/categorical_truth.md:195 | `[1 2 3] == [1 2 3]` | `[1, 2, 3]` | [1, 2, 3] | [1, 2, 3] | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
 | k09 | impl/appendix/categorical_truth.md:197 | `[1 2 3] == [1 2 4]` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
 | k10 | impl/appendix/categorical_truth.md:199 | `[1 2] == [1 2 3]` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
@@ -125,7 +124,7 @@
 | k01 | impl/appendix/categorical_truth.md:147 | `2 < 3` | `2` | 一致 | 一致 | 一致 |
 | k02 | impl/appendix/categorical_truth.md:60 | `1 < 3 < 5` | `3` | 一致 | 一致 | 一致 |
 | k03 | impl/appendix/categorical_truth.md:151 | `3 < 2` | `!_` | 一致 | 一致 | 一致 |
-| k04 | impl/appendix/categorical_truth.md:155 | `!(2 < 3)` | `!_` | 一致 | 一致 | 断る |
+| k04 | impl/appendix/categorical_truth.md:155 | `!(2 < 3)` | `!_` | 一致 | 一致 | 一致 |
 | k05 | impl/appendix/categorical_truth.md:183 | `3 = 3` | `3` | 一致 | 一致 | 一致 |
 | k06 | impl/appendix/categorical_truth.md:185 | `3 = 4` | `!_` | 一致 | 一致 | 一致 |
 | k07 | impl/appendix/categorical_truth.md:189 | `[1 2 3] = [1 2 3]` | `!_` | 一致 | 一致 | 一致 |
