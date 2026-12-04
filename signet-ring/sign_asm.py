@@ -2171,6 +2171,15 @@ class FnGen:
             self.alloca += 1
             return
         if n[0] == "bin" and n[1] in ("==", "!==") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
+        if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "I"]:
+            # Int のリストと数の `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
+            no_, dn_ = self.prog.label(), self.prog.label()
+            tp_, tl_ = self.gen_listint(n[1], ["L", "I"], n[2][0], no_)
+            self.emit("ldr %s, [x29, #%d]" % (rp, self.off(tp_)), "成り立てば左の器"); self.emit("ldr %s, [x29, #%d]" % (rl, self.off(tl_)))
+            self.emit("b %s" % dn_)
+            self.lines.append("%s:" % no_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "外れは `!_`(長さ 0)")
+            self.lines.append("%s:" % dn_)
+            return
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "L"]:
             # Int のリストの `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
             no_, dn_ = self.prog.label(), self.prog.label()
@@ -4439,6 +4448,36 @@ class FnGen:
         self.lines.append("%s:" % ok)
         return cells[0]
 
+    def gen_listint(self, operands, kinds, op, false_label):
+        """Int のリストと数の構造比較 `==`・`!==`(狭い側を持ち上げて比べる、原理8。数 x は要素 1 つの器 [x]。categorical_truth.md §7)。
+        `!_`(長さ 0 の器・`!_` の数)が混ざれば `==` も `!==` も外れ。成り立たなければ false_label へ。左の値を置いた枠を返す
+        (左が器なら (番地, 長さ)、左が数なら (値,))"""
+        cells = []
+        for o_, k_ in zip(operands, kinds):
+            if k_ == "L":
+                tp, tl = self.tmp(), self.tmp()
+                sv_, self.ext_ok = self.ext_ok, True
+                try: self.load_list(o_, "x9", "x10")
+                finally: self.ext_ok = sv_
+                self.emit("str x9, [x29, #%d]" % self.off(tp)); self.emit("str x10, [x29, #%d]" % self.off(tl))
+                cells.append((tp, tl))
+            else:
+                tv = self.tmp()
+                self.gen(o_); self.emit("str x0, [x29, #%d]" % self.off(tv))
+                cells.append((tv,))
+        li_ = kinds.index("L"); ii_ = 1 - li_
+        self.emit("ldr x9, [x29, #%d]" % self.off(cells[li_][0])); self.emit("ldr x10, [x29, #%d]" % self.off(cells[li_][1]))
+        self.emit("ldr x11, [x29, #%d]" % self.off(cells[ii_][0]))
+        self.emit("cbz x10, %s" % false_label, "`!_`(長さ 0 の器)との比べは外れ")
+        if self.mu(operands[ii_]): self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % false_label, "`!_` の数との比べは外れ")
+        eq_, ne_, ok = self.prog.label(), self.prog.label(), self.prog.label()
+        self.emit("cmp x10, #1"); self.emit("b.ne %s" % ne_, "長さ 1 の器でなければ数と等しくない")
+        self.emit("ldr x15, [x9]"); self.emit("cmp x15, x11"); self.emit("b.ne %s" % ne_, "中身が違えば等しくない")
+        self.lines.append("%s:" % eq_); self.emit("b %s" % (ok if op == "==" else false_label))
+        self.lines.append("%s:" % ne_); self.emit("b %s" % (ok if op == "!==" else false_label))
+        self.lines.append("%s:" % ok)
+        return cells[0]
+
     def gen_strcmp(self, operands, op, kinds, false_label):
         """条件の所の文字列の比べ(`s = `ab` : 1`)。文字は長さ1の文字列として比べる(`[x] ≅ x`)。先頭から文字の番号で辞書順に比べる
         (処理系は Python の str の比べ)。`!_`(長さ 0 の文字列・文字の 0)が混ざれば、`!=`・`!==` は片方だけなら成り立ち、ほかは外れ(数の比べと同じ)。
@@ -4575,6 +4614,15 @@ class FnGen:
             self.niche(); self.emit("mov x0, x13", "リストの比べは __"); return
         if false_label is not None and len(ops) == 1 and ops[0] in ("==", "!==") and kinds == ["L", "L"]:
             return self.gen_listeq(operands, ops[0], false_label)
+        if len(ops) == 1 and ops[0] in ("==", "!==") and sorted(kinds) == ["I", "L"] and (false_label is not None or kinds == ["I", "L"]):
+            # Int のリストと数の構造比較(数を要素 1 つの器に持ち上げて比べる)。値として使う所は左が数の時だけ(答えは左の数か `!_`)
+            if false_label is not None:
+                self.gen_listint(operands, kinds, ops[0], false_label); return
+            no_, dn_ = self.prog.label(), self.prog.label()
+            c_ = self.gen_listint(operands, kinds, ops[0], no_)
+            self.emit("ldr x0, [x29, #%d]" % self.off(c_[0]), "成り立てば左の数"); self.emit("b %s" % dn_)
+            self.lines.append("%s:" % no_); self.niche(); self.emit("mov x0, x13", "外れは `!_`")
+            self.lines.append("%s:" % dn_); return
         if false_label is not None and len(ops) == 1 and "S" in kinds and all(k in ("S", "C") for k in kinds):
             return self.gen_strcmp(operands, ops[0], kinds, false_label)
         if len(ops) == 1 and "I" in kinds and any(k in ("C", "S") for k in kinds) and all(k in ("I", "C", "S") for k in kinds) and (false_label is not None or kinds[0] in ("I", "C")):
@@ -8188,6 +8236,8 @@ class Program:
                 if "S" in ks_ and "C" in ks_: return "C"        # 文字列と文字の比べ: 成り立てば長さ1の文字列 = 文字(R24)
             if FLOAT_ON[0] and self.kind(first, env) == "D": return "D"      # Float の比べ: 成り立てば左の値(Float)
             if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "L"]: return "L"
+            if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "I"]: return "L"      # 器と数の構造比較: 成り立てば左の器
+            if k == "bin" and n[1] in ("==", "!==") and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "I"]: return "L"
             if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
