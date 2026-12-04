@@ -5041,6 +5041,73 @@ def compose_named(nodes):
         return x
     return [rw(n) for n in nodes]
 
+def struct_fn_fields(nodes):
+    """欄に関数を置いた構造体を括りの仮引数へ渡す `hello m`(m の欄 `say : x ? x * 2`、`hello : [say] ? say 21`。guide/function_guide.md: 42)。
+    欄の関数を名前の関数へ持ち上げ(`_m_say`)、呼ばれる関数を、その括りの名前を持ち上げた名前に置き換えた形へ特殊化する"""
+    defs = {n[1]: n[2] for n in nodes if n[0] == "def"}
+    structs = {k: v for k, v in defs.items() if isinstance(v, tuple) and v[:1] == ("struct",) and all(isinstance(fl, tuple) and len(fl) == 2 for fl in v[1])
+               and any(isinstance(fl[1], tuple) and fl[1][:1] == ("lam",) for fl in v[1])}
+    if not structs: return nodes
+    top = set(defs)
+    extra, spec = [], {}
+    def ids(x, acc):
+        if isinstance(x, tuple):
+            if len(x) == 2 and x[0] == "id": acc.add(x[1])
+            for z in x: ids(z, acc)
+        elif isinstance(x, list):
+            for z in x: ids(z, acc)
+    def subst(x, mp):
+        if isinstance(x, tuple):
+            if len(x) == 2 and x[0] == "id" and x[1] in mp: return mp[x[1]]
+            return tuple(subst(z, mp) if isinstance(z, (tuple, list)) else z for z in x)
+        if isinstance(x, list): return [subst(z, mp) for z in x]
+        return x
+    def lifted(sn, fld):
+        nm = "_%s_%s" % (sn, fld)
+        if nm not in top:
+            lam = dict(structs[sn][1])[fld]
+            acc = set(); ids(lam[2], acc)
+            ps = {p_[1] for p_ in lam[1] if isinstance(p_, tuple) and p_[:1] == ("name",)}
+            if not acc <= ps | top: return None
+            top.add(nm); extra.append(("def", nm, lam))
+        return ("id", nm)
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and y[1][0][:1] == ("id",) and y[1][0][1] in defs:
+                f = y[1][0][1]; lam = defs[f]
+                if isinstance(lam, tuple) and lam[:1] == ("lam",):
+                    ps = lam[1]
+                    for i, a in enumerate(y[1][1:]):
+                        if i >= len(ps): break
+                        p_ = ps[i]
+                        if not (a[:1] == ("id",) and a[1] in structs and isinstance(p_, tuple) and p_[:1] == ("destr",) and p_[1] and not p_[2] and not (len(p_) > 3 and p_[3])): continue
+                        fields = dict(structs[a[1]][1])
+                        if any(nm not in fields for nm in p_[1]): continue
+                        mp = {}
+                        for nm in p_[1]:
+                            v = fields[nm]
+                            if isinstance(v, tuple) and v[:1] == ("lam",): v = lifted(a[1], nm)
+                            elif not (isinstance(v, tuple) and v[:1] == ("lit",)): v = None
+                            if v is None: break
+                            mp[nm] = v
+                        else:
+                            key = (f, i, a[1])
+                            if key not in spec:
+                                g = "%s__%s" % (f, a[1])
+                                while g in top: g += "_"
+                                top.add(g); spec[key] = g
+                                extra.append(("def", g, ("lam", list(ps[:i]) + list(ps[i + 1:]), subst(lam[2], mp))))
+                            rest = list(y[1][1:1 + i]) + list(y[1][2 + i:])
+                            return ("seq", [("id", spec[key])] + rest) + y[2:] if rest else ("id", spec[key])      # 口が残らなければ値の定義の名前
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    body = [rw(n) for n in nodes]
+    # 口の無い特殊化(`hello__m`)は値の定義にする
+    extra = [("def", e[1], e[2][2]) if e[2][:1] == ("lam",) and not e[2][1] and e[1] in spec.values() else e for e in extra]
+    return extra + body
+
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
     `k @ xs` は `xs ' k`。インタープリタも右(引く器)を先に評価するので、評価の順も同じ。"""
@@ -8870,7 +8937,10 @@ class Program:
                 if nv is not None:
                     st = False; self.nest_mark_lit(r)
                     self.nests[name] = (self.nest_label(nv), len(nv), sum(len(v) for v in nv))
-                elif r[0] == "id" and r[1] in self.nests: self.nests[name] = self.nests[r[1]]
+                    if self.nested_is_str(r): self.__dict__.setdefault("str_nests", set()).add(name)      # 文字列の入れ子(要素は CW バイトの文字列)
+                elif r[0] == "id" and r[1] in self.nests:
+                    self.nests[name] = self.nests[r[1]]
+                    if r[1] in self.__dict__.get("str_nests", ()): self.str_nests.add(name)
                 elif sv is not None: self.strs[name] = (self.rodata_label(sv, True), sv)
                 elif r[0] == "id" and r[1] in self.strs: self.strs[name] = self.strs[r[1]]
                 elif lv is not None:
@@ -10015,6 +10085,8 @@ class Program:
                 g.gen_build_nest(e)
             elif tk in WIDE:
                 ee = self.strip(e)
+                if tk == "N" and ((ee[0] == "id" and ee[1] in self.__dict__.get("str_nests", ())) or self.nested_is_str(ee)):
+                    raise AsmError("文字列を要素に持つ入れ子のリスト(`` `cd` , `ef` ``)を最上位の答えとして印字する形はまだ出せません(要素を引いて使う形は出せます)")
                 raw = self.scalar_nest and tk == "L" and ee[0] == "bin" and ee[1] == "'" and self.tail_of(ee) is None and self.slice_of(ee) is None and self.kind(ee[2], {}) == "N"
                 if raw: g.ext_raw = True; top = "E"      # 混ざる入れ子の要素そのものの印字: 印のまま渡し、印字がスカラーかリストかを見る
                 try: g.load_list(e, "x0", "x1")
@@ -14599,6 +14671,7 @@ def main(argv):
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
+        nodes_ = struct_fn_fields(nodes_)                     # 欄に関数を置いた構造体を括りの仮引数へ渡す呼びは、欄の関数を持ち上げて特殊化する
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
