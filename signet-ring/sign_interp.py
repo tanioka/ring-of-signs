@@ -301,7 +301,8 @@ def written_id(n, seen):
         return dn is not None and written_id(dn, seen)
     return False
 READ_ONLY = [False]
-DEFAULT_NOTE_KINDS = {"resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container"}
+DEFAULT_NOTE_KINDS = {"resource-depth", "resource-work", "name-duplicate", "name-cycle", "int-overflow", "unsized-container",
+                      "container-equals"}      # 器の `=`・`!=` は中身を見ず `!_`(categorical_truth.md §7.2)。値が `!_` になる理由なので既定のモードでも知らせる
 def run_default(src, path=None):
     """既定のモード(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の段で走らせる(Int は桁無し・量の上限なし・知らせは一部)。
     読む段が断る源は、前からの既定の読みで走らせる。(行の値の並び, --strict の値の段で走ったか) を返す"""
@@ -7538,8 +7539,12 @@ def _cli():                                       # コマンド行の入口(`py
                             pending.append(nxt); break
                         more.append(nxt)
                     line = "\n".join(more) + "\n"
+                WARNINGS.clear(); WARN_LINES.clear()
                 try:
                     for v in repl_run(line, env): print(show(v))
+                    for kind, msg in list(WARNINGS):                  # この入力で出た知らせ(ファイルを走らせた時と同じ選び方)
+                        if DVS[0] and kind not in DEFAULT_NOTE_KINDS: continue
+                        print(f"{'知らせ' if kind in INFO_KINDS else '警告'}: {kind}: {msg}", file=sys.stderr)
                 except (SyntaxError, SignError, NotImplementedError) as e: print(f"エラー: {e}")
                 except WorkLimit as e: print(f"エラー: {e}")
                 except RecursionError: print("エラー: 再帰が深すぎます")
