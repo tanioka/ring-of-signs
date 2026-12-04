@@ -13755,7 +13755,7 @@ def pure_stack_fold(nodes):
     vdefs, pfns = {}, {}
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
-            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096 or type(a[1]) is float and abs(a[1]) <= 1e6      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
+            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
             if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
@@ -13766,15 +13766,30 @@ def pure_stack_fold(nodes):
         return False
     def has_float(a):
         if isinstance(a, tuple) and a:
-            if a[0] == "lit": return type(a[1]) is float
+            if a[0] == "lit": return type(a[1]) is float or isinstance(a[1], str)      # Float・文字・文字列(数と文字を積むと文字列、value_spec)
             if a[0] == "id" and a[1] in vdefs: return has_float(vdefs[a[1]][0][2])
             return any(has_float(z) for z in a[1:] if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_float(z) for z in a)
+        return False
+    def has_num(a):
+        if isinstance(a, tuple) and a:
+            if a[0] == "lit": return type(a[1]) in (int, float)
+            if a[0] == "id" and a[1] in vdefs: return has_num(vdefs[a[1]][0][2])
+            return any(has_num(z) for z in a[1:] if isinstance(z, (tuple, list)))
+        if isinstance(a, list): return any(has_num(z) for z in a)
+        return False
+    def has_chr(a):
+        if isinstance(a, tuple) and a:
+            if a[0] == "lit": return isinstance(a[1], str)
+            if a[0] == "id" and a[1] in vdefs: return has_chr(vdefs[a[1]][0][2])
+            return any(has_chr(z) for z in a[1:] if isinstance(z, (tuple, list)))
+        if isinstance(a, list): return any(has_chr(z) for z in a)
         return False
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
             if a[0] == "prod" and has_float(a): return True                  # Float を含む積(`[1.5 2.5] , [3.5]`)
+            if a[0] == "seq" and isinstance(a[1], list) and has_float(a) and any(has_num(z) for z in a[1]) and any(has_chr(z) for z in a[1]): return True      # 数と文字を並べた並び(`(1 (f \b)) 9`)
             if a[0] == "id" and a[1] in vdefs: return vdefs[a[1]][1]
             if a[0] == "id" and a[1] in pfns: return pfns[a[1]][1]
             return any(has_split(z) for z in a[1:] if isinstance(z, (tuple, list)))
@@ -13790,13 +13805,16 @@ def pure_stack_fold(nodes):
         elif isinstance(x, dict):
             for z in x.values(): names(z, acc)
         return acc
-    for d_ in nodes:                                   # 副作用の無い関数: 仮引数は名前か括り(既定値なし)、本体は仮引数・字面の値・字面だけの式(呼び・枝なし)
-        if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and cnt_[d_[1]] == 1 and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and len(d_[2]) == 3:
+    grew_ = True
+    while grew_:                                       # 副作用の無い関数を先に決めた物から呼ぶ関数も(再帰は入らない)
+      grew_ = False
+      for d_ in nodes:                                   # 副作用の無い関数: 仮引数は名前か括り(既定値なし)、本体は仮引数・字面の値・字面だけの式・副作用の無い関数の呼び(枝なし)
+        if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and d_[1] not in pfns and cnt_[d_[1]] == 1 and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and len(d_[2]) == 3:
             ps_ = d_[2][1]
             if not all(isinstance(q, tuple) and (q[:1] == ("name",) and len(q) >= 2 and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) or q[:1] == ("destr",) and not (len(q) > 3 and q[3]) and not (len(q) > 4 and q[4])) for q in ps_): continue
             loc_ = frozenset(n_ for q in ps_ for n_ in ([q[1]] if q[0] == "name" else list(q[1]) + ([q[2]] if q[2] else [])))
-            if pure(d_[2][2], set(), loc_): pfns[d_[1]] = (d_, has_split(d_[2][2]))
-    if not any(v_[1] for v_ in vdefs.values()) and not any(v_[1] for v_ in pfns.values()) and not has_split(nodes): return None
+            if pure(d_[2][2], set(), loc_): pfns[d_[1]] = (d_, has_split(d_[2][2])); grew_ = True
+    if not any(v_[1] for v_ in vdefs.values()) and not any(v_[1] for v_ in pfns.values()) and not has_split(nodes) and not has_chr(nodes): return None
     env_ = sign_interp.Env()
     try:
         for d_, _ in list(vdefs.values()) + list(pfns.values()): sign_interp.quiet_ev(d_, env_)
@@ -13817,6 +13835,8 @@ def pure_stack_fold(nodes):
     def litv(z): return ("lit", z) if z >= 0 else ("neg", ("lit", -z))
     def flit_of(v):                                    # Float を含む値: 数・平らな数のリスト・数の行の入れ子(長さ 1 の Int の行は lift1)
         if num(v): return litv(v)
+        if isinstance(v, sign_interp.Char) and len(v) == 1: return ("lit", v)
+        if type(v) is str and 2 <= len(v) <= 4096: return ("lit", v)              # 文字列(長さ 1 の文字列は文字と見分けにくいので置かない)
         if isinstance(v, list) and len(v) >= 2 and all(num(z) for z in v): return ("seq", [litv(z) for z in v])      # 括らない(括った Float の並びは Vector)
         if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(num(z) for z in r) for r in v):
             return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float else ("lift1", litv(r[0]))) for r in v])
@@ -13834,9 +13854,11 @@ def pure_stack_fold(nodes):
         return False
     def fold(x, sh):
         y = unb(x)
-        if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod") and has_float(y) and pure(y, sh) and has_split(y) and not (y[0] == "prod" and literal(y)):
+        chr_ = isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post") and has_chr(y) and not literal(y)
+        if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod") and (has_float(y) and has_split(y) and not (y[0] == "prod" and literal(y)) or chr_) and pure(y, sh):
             v = solve(y)
             l_ = flit_of(v)
+            if chr_ and not (has_float(y) and has_split(y)) and not isinstance(v, str): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
             if l_ is not None: changed[0] = True; return l_
             return x
         if isinstance(y, tuple) and y and y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and pure(y, sh) and has_split(y):

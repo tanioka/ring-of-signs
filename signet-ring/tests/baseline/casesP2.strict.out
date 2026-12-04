@@ -178,16 +178,16 @@ y17: strict=`a9`         default=`a9`         sasm=`a9`
 y18: strict=`9a`         default=`9a`         sasm=`9a`          
 y19: strict=`a9`         default=`a9`         sasm=`a9`          
 y20: strict=`aa`         default=`aa`         sasm=`aa`          
-y21: strict=\1           default=\1           sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
-y22: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
-y23: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
-y24: strict=`12a9`       default=`12a9`       sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
-y25: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+y21: strict=\1           default=\1           sasm=\1            
+y22: strict=\a           default=\a           sasm=\a            
+y23: strict=\a           default=\a           sasm=\a            
+y24: strict=`12a9`       default=`12a9`       sasm=`12a9`        
+y25: strict=\a           default=\a           sasm=\a            
 y26: strict=`a7`         default=`a7`         sasm=`a7`          
-y27: strict=[`1a`, [9]]  default=[`1a`, [9]]  sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
-y28: strict=3            default=3            sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+y27: strict=[`1a`, [9]]  default=[`1a`, [9]]  sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ)   <<<
+y28: strict=3            default=3            sasm=3             
 y29: strict=\a           default=\a           sasm=\a            
-y30: strict=`1a2`        default=`1a2`        sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+y30: strict=`1a2`        default=`1a2`        sasm=`1a2`         
 y31: strict=4            default=4            sasm=4             
 y32: strict=[4, 9]       default=[4, 9]       sasm=[4, 9]        
 y33: strict=[9, 4]       default=[9, 4]       sasm=[9, 4]        
