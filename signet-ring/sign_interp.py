@@ -3866,7 +3866,12 @@ def logical_not(v): return ID if is_unit(v) else UNIT
 FACT_LIMIT = 100_000                           # 実装の守り: 階乗の引数の上限(超えると結果が大きすぎて計算を終えられない)
 def factorial(v):
     if isinstance(v, int) and not is_unit(v) and v > FACT_LIMIT: raise SignError(f"結果が大きすぎます(実装の上限は {FACT_LIMIT:,} の階乗まで)")
-    return math.factorial(v) if isinstance(v, int) and v >= 0 and not is_unit(v) else UNIT
+    if not (isinstance(v, int) and v >= 0 and not is_unit(v)): return UNIT
+    r = math.factorial(v)
+    if ((STRICT_GATES and not DVS[0]) or INTCHK[0]) and r > INT_MAX:       # V5・integer_overflow.md: Int(64 bit)の溢れは `!_`(--check-int・--strict)
+        ovf_note(f"Int(64 bit)の溢れなので `!_` です: {v}! の答えは {INT_MAX} を超えます(V5・V11)")
+        return UNIT
+    return r
 _NOFN = frozenset([Closure])                  # 型の集合どうしの isdisjoint は C で回る(要素ごとの isinstance の生成式より桁違いに速い)
 _NOFN2 = frozenset([Closure, Stream])
 def expand(v):
