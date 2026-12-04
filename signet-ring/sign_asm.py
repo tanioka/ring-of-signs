@@ -5152,8 +5152,9 @@ def spread_self_tail(nodes):
         if h in (("hole",), ("not", ("hole",))): return 1
         if h[:1] == ("input",) and un(h[1])[:1] == ("id",): return param_arity(f, un(h[1])[1])
         if h[:1] in (("lit",), ("block",), ("neg",), ("bin",), ("cmp",), ("str",), ("chr",)): return 0
-        if h[:1] == ("id",): return 0                   # 値の名前・仮引数(関数でない)
-        return None
+        if h[:1] == ("id",) and (h[1] in vals or any(isinstance(p_, tuple) and p_[:2] == ("name", h[1]) for p_ in lams[f][1])): return 0      # 値の名前・仮引数(関数でない)
+        return None                                     # 見えない名前(読み込む std.sn の関数 `seq2` など): 頭の口の数が分からないので直さない
+    vals = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] != ("lam",)}
     def rw(x, f):
         if isinstance(x, tuple) and x:
             if x[0] == "lam": return x
