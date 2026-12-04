@@ -1772,6 +1772,19 @@ class FnGen:
             rq = aw and self.ureq(r); self.gen(r)
             if aw: self.fset_from(r, rq)
             self.lines.append("%s:" % done); return
+        if op == "&" and self.prog.kind(l, self.kinds) in WIDE and self.prog.kind(r, self.kinds) in ("I", "C"):
+            # 器が左の `xs & v`: 器が空(`!_`)なら `!_`、そうでなければ右(R128 の `&` の左。器の中身は見ない)
+            sv_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(l, "x9", "x10")
+            finally: self.ext_ok = sv_
+            done, go = self.prog.label(), self.prog.label()
+            self.emit("cbnz x10, %s" % go, "空でない器なら右")
+            if self.prog.kind(r, self.kinds) == "C": self.emit("mov x0, #0", "文字の `!_`")
+            else: self.niche(); self.emit("mov x0, x13", "空の器(`!_`)なら `!_`")
+            self.emit("b %s" % done); self.lines.append("%s:" % go)
+            if self.prog.kind(r, self.kinds) == "C": self.gen_char_value(r)
+            else: self.gen(r)
+            self.lines.append("%s:" % done); return
         if op == "&":                                   # 左が `__` なら `__`、そうでなければ右
             aw = self.faware()
             lf = self.ureq(l); self.gen(l)
@@ -3004,8 +3017,8 @@ class FnGen:
         nslots = sum(len(ts) for ts, _ in tmps) + sum(sum(1 for e in gw[0] if (e[0] == "chr" if gw[1] == "S" else True)) for gw in gws) + len(ufl_)
         # 実引数に `__` があれば、本体は走らず呼び全体が `__`(処理系と同じ。引数の評価は全部済んでいる)
         unit_l = None; ovf_l = None
-        rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if (f, p_) in getattr(self.prog, "destr_rest", set())}      # `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)
-        marg = [i for i, a in enumerate(args) if pk[i] == "I" and self.mu(a) and not (i in rest0_ and self.prog.fns[f][i] in self.prog.maybe_ids)]
+        rest0_ = {i for i, p_ in enumerate(self.prog.fns.get(f, [])) if (f, p_) in DESTR_REST}      # `[~xs]` だけの口は 0 個も受ける(器が尽きても本体は走る。処理系の観測)
+        marg = [i for i, a in enumerate(args) if pk[i] == "I" and self.mu(a) and i not in rest0_]
         warg = [i for i, a in enumerate(args) if i not in rest0_ and pk[i] in WIDE and (self.is_call(a) or self.prog.kind(a, self.kinds) in WIDE and (self.strip(a)[0] == "cases" or self.strip(a)[0:2] == ("bin", "'")))]
         rk = self.prog.retk.get(f, "I")
         carg = [i for i, a in enumerate(args) if pk[i] == "C" and not (self.strip(a)[0] == "lit" or self.strip(a)[0] == "id" and self.strip(a)[1] in self.prog.chars)]
@@ -4998,6 +5011,36 @@ def lift_lambdas(nodes):
     body = [rw(n) for n in nodes]
     return out + body
 
+def compose_named(nodes):
+    """括った関数の名前の並び `(f g) 5` は合成で、左の関数から順に当てる(operator_table.md: `(f g) 5` は `g (f 5)`)。
+    先頭の関数は口の数だけ実引数を取り、あとの関数(口が 1 つ)は前の答えを取る。余った実引数は後ろに並ぶ(処理系の観測)"""
+    ar = {}
+    for n in nodes:
+        if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and all(isinstance(p_, tuple) and p_[:1] == ("name",) and len(p_) == 3 and p_[2] is None for p_ in n[2][1]):
+            ar[n[1]] = len(n[2][1])
+    def un(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        return a
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2:
+                h = y[1][0]
+                if isinstance(h, tuple) and h[:1] == ("block",) and len(h) == 2:
+                    g = un(h)
+                    if g[:1] == ("seq",) and len(g[1]) >= 2 and all(isinstance(z, tuple) and z[:1] == ("id",) and z[1] in ar for z in g[1]) \
+                            and all(ar[z[1]] == 1 for z in g[1][1:]) and ar[g[1][0][1]] >= 1 and len(y[1]) - 1 >= ar[g[1][0][1]] \
+                            and not any(un(z)[:1] == ("post",) for z in y[1][1:]):
+                        k = ar[g[1][0][1]]
+                        e = ("seq", [g[1][0]] + list(y[1][1:1 + k]))
+                        for f_ in g[1][1:]: e = ("seq", [f_, ("block", e)])
+                        rest = list(y[1][1 + k:])
+                        return ("seq", [("block", e)] + rest) + y[2:] if rest else e
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    return [rw(n) for n in nodes]
+
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
     `k @ xs` は `xs ' k`。インタープリタも右(引く器)を先に評価するので、評価の順も同じ。"""
@@ -5093,7 +5136,7 @@ class Program:
         self.fns = {}          # 名前 → 仮引数の名前の並び
         self.chars = {}        # 名前 → 文字コード(文字の字面の定義 `newline : '\\n'`)
         self.consts = {}       # 名前 → 整数(字面だけの定義)
-        self.maybe_ids = {p_ for _, p_ in getattr(self, "destr_rest", ())} # 先に評価した葉の名前のうち、答えが `__` になりうる物。`[~xs]` の仮の名前は、器が尽きて 0 個でも本体が走るので `!_` になりうる
+        self.maybe_ids = set() # 先に評価した葉の名前のうち、答えが `__` になりうる物。`[~xs]` の仮の名前は、器が尽きて 0 個でも本体が走るので `!_` になりうる
         self.defaults = {}     # 名前 → (既定値の無い仮引数の数, [(仮引数の名前, 既定値の式)]) 既定値のある関数。呼び出しの側で、足りない実引数を既定値の式で埋める(expand_defaults)
         self.orules = {}       # 名前 → 右辺(終端の無い規則 `[a ~+ s]` `[a ~* k]` の定義。端点・歩幅が定数 Int のものだけ。使う所で式を置き直す)
         self.open_used = False # 終端の無い規則を作る式がある(実装の選択。運び方は gen_open_rule の注)
@@ -8349,6 +8392,7 @@ class Program:
         if k == "unwrap1": return True                  # 長さが1でなければ `!_`
         if k == "id":
             if n[1] == "__" or n[1] in self.maybe_ids: return True
+            if (self.cur_fn, n[1]) in DESTR_REST: return True      # `[~xs]` の仮の名前: 器が尽きて 0 個でも本体は走るので `!_` になりうる
             if n[1] in self.dyn: return self.maybe(self.dyn[n[1]])          # 起動で評価した定義の値が `__` になりうるか(セルには `__` の印のまま置く)
             return n[1] in self.consts and self.consts[n[1]] is None
         if k == "cmp": return True
@@ -8884,7 +8928,8 @@ class Program:
             for k, nm in enumerate(names):
                 mapping[nm] = ("block", ("bin", "'", ("id", fresh), ("lit", k)))
             if dflt: mapping[dflt] = ("block", ("bin", "'", ("id", fresh), ("post", "~", ("lit", len(names))))) if names else ("id", fresh)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
-            if dflt and not names: self.__dict__.setdefault("destr_rest", set()).add((fname, fresh))     # `[~xs]`: 数が来れば長さ 1 の器(原理8。fold_int_len が持ち上げる)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
+            if dflt and not names: self.__dict__.setdefault("destr_rest", set()).add((fname, fresh))
+            if dflt and not names and (fname, i) in USER_REST: DESTR_REST.add((fname, fresh))     # `[~xs]`: 数が来れば長さ 1 の器(原理8。fold_int_len が持ち上げる)      # 残り `~t` は `_dN ' k~`(k = 前の名前の数)。前に名前が無ければ器そのもの
             for j, nm in enumerate(back):
                 if nm in mapping or nm == dflt: raise AsmError("%s: 括りの中の名前が重なっています" % fname)
                 rr = mapping[dflt] if dflt else ("id", fresh)
@@ -9137,7 +9182,7 @@ class Program:
                             try: sz0 = self.size_of(sa, f)
                             except AsmError: sz0 = None
                             if sz0 is not None and self.kind(sa, env) in ("L", "S", "G"): mkc[nm] = (sz0[0], dict(sz0[1]), f)      # 新しい器の大きさ(定数 + 仮引数の長さ)
-                            params = ps or ["z"]
+                            params = ps or ["_mkz_"]      # 使わない仮引数(利用者の名前と重ならない綴り)
                             newdefs.append(("def", nm, ("lam", [("name", p, None) for p in params], sa)))
                             whole_ = a[0] == "block" and a[1][0] == "block" and a[1][1][0] == "block"      # `(~x)` の「丸ごと渡す」印は残す
                             a = ("block", ("seq", [("id", nm)] + ([("id", p) for p in ps] or [("lit", 0)])))
@@ -10674,6 +10719,8 @@ def generate(nodes, target="bare", *a, **k):
 
 R143_UNIT = ("block", ("id", "__"), "r143")
 SPEC_FAILED = [None]
+USER_REST = set()          # 利用者が書いた `[~xs]` だけの括りの仮引数の (関数, 位置)。処理系が作る補助の関数の括りは入れない
+DESTR_REST = set()         # `[~xs]` だけの括りの仮引数を直した (関数, 名前)。何度 Program を作り直しても残る(器が尽きて 0 個でも本体は走る)
 DESTR_FRESH = set()        # 括りの仮引数を直した名前(`_dN`)。この名前の仮引数は `!_` を受けても呼びが走る(g7_real)
 BUDGET_SLOTS = [4096]      # 上界が収束しない器を返す関数の置き場の見積もり(要素の数)。0 なら断る
 FOLDED_UNIT = ("block", ("id", "__"), "folded")      # fold_int_len が畳んで `!_` にした項(並びから消す印)
@@ -12842,7 +12889,7 @@ def pre_lower(nodes, layer=None):
             nm = "mkrow%d_q" % hk[0]
             while nm in taken: hk[0] += 1; nm = "mkrow%d_q" % hk[0]
             taken.add(nm)
-            helpers.append(("def", nm, ("lam", [("name", "z", None)], u)))
+            helpers.append(("def", nm, ("lam", [("name", "_mkz_", None)], u)))      # 使わない仮引数は、利用者の名前(`z` の関数など)と重ならない綴り
             return ("block", ("seq", [("id", nm), ("lit", 0)]))
         return tuple(wrap(y) if isinstance(y, (tuple, list)) else y for y in x)
     out = [nd if nd[0] == "def" else wrap(nd) for nd in out]
@@ -13243,7 +13290,7 @@ def const_param_fold(nodes):
                         if u[0] == "seq" and isinstance(u[1], list) and len(u[1]) >= 2 and not (unb(u[1][0])[:1] == ("id",) and unb(u[1][0])[1] in defs):
                             fv = sorted(used(u, set()))
                             hn = "%s$m%d" % (v_[0], len(helpers))
-                            helpers.append(("def", hn, ("lam", [("name", q, None) for q in fv] or [("name", "z", None)], u)))
+                            helpers.append(("def", hn, ("lam", [("name", q, None) for q in fv] or [("name", "_mkz_", None)], u)))
                             na.append(("block", ("seq", [("id", hn)] + ([("id", q) for q in fv] or [("lit", 0)]))))
                         else: na.append(lift(a))
                     return ("seq", [x[1][0]] + na) + tuple(x[2:])
@@ -13285,7 +13332,7 @@ def unwrap_last_mkrow(nodes):
     def zfree(x):
         if isinstance(x, list): return all(zfree(y) for y in x)
         if not isinstance(x, tuple): return True
-        return x != ("id", "z") and all(zfree(y) for y in x if isinstance(y, (tuple, list)))
+        return x != ("id", "_mkz_") and all(zfree(y) for y in x if isinstance(y, (tuple, list)))
     if not zfree(body): return nodes
     out = [nd for i, nd in enumerate(nodes) if i != hd[0]]
     k = out.index(nodes[idx[-1]])
@@ -14481,11 +14528,15 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = sign_interp.parse_source(src)
+        DESTR_REST.clear(); USER_REST.clear()                 # 前に読んだプログラムの `[~xs]` の名前を持ち越さない
+        USER_REST.update((n_[1], i_) for n_ in nodes_ if n_[0] == "def" and isinstance(n_[2], tuple) and n_[2][:1] == ("lam",)
+                         for i_, p_ in enumerate(n_[2][1] or []) if isinstance(p_, tuple) and p_[:1] == ("destr",) and not p_[1] and p_[2] and not (len(p_) > 3 and p_[3]))
         nodes_ = dedup_defs(nodes_, path)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = at_to_get(nodes_)                            # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
+        nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
