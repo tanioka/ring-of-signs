@@ -2148,6 +2148,28 @@ class FnGen:
     def load_list(self, n, rp, rl):
         """リスト・文字列を表す項 n の先頭の番地を rp へ、長さを rl へ。"""
         while n[0] == "block": n = n[1]
+        if n[0] == "nestdec":
+            # 平らな並び(長さの語・要素の語 …)を、入れ子の器の記述子の表 {ptr, len} へ組み直す。表は置き場(sub sp)に取る
+            sv_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(n[1], "x9", "x10")
+            finally: self.ext_ok = sv_
+            lp_, nx_, dn_, sk_ = [self.prog.label() for _ in range(4)]
+            self.emit("lsl x11, x10, #4", "表の大きさの上界(並びの語の数 × 16 バイト)"); self.emit("add x11, x11, #15"); self.emit("and x11, x11, #-16")
+            self.emit("sub sp, sp, x11", "記述子の表の置き場"); self.emit("mov x11, sp")
+            self.emit("mov x12, #0", "内側のリストの数"); self.emit("mov x14, #0", "並びの位置")
+            self.lines.append("%s:" % lp_)
+            self.emit("cmp x14, x10"); self.emit("b.hs %s" % dn_)
+            self.emit("ldr x15, [x9, x14, lsl #3]", "長さの語"); self.emit("add x14, x14, #1")
+            self.emit("sub x16, x10, x14"); self.emit("cmp x15, x16"); self.emit("csel x15, x16, x15, hi", "並びの残りを超えない")
+            self.emit("cbz x15, %s" % lp_, "長さ 0(要素が全部 `!_` で消えた)は入れ子の要素にならない")
+            self.prog.trap_used = True; self.prog.kind_trap = True
+            self.emit("cmp x15, #1"); self.emit("b.eq .Ltrap_kind", "長さ 1 の内側(`~[a b]` の b が `!_`): 処理系は入れ子をほどいて平らに積む。出す側は種類を変えられないので罠")
+            self.emit("add x16, x9, x14, lsl #3"); self.emit("lsl x17, x12, #4"); self.emit("add x17, x11, x17")
+            self.emit("stp x16, x15, [x17]", "{ptr, len}"); self.emit("add x12, x12, #1"); self.emit("add x14, x14, x15"); self.emit("b %s" % lp_)
+            self.lines.append("%s:" % dn_)
+            self.emit("mov %s, x11" % rp); self.emit("mov %s, x12" % rl)
+            self.alloca += 1
+            return
         if n[0] == "bin" and n[1] in ("==", "!==") and len(n) == 4: n = ("cmp", [n[2], n[3]], [n[1]])
         if n[0] == "cmp" and len(n[2]) == 1 and n[2][0] in ("==", "!==") and len(n[1]) == 2 and [self.prog.kind(o_, self.kinds) for o_ in n[1]] == ["L", "L"]:
             # Int のリストの `==`・`!==` の値: 成り立てば左の器、外れれば `!_`(長さ 0)
@@ -2761,7 +2783,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] in ("cases", "bin"):
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec"):
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_list(l, "x9", "x10")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
@@ -4323,6 +4345,11 @@ class FnGen:
             self.gen_cond(c[3], false_label); self.lines.append("%s:" % ok); return
         if self.prog.kind(c, self.kinds) == "C":
             self.gen_char_value(c); self.emit("cbz x0, %s" % false_label, "文字の `__` は U+0000"); return
+        if self.prog.kind(c, self.kinds) in WIDE:          # 器の条件(`⇥rest : …`): 空(`!_`)なら外れ、そうでなければ成り立つ(R128 の `&` の左と同じ)
+            sv_, self.ext_ok = self.ext_ok, True
+            try: self.load_list(c, "x9", "x10")
+            finally: self.ext_ok = sv_
+            self.emit("cbz x10, %s" % false_label, "空の器(`!_`)は外れ"); return
         self.gen(c)
         if self.mu(c):
             self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % false_label, "__ は偽")
@@ -5214,6 +5241,67 @@ def stack_str_nests(nodes):
             out.append(("def", nm, r)); out.append(("id", nm)); continue
         out.append(n)
     return out
+
+def nest_ret_encode(nodes):
+    """入れ子のリストを再帰で積んで返す関数(guide/list_cheat_sheet.md の `pairs`: `⇥rest : [a b] (pairs rest)`・`⇥a : ~[a b]`)。
+    返す行が「内側のリストの字面 `[x y]`(と `~[x y]`)と、自分への呼びを積む物」だけなら、内側のリストを
+    「長さ・要素」の平らな並び `(||[x y]||) x y` に直した関数 `f__nenc` を作り(平らなリストを返す再帰は出せる)、
+    外からの呼び `f …` は、その並びを入れ子の器(記述子の表)へ組み直す節点 `nestdec` にする(要素の `!_` が消えても長さの語が合う)"""
+    def un(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        return a
+    def inner(a):                                      # 内側のリストの字面 `[x y]`: 要素は器の字面でない
+        if not (isinstance(a, tuple) and a[:1] == ("block",) and len(a) == 2 and a[1][:1] == ("seq",) and len(a[1][1]) >= 2): return False
+        return all(isinstance(z, tuple) and z[:1] in (("id",), ("lit",)) for z in a[1][1])      # 要素は名前と字面だけ(長さの語のために2度読むので、呼びは置かない)
+    def cnt(a):                                        # 消えない要素の数 = Σ (x & 1 | 0)
+        e = None
+        for z in a[1][1]:
+            t = ("block", ("bin", "|", ("block", ("bin", "&", z, ("lit", 1))), ("lit", 0)))
+            e = t if e is None else ("block", ("bin", "+", e, t))
+        return e
+    def selfcall(a, f):
+        b = un(a[2]) if isinstance(a, tuple) and a[:2] == ("post", "~") else (un(a) if isinstance(a, tuple) and a[:1] == ("block",) else None)
+        return b is not None and b[:1] == ("seq",) and b[1] and b[1][0] == ("id", f)
+    def enc_row(v, f):                                 # 返す行を平らな並びへ。直せなければ None
+        if isinstance(v, tuple) and v[:1] == ("lift",) and inner(v[1]) and not any(w[:1] == ("id",) and w[1] in fnames for w in v[1][1][1]): return [cnt(v[1])] + list(v[1][1][1])
+        if isinstance(v, tuple) and v[:1] == ("seq",):
+            out, any_in = [], False
+            for z in v[1]:
+                if selfcall(z, f):
+                    b = un(z[2]) if z[:1] == ("post",) else un(z)
+                    out.append(("post", "~", ("block", ("seq", [("id", f + "__nenc")] + list(b[1][1:])))))
+                elif inner(z) and not any(w == ("id", f) or (w[:1] == ("id",) and w[1] in fnames) for w in z[1][1]): out += [cnt(z)] + list(z[1][1]); any_in = True
+                else: return None
+            return out if any_in else None
+        return None
+    enc = {}
+    fnames = {n[1] for n in nodes if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
+    for n in nodes:
+        if n[0] != "def" or not (isinstance(n[2], tuple) and n[2][:1] == ("lam",)): continue
+        f, lam = n[1], n[2]; body = lam[2]
+        rows = body[1] if isinstance(body, tuple) and body[:1] == ("cases",) else None
+        if rows is None: continue
+        new_rows = []
+        for c, v in rows:
+            e = enc_row(v, f)
+            if e is None: break
+            new_rows.append((c, ("seq", e)))
+        else:
+            enc[f] = ("def", f + "__nenc", ("lam", lam[1], ("cases", new_rows) + body[2:]) + lam[3:])
+    if not enc: return nodes
+    def rw(x, cur):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z, cur) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and y[1] and y[1][0][:1] == ("id",) and y[1][0][1] in enc and y[1][0][1] != cur:
+                return ("nestdec", ("block", ("seq", [("id", y[1][0][1] + "__nenc")] + list(y[1][1:]))))
+            return y
+        if isinstance(x, list): return [rw(z, cur) for z in x]
+        return x
+    out = []
+    for n in nodes:
+        if n[0] == "def" and n[1] in enc: continue        # 元の関数は外から呼ばれなくなる
+        out.append(rw(n, n[1] if n[0] == "def" else None))
+    return list(enc.values()) + out
 
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
@@ -8102,6 +8190,7 @@ class Program:
             if k == "cmp" and len(n[1]) == 2 and len(n[2]) == 1 and n[2][0] in ("==", "!==") and [self.kind(o_, env) for o_ in n[1]] == ["L", "L"]: return "L"
             if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
+        if k == "nestdec": return "N"
         if k == "prod":
             if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
             if self.list_values(n) is not None: return "L"
@@ -13732,7 +13821,11 @@ def funcify_def(nodes, name):
         if f in memo: return memo[f]
         memo[f] = True                                   # 再帰は仮に純粋と置く
         r = defs[f]
-        memo[f] = pure(r[2], set(p[1] for p in r[1] if isinstance(p, tuple) and len(p) > 1)) if r[0] == "lam" and r[1] is not None else pure(r, set())
+        def pnames_(p):                                # 仮引数の名前(括り `[a b ~rest]` は中の名前と残り)
+            if not (isinstance(p, tuple) and len(p) > 1): return []
+            if p[0] == "destr": return list(p[1]) + ([p[2]] if isinstance(p[2], str) else [])
+            return [p[1]] if isinstance(p[1], str) else []
+        memo[f] = pure(r[2], set(nm for p in r[1] for nm in pnames_(p))) if r[0] == "lam" and r[1] is not None else pure(r, set())
         return memo[f]
     def pure(x, bound):
         if isinstance(x, list): return all(pure(y, bound) for y in x)
@@ -14910,6 +15003,7 @@ def main(argv):
         nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
         nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = compose_named(nodes_)                        # 括った関数の名前の並び `(f g) 5` は左から当てる合成
+        nodes_ = nest_ret_encode(nodes_)                      # 入れ子のリストを再帰で積んで返す関数は、平らな並び(長さ・要素)で返して組み直す
         nodes_ = stack_str_nests(nodes_)                      # 文字列の入れ子に文字列を積む並びは、字面の積に直す
         nodes_ = spread_self_tail(nodes_)                     # 本体の並びの末尾の自分への呼びは、答えの器を並びへ積む(撒く形 `(f t)~` と同じ)
         nodes_ = struct_fn_fields(nodes_)                     # 欄に関数を置いた構造体を括りの仮引数へ渡す呼びは、欄の関数を持ち上げて特殊化する
@@ -14966,6 +15060,7 @@ def main(argv):
     except RecursionError:
         print("%s: 式が深すぎて読めません" % path, file=sys.stderr); return 1
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
+        if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr); return 1
     for fn_, why_ in LAST_INFOS: print("information: %s: %s" % (fn_, why_), file=sys.stderr)
     if bundle:
