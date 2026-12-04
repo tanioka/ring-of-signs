@@ -12974,51 +12974,104 @@ def inline_struct_ctor(nodes):
     return out if changed[0] else None
 
 def short_split_fold(nodes):
-    """器の分け `l / c` で、l の長さと c が字面で分かり 0 < ||l|| < c の物を l に畳んだ木(丈 ||l|| / c が 0: 空の群は余積の単位元として消え、
-    元の器が残る。type_system.md §3.2 の表)。畳む所が無ければ None"""
+    """器の分け `l / c`・繰り返し `l ^ c`(type_system.md §3.2 の表)で、l の要素と c が字面で分かる物を畳んだ木。
+    分けは、丈 ||l|| / c が 0(0 < ||l|| < c)なら空の群は余積の単位元として消えて元の器、1 以上なら群の入れ子の字面(余りは最後の群)。
+    繰り返しは c 個の l を並べた入れ子の字面。c ≤ 0 はどちらも `!_`。器を丸ごと受ける仮引数(`f : [~xs] ? xs / 2`)は、
+    どの呼びも同じ字面の器(数 x は要素 1 個の器 [x]、R24)を渡すなら、その要素で畳む。畳む所が無ければ None"""
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
         return x
-    def lit_len(x):
+    def ilit(y):
+        y = unb(y)
+        return isinstance(y, tuple) and y[0] == "lit" and len(y) == 2 and type(y[1]) is int
+    def nlit(y):
+        y = unb(y)
+        return isinstance(y, tuple) and y[0] == "lit" and len(y) == 2 and isinstance(y[1], (int, float)) and not isinstance(y[1], bool)
+    def lit_elems(x):
         x = unb(x)
-        if isinstance(x, tuple) and x and x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) >= 2 \
-                and all(unb(y)[0] == "lit" and isinstance(unb(y)[1], (int, float)) and not isinstance(unb(y)[1], bool) for y in x[1]): return len(x[1])
+        if isinstance(x, tuple) and x and x[0] in ("seq", "prod") and isinstance(x[1], list) and len(x[1]) >= 2 and all(nlit(y) for y in x[1]):
+            return [unb(y) for y in x[1]]
         return None
-    lens = {}; lits = {}
+    lits = {}
+    fdefs = {}
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] != "lam":
-            n_ = lit_len(d[2])
-            if n_ is not None: lens[d[1]] = n_; lits[d[1]] = unb(d[2])[1]
+            e_ = lit_elems(d[2])
+            if e_ is not None: lits[d[1]] = e_
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][0] == "lam" and isinstance(d[2][1], list) and len(d[2][1]) == 1:
+            p_ = d[2][1][0]
+            if isinstance(p_, tuple) and p_[0] == "destr" and p_[1] == [] and isinstance(p_[2], str) and not p_[3] and not p_[4]:
+                fdefs[d[1]] = p_[2]
+    # 器を丸ごと受ける口へ、どの呼びも同じ字面を渡す関数
+    seen, badf = {}, set()
+    def scan(x):
+        if isinstance(x, list):
+            for y in x: scan(y)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and len(unb(x[1][0])) == 2 and unb(x[1][0])[1] in fdefs:
+            f_ = unb(x[1][0])[1]
+            if len(x[1]) != 2: badf.add(f_)
+            else:
+                a_ = x[1][1]
+                v_ = lit_elems(a_) if lit_elems(a_) is not None else ([unb(a_)] if nlit(a_) else (lits.get(unb(a_)[1]) if unb(a_)[0] == "id" else None))
+                if v_ is None or (f_ in seen and seen[f_] != v_): badf.add(f_)
+                else: seen[f_] = v_
+                scan(a_)
+            return
+        if x[0] == "id" and len(x) == 2 and x[1] in fdefs: badf.add(x[1]); return
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): scan(y)
+    for nd in nodes: scan(nd[2] if nd[0] == "def" else (nd[1][2] if nd[0] == "export" and nd[1][0] == "def" else nd))
+    known_f = {f_: v_ for f_, v_ in seen.items() if f_ not in badf}
     hit = [False]
-    def ln(x):
+    def elems_of(x, bound, known):
         x = unb(x)
-        if x[0] == "id" and x[1] in lens: return lens[x[1]]
-        return lit_len(x)
-    def rw(x, bound):
-        if isinstance(x, list): return [rw(y, bound) for y in x]
+        if x[0] == "id":
+            if x[1] in known: return known[x[1]]
+            if x[1] in bound: return None
+            return lits.get(x[1])
+        return lit_elems(x)
+    def nest(groups):
+        return ("block", ("seq", [("block", ("seq", list(g_))) if len(g_) >= 2 else ("block", g_[0]) for g_ in groups]))
+    def rw(x, bound, known):
+        if isinstance(x, list): return [rw(y, bound, known) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam" and isinstance(x[1], list):
-            bound = bound | {p_[1] for p_ in x[1] if isinstance(p_, tuple) and len(p_) > 1 and isinstance(p_[1], str)}
-        if x[0] == "bin" and len(x) == 4 and x[1] == "/":
-            l_ = unb(x[2]); c_ = unb(x[3])
-            if not (l_[0] == "id" and l_[1] in bound):
-                L_ = ln(l_)
-                if L_ is not None and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool) and 0 < L_ < c_[1]:
-                    hit[0] = True; return x[2]
-                if L_ is not None and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool) and c_[1] <= 0:
-                    hit[0] = True; return ("id", "__")      # `r ≤ 0` は群の置き場が無いので `!_`
-        if x[0] == "bin" and len(x) == 4 and x[1] == "^":      # 器の繰り返し `[1 2] ^ 2`(右辺 Int 回次元を上げてコピー、type_system.md §3.2): 字面の器と字面の回数なら入れ子の字面
-            l_ = unb(x[2]); c_ = unb(x[3])
-            if not (l_[0] == "id" and l_[1] in bound) and c_[0] == "lit" and isinstance(c_[1], int) and not isinstance(c_[1], bool):
-                el_ = l_[1] if lit_len(l_) is not None else (lits.get(l_[1]) if l_[0] == "id" else None)
-                if el_ is not None and all(type(unb(y)[1]) is int for y in el_):
-                    if c_[1] <= 0: hit[0] = True; return ("id", "__")      # 0 回・負の回数は `!_`
-                    if 2 <= c_[1] <= 16:
-                        hit[0] = True
-                        return ("block", ("seq", [("block", ("seq", [unb(y) for y in el_])) for _ in range(c_[1])]))
-        return tuple(rw(y, bound) for y in x)
-    out = [rw(n, frozenset()) for n in nodes]
+            nm_ = set()
+            for p_ in x[1]:
+                if isinstance(p_, tuple) and p_[0] == "name" and isinstance(p_[1], str): nm_.add(p_[1])
+                elif isinstance(p_, tuple) and p_[0] == "destr":
+                    if isinstance(p_[2], str): nm_.add(p_[2])
+                    for q_ in (p_[1] if isinstance(p_[1], list) else []):
+                        if isinstance(q_, str): nm_.add(q_)
+                        elif isinstance(q_, tuple) and len(q_) > 1 and isinstance(q_[1], str): nm_.add(q_[1])
+            bound = bound | nm_; known = {k_: v_ for k_, v_ in known.items() if k_ not in nm_}
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("/", "^") and ilit(x[3]):
+            el_ = elems_of(x[2], bound, known); c_ = unb(x[3])[1]
+            single_ = unb(x[2])[0] == "id" and unb(x[2])[1] in known       # 口へ来た器(要素 1 個でも器)
+            if el_ is not None and (len(el_) >= 2 or single_):
+                L_ = len(el_)
+                if c_ <= 0: hit[0] = True; return ("id", "__")      # `r ≤ 0` は群の置き場が無いので `!_`
+                if x[1] == "/":
+                    if L_ < c_:
+                        if single_ and L_ < 2: return tuple(rw(y, bound, known) for y in x)      # 要素 1 個の器そのものは字面に書けない(`[5]` は 5)
+                        hit[0] = True; return x[2] if not single_ else ("block", ("seq", list(el_)))
+                    if c_ <= 16 and all(type(e_[1]) is int for e_ in el_):
+                        k_ = L_ // c_
+                        groups = [el_[i_ * k_:(i_ + 1) * k_] for i_ in range(c_ - 1)] + [el_[(c_ - 1) * k_:]]
+                        hit[0] = True; return nest(groups)
+                if x[1] == "^" and 2 <= c_ <= 16 and all(type(e_[1]) is int for e_ in el_):
+                    hit[0] = True; return nest([el_] * c_)
+        return tuple(rw(y, bound, known) for y in x)
+    out = []
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and d[1] in known_f:
+            d2 = ("def", d[1], ("lam", d[2][1], rw(d[2][2], frozenset(), {fdefs[d[1]]: known_f[d[1]]})) + tuple(d[2][3:])) + tuple(d[3:])
+            out.append(("export", d2) + tuple(nd[2:]) if nd[0] == "export" else d2)
+        else: out.append(rw(nd, frozenset(), {}))
     return out if hit[0] else None
 
 def unit_arg_ret_fold(nodes):
