@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-04 11:48 JST)
+# 仕様の例の充足率(2026-12-04 12:31 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -14,8 +14,8 @@
 | 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |
 | --- | --- | --- | --- | --- |
 | impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 65/65(100%) |
-| guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 63/67(94%)、断る 4 |
-| 合計 | 132 | 132/132(100%) | 132/132(100%) | 128/132(97%)、断る 4 |
+| guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 64/67(96%)、断る 3 |
+| 合計 | 132 | 132/132(100%) | 132/132(100%) | 129/132(98%)、断る 3 |
 
 率から外した例(食い違い・要確認): 7 個。
 
@@ -27,7 +27,6 @@
 | c35 | guide/list_cheat_sheet.md:76 | `pairs : [a b ~rest] ? ⏎ ⇥rest : [a b] (pairs rest) ⏎ ⇥a : ~[a b] ⏎  ⏎ pairs [1 2 3 4 5 6]` | `[[1, 2], [3, 4], [5, 6]]` | [[1, 2], [3, 4], [5, 6]] | [[1, 2], [3, 4], [5, 6]] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | r16 | guide/reference.md:632 | `length : [~xs] ? ⏎ ⇥!xs : 0 ⏎ ⇥1 + (length (xs ' 1~)) ⏎  ⏎ length 1 2 3` | `3` | !_ | !_ | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ | [要確認] 底で `length !_` の実引数が消え、関数に `+` が当たる。U 2026-11-16「関数に演算子が当たってる段階で !_」なら全体が `!_` |
 | r21 | guide/reference.md:678 | `map : f [h ~t] ? @f h  map f t ⏎  ⏎ map $[+ 2] [1 2 3 4]` | `[3, 4, 5, 6]` | [3, 4, 5, 6] | [3, 4, 5, 6] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
-| f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 42 | 42 | ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 m の中] |  |
 | f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | [3, 10, 20] | [3, 10, 20] | [3, 10, 20] | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
 | o10 | impl/syntax/operator_table.md:333 | `~1 2 3` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | [食い違い] guide/list_cheat_sheet.md の前置 ~ は1段上げる |
 | l02 | impl/type/list_model.md:264 | `[+] ([* 2,] 1 2 3 4 5)` | `[2, 4, 6, 8, 10]` | 30 | 30 | 30 | [食い違い] operator_table.md:115 は「器を渡すと畳む2項の点なしは並びを丸ごと受けて畳む」(答え 30) |
@@ -105,7 +104,7 @@
 | f02 | guide/function_guide.md:323 | `g : ⏎ ⇥⇥x ⏎ ⇥⇥y : x + 1 ⏎ ⇥⇥z : y + 1 ⏎ ⇥? x y z ⏎  ⏎ g 3` | `[3, 4, 5]` | 一致 | 一致 | 一致 |
 | f03 | guide/function_guide.md:328 | `add : a b ? a + b ⏎  ⏎ add 3 < 2 1` | `!_` | 一致 | 一致 | 一致 |
 | f04 | guide/function_guide.md:332 | `g : ⏎ ⇥⇥x ⏎ ⇥⇥y : x + 1 ⏎ ⇥⇥z : y + 1 ⏎ ⇥? x y z ⏎  ⏎ g 1 3 < 2` | `[1, 2, 3]` | 一致 | 一致 | 一致 |
-| f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 一致 | 一致 | 断る |
+| f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 一致 | 一致 | 一致 |
 | f06 | guide/function_guide.md:352 | `inc : x ? x + 1 ⏎ twice : f x ? @f (@f x) ⏎  ⏎ twice $inc 5` | `7` | 一致 | 一致 | 一致 |
 | f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | 違う | 違う | 違う |
 | k01 | impl/appendix/categorical_truth.md:147 | `2 < 3` | `2` | 一致 | 一致 | 一致 |
