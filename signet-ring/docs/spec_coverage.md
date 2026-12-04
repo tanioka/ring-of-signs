@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-04 09:28 JST)
+# 仕様の例の充足率(2026-12-04 10:09 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -13,9 +13,9 @@
 
 | 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |
 | --- | --- | --- | --- | --- |
-| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 57/65(88%)、断る 8 |
+| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 60/65(92%)、断る 5 |
 | guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 58/67(87%)、断る 9 |
-| 合計 | 132 | 132/132(100%) | 132/132(100%) | 115/132(87%)、断る 17 |
+| 合計 | 132 | 132/132(100%) | 132/132(100%) | 118/132(89%)、断る 14 |
 
 率から外した例(食い違い・要確認): 7 個。
 
@@ -34,9 +34,6 @@
 | r21 | guide/reference.md:678 | `map : f [h ~t] ? @f h  map f t ⏎  ⏎ map $[+ 2] [1 2 3 4]` | `[3, 4, 5, 6]` | [3, 4, 5, 6] | [3, 4, 5, 6] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 42 | 42 | ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 m の中] |  |
 | f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | [3, 10, 20] | [3, 10, 20] | [3, 10, 20] | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
-| k08 | impl/appendix/categorical_truth.md:195 | `[1 2 3] == [1 2 3]` | `[1, 2, 3]` | [1, 2, 3] | [1, 2, 3] | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
-| k09 | impl/appendix/categorical_truth.md:197 | `[1 2 3] == [1 2 4]` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
-| k10 | impl/appendix/categorical_truth.md:199 | `[1 2] == [1 2 3]` | `!_` | !_ | !_ | ASMERR t.sn: 出せません: 比較できるのは Int 同士か文字同士だけです(リスト・文字列の比べや、種類の違 |  |
 | n15 | impl/appendix/kan_extensions.md:412 | `[\|] [1 2 3]` | `1` | 1 | 1 | ASMERR t.sn: 出せません: まだ出せない形です(sec) | 「[\|] [a b c] は先頭」 |
 | n16 | impl/appendix/kan_extensions.md:412 | `[&] [1 2 3]` | `3` | 3 | 3 | ASMERR t.sn: 出せません: まだ出せない形です(sec) | 「[&] [a b c] は末尾」 |
 | n18 | impl/appendix/kan_extensions.md:415 | `z : n ? n > 0 & n ⏎  ⏎ \|\|[\| 0,] 1 (z 0) 3\|\|` | `3` | 3 | 3 | ASMERR t.sn: 出せません: 写像の点なし `[\| …,]` の実引数に、Int でない物(器・文字列・UIn |  |
@@ -128,9 +125,9 @@
 | k05 | impl/appendix/categorical_truth.md:183 | `3 = 3` | `3` | 一致 | 一致 | 一致 |
 | k06 | impl/appendix/categorical_truth.md:185 | `3 = 4` | `!_` | 一致 | 一致 | 一致 |
 | k07 | impl/appendix/categorical_truth.md:189 | `[1 2 3] = [1 2 3]` | `!_` | 一致 | 一致 | 一致 |
-| k08 | impl/appendix/categorical_truth.md:195 | `[1 2 3] == [1 2 3]` | `[1, 2, 3]` | 一致 | 一致 | 断る |
-| k09 | impl/appendix/categorical_truth.md:197 | `[1 2 3] == [1 2 4]` | `!_` | 一致 | 一致 | 断る |
-| k10 | impl/appendix/categorical_truth.md:199 | `[1 2] == [1 2 3]` | `!_` | 一致 | 一致 | 断る |
+| k08 | impl/appendix/categorical_truth.md:195 | `[1 2 3] == [1 2 3]` | `[1, 2, 3]` | 一致 | 一致 | 一致 |
+| k09 | impl/appendix/categorical_truth.md:197 | `[1 2 3] == [1 2 4]` | `!_` | 一致 | 一致 | 一致 |
+| k10 | impl/appendix/categorical_truth.md:199 | `[1 2] == [1 2 3]` | `!_` | 一致 | 一致 | 一致 |
 | e01 | impl/core/execution_model.md:80 | `add : x y ? x + y ⏎ add3 : add 3 ⏎  ⏎ add3 5` | `8` | 一致 | 一致 | 一致 |
 | n01 | impl/appendix/kan_extensions.md:407 | `[[+] 1 2]` | `3` | 一致 | 一致 | 一致 |
 | n02 | impl/appendix/kan_extensions.md:407 | `xs : [1 2] ⏎ [+] 1 xs~ 3` | `7` | 一致 | 一致 | 一致 |
