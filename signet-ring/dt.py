@@ -200,6 +200,9 @@ def main_():                                                  # CLI と同じ大
             v = parse_show(iv)
             if v is None: return False
             ls = src.rstrip('\n').split('\n'); last = ls[-1]; n_ = [0]
+            if ls and ls[-1].strip() == ']':                    # 最後の式が複数行にまたがる(`f [⏎⇥bar : 20⏎]`): 字下げの無い最後の始まりの行から括る
+                st_ = next((j for j in range(len(ls) - 1, -1, -1) if ls[j] and not ls[j][0].isspace() and ls[j].strip() != ']'), None)
+                if st_ is not None: last = '\n'.join(ls[st_:]); ls = ls[:st_] + [last]
             def walk(v, path):
                 if n_[0] > 40: return False
                 if isinstance(v, tuple) and v[:1] == ('s',):           # 文字列の葉: 1 文字ずつ比べる(strchk)
