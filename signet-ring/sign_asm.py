@@ -11319,10 +11319,22 @@ def key_lower(nodes):
                     break
                 if lastd(q):
                     rest = vals[i:]
+                    later_ = list(its[2 + ai_:])
+                    if later_:
+                        # operator_table.md 115 行(2026-11-21): 器を先に繋いで前から要素を取り、最後の括りは並びの残りを受ける。
+                        # 後ろの実引数(`pair [1 2 3] [10 20]` の [10 20])も残りへ繋ぐ。字面でない実引数が続く形は、まだ出さない
+                        for b_ in later_:
+                            ub_ = unb(b_); v_ = litv(b_, bound)
+                            if kind_ == "s" and ub_[0] == "lit" and isinstance(ub_[1], str) and not isinstance(ub_[1], sign_interp.Char): rest += list(ub_[1])
+                            elif kind_ != "s" and isinstance(v_, list) and all(isinstance(e, int) for e in v_): rest += v_
+                            elif kind_ != "s" and isinstance(v_, int): rest.append(v_)
+                            else: raise AsmError("器を繋いで %s の最後の括りの口へ残りを渡す呼びで、後ろの実引数が字面でない形はまだ出せません(operator_table.md の「器を先に繋いで前から要素を取る」)" % f_)
                     if kind_ == "s": new.append(("lit", "".join(rest)))
                     elif len(rest) >= 2: new.append(("block", ("seq", [tonode(e) for e in rest])))
                     else: new.append(tonode(rest[0]))                         # 長さ1の器は中身と同じ([x] ≅ x)
-                    i = len(vals); q += 1; break
+                    i = len(vals); q += 1
+                    if later_: return out + new                                 # 後ろの実引数は残りへ繋いだ
+                    break
                 if (f_, q) not in SPREAD_POS: ok = False; break             # 既定値の口など
                 e = vals[i]
                 new.append(("lit", sign_interp.Char(e)) if kind_ == "s" else tonode(e))

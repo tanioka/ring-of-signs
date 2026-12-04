@@ -2533,8 +2533,9 @@ def apply_spread(f, x):
         while i < len(items) and isinstance(f, Closure) and not f.variadic and f.params is not None and len(f.args) < len(f.params):
             k = len(f.args); sp = f.params[k]
             if sp[0] == "destr" and k == len(f.params) - 1:                      # 最後の括りの口: 残りを丸ごと
-                rest = items[i:]
-                f = apply(f, "".join(rest) if isinstance(x, str) else WLen(rest)); i = len(items); break
+                # operator_table.md 115 行・list_cheat_sheet.md(2026-11-21): 器を先に繋いで前から要素を取り、最後の括りは並びの残りを受ける。
+                # 後ろの実引数(`pair [1 2 3] [10 20]` の [10 20])も残りへ繋ぐので、並びの終わり(finalize)まで受けるのを待つ
+                f = _cp(f, rest_pend=(list(items[i:]), isinstance(x, str))); i = len(items); break
             f = apply(f, items[i]); i += 1
     finally: SPREAD_IN[0] = _si
     if i < len(items):
@@ -2543,7 +2544,21 @@ def apply_spread(f, x):
         # 字面からは決まらないので G-mix で断らず、実行時の自己責任(原理2)としてそのまま並べる
         return close(o, nogate=(id(x) in UNSEEN and UNSEEN[id(x)] is x))
     return f
+def rest_pend_bind(f):
+    """待っていた最後の括りの口へ、繋いだ残りを渡して呼ぶ"""
+    rest, txt = f.rest_pend
+    g = _cp(f, rest_pend=None)
+    _si = SPREAD_IN[0]; SPREAD_IN[0] = True
+    try: return apply(g, "".join(rest) if txt and all(isinstance(c, str) for c in rest) else WLen(rest))
+    finally: SPREAD_IN[0] = _si
 def apply(f, x):
+    if isinstance(f, Closure) and f.__dict__.get("rest_pend") is not None:      # 最後の括りが並びの残りを受けている途中: 後ろの実引数も繋ぐ
+        rest, txt = f.rest_pend
+        if is_unit(x): return f                                                   # 計算の `!_` は並びの単位で消える(V3)
+        if isinstance(x, str) and not isinstance(x, Char): add = [Char(c) for c in x]
+        elif isinstance(x, list) and not isinstance(x, (Struct, dict)): add = list(x)
+        else: add = [x]; txt = txt and isinstance(x, Char)
+        return _cp(f, rest_pend=(rest + add, txt))
     if spread_ok(f, x): return apply_spread(f, x)
     if isinstance(x, Lowered) and isinstance(f, Closure) and f.variadic and getattr(f, "foldop", None) != ",":      # 積の区間 `[,]` は積そのものの撒き(kan_extensions.md の注)
         # kan_extensions.md §3.7.4: 区間・点なし(可変長)へ撒く実引数(`xs~`)は、撒いた要素を書いた実引数として並べる
@@ -2578,6 +2593,7 @@ def apply(f, x):
 
 def finalize(v):                               # 可変長・デフォルト引数付きは列の終わりで実行
     if isinstance(v, Closure):
+        if v.__dict__.get("rest_pend") is not None: return finalize(rest_pend_bind(v))
         if v.variadic and v.args:
             if STRICT_GATES and v.__dict__.get("mapsec") and all(is_unit(a) and not isinstance(a, (list, Stream)) for a in v.args):
                 return _cp(v, args=[])                 # R95・R137(523e682): 写像の点なしが `!_` と分かる値だけを受けたら、何も受けていない関数(`v : [* 2,] w` の v は `[* 2,]`)

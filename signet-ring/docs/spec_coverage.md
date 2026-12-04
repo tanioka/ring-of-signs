@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-04 15:06 JST)
+# 仕様の例の充足率(2026-12-04 16:06 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -24,7 +24,7 @@
 | 番号 | 出どころ | プログラム | 仕様の答え | `--strict` | 既定 `--check-int` | コンパイラ | 注 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | r16 | guide/reference.md:632 | `length : [~xs] ? ⏎ ⇥!xs : 0 ⏎ ⇥1 + (length (xs ' 1~)) ⏎  ⏎ length 1 2 3` | `3` | !_ | !_ | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ | [要確認] 底で `length !_` の実引数が消え、関数に `+` が当たる。U 2026-11-16「関数に演算子が当たってる段階で !_」なら全体が `!_` |
-| f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | [3, 10, 20] | [3, 10, 20] | [3, 10, 20] | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
+| f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | 3 | 3 | 3 | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
 | o10 | impl/syntax/operator_table.md:333 | `~1 2 3` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | [食い違い] guide/list_cheat_sheet.md の前置 ~ は1段上げる |
 | l02 | impl/type/list_model.md:264 | `[+] ([* 2,] 1 2 3 4 5)` | `[2, 4, 6, 8, 10]` | 30 | 30 | 30 | [食い違い] operator_table.md:115 は「器を渡すと畳む2項の点なしは並びを丸ごと受けて畳む」(答え 30) |
 | t11 | impl/type/type_system.md:1823 | `~[1 2 3]` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | 「器に当てれば恒等」[食い違い] guide/list_cheat_sheet.md:27 は1段上げる |
