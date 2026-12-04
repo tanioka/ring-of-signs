@@ -3382,9 +3382,11 @@ def _val_name(v):
     return "Char" if isinstance(v, Char) else "Float" if isinstance(v, float) else "Int" if isinstance(v, int) else type(v).__name__
 def eq_box_gate(op, a, b):
     """categorical_truth.md §7.2(2026-11-12): `=`(と算術の `!=`)は Number 系の Atom・文字・Unicode・番地だけを比べる。
-    器(List・Struct・String ≅ List(Char))を渡すと中身は見ず `!_`、information で名指しする。器の比べは `==`。"""
+    器(List・Struct)を渡すと中身は見ず `!_`、information で名指しする。器の比べは `==`。
+    文字列・文字どうしは例外で、中身を比べる(type_system.md §4 の NOTE「文字列は例外で、比較演算子で比べられる」、裁定 2026-09-30)。"""
     if op not in ("=", "!=") or a is UNIT or b is UNIT: return False
     if _box_name(a) is None and _box_name(b) is None: return False
+    if isinstance(a, str) and isinstance(b, str): return False      # 文字列は例外で中身を比べる(type_system.md §4 の NOTE、裁定 2026-09-30。文字は1文字の文字列として比べる)
     note("container-equals", "器の比較に '%s' を使っています。左辺=%s, 右辺=%s(器は中身を見ないので `!_`。器を比べるなら `==`)" % (op, _val_name(a), _val_name(b)))
     return True
 def compare(op, a, b):
@@ -5461,9 +5463,8 @@ def _ev(n, env):
                     strict_gate("G3: 関数を含む括らない並びを , の直の被演算子にできません(括ります)")
                     out.append(fold_couple(vs))
                 else: out.append(fold_couple(vs))
-            elif STRICT_GATES and m[0] == "post" and m[1] == "~" and isinstance(_sv_ := ev(m[2], env), list) and not isinstance(_sv_, (Struct, dict, str)) \
-                    and not any(isinstance(e, Closure) for e in _sv_):
-                out.extend(e for e in _sv_ if not is_unit(e))         # 撒いた器は、その要素を並びの要素として揃いを見る(type_system.md §2「カンマの並び」の囲み。`1 , ys~ , 4` は `1 , 2 , 3 , 4`)
+            # `,` の辺の後置 `~` も1段下ろすだけ(list_model.md §3.2・operator_table.md・coproduct_resolver.md、2026-11-21「1階の並びに付けた `xs~` は `xs` と同じ値」)。
+            # 1階の器の要素を `,` の並びへ撒く読み(type_system.md §2 の囲み、2026-10-12)は 11-20 の μ の決まりより古い(designer_questions.md N15)
             elif STRICT_GATES:                                                     # R61・R124: 丸ごと残った関数は `_`(既定値の口だけが開いていれば埋める)
                 _e = comma_edge(ev(m, env), keep=True, defer=True)
                 if _e is DROPPED: dropped = True

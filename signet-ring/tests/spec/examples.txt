@@ -141,3 +141,6 @@ i02§impl/core/integer_overflow.md:345§0§0rFFFFFFFFFFFFFFFF + 0r01§「0(2^64 
 i03§impl/core/integer_overflow.md:350§!_§0xFFFFFFFFFFFFFFFF + 1§
 i04§impl/core/integer_overflow.md:393§!_§0xFFFFFFFFFFFFFF00 + 256§
 i05§impl/core/integer_overflow.md:398§!_§l : 10 20 30⏎l ' 9§
+t14§impl/type/type_system.md:1862§\a§\a = `a`§「文字と文字列の = は文字を1文字の文字列として比べる(真で、左辺を返す)」
+t15§impl/type/type_system.md:1862§`a`§`a` < `ab`§「片方が尽きたら短い方が小さい」
+t16§impl/type/type_system.md:1862§`ab`§`ab` < `b`§「最初に違う文字で決まる」
