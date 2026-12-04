@@ -5792,8 +5792,11 @@ class Program:
             v_ = u[1] if neg else u
             while v_[0] == "block" and len(v_) == 2: v_ = v_[1]
             if v_[0] == "lit" and len(v_) == 2 and type(v_[1]) in (int, float):
-                if it[0] == "block": return None      # 括った数の行: ソースの `[1] , [2.5]`(Float へ上がる)と、空白で積んだ数を前の段が積に入れた物(`(1 , [2.5 3.5]) 9` の 9、上がらない)が見分けられない
+                if it[0] == "block" and type(v_[1]) is not float: return None      # 括った Int の行(括った Float `[3.5]` はどちらに読んでも Float の行): ソースの `[1] , [2.5]`(Float へ上がる)と、空白で積んだ数を前の段が積に入れた物(`(1 , [2.5 3.5]) 9` の 9、上がらない)が見分けられない
                 rows.append([fb(-v_[1] if neg else v_[1])]); continue      # スカラーは Float へ上げた長さ 1 の行
+            if u[0] == "lift1" and n[0] == "prod" and u[1][:1] in (("lit",), ("neg",)):       # 長さ 1 の Int の行(前もって解いた字面の積だけが作る)
+                w_ = u[1][1][1] if u[1][0] == "neg" else u[1][1]
+                if type(w_) is int: rows.append([-w_ if u[1][0] == "neg" else w_]); nrow += 1; irow_[0] = True; continue
             if u[0] == "id" and u[1] in self.lists and u[1] in self.__dict__.get("flists", ()): rows.append(list(self.lists[u[1]][1])); nrow += 1; continue
             fv = self.flist_values(u) if u[0] in ("seq", "prod") else None
             if fv is not None: rows.append(list(fv)); nrow += 1; continue
@@ -11232,6 +11235,7 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
     GFXSZ[0] = tuple(display)
     CW = 4 if charset == "utf32" else 1
     REALDEV[0] = bool(real_dev or real_db); REALDB[0] = bool(real_db); real_dev = REALDEV[0]
+    if NEON[0]: nodes = pure_stack_fold(nodes) or nodes      # Float を含む字面だけの積・分け・繰り返しは、Float の道か決める前に解く(答えが Int なら Int の道)
     if NEON[0]:
         import sign_neon
         if sign_neon.main_needs_float(nodes):
@@ -13751,7 +13755,7 @@ def pure_stack_fold(nodes):
     vdefs, pfns = {}, {}
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
-            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
+            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096 or type(a[1]) is float and abs(a[1]) <= 1e6      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
             if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
@@ -13760,16 +13764,24 @@ def pure_stack_fold(nodes):
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
             if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
         return False
+    def has_float(a):
+        if isinstance(a, tuple) and a:
+            if a[0] == "lit": return type(a[1]) is float
+            if a[0] == "id" and a[1] in vdefs: return has_float(vdefs[a[1]][0][2])
+            return any(has_float(z) for z in a[1:] if isinstance(z, (tuple, list)))
+        if isinstance(a, list): return any(has_float(z) for z in a)
+        return False
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
+            if a[0] == "prod" and has_float(a): return True                  # Float を含む積(`[1.5 2.5] , [3.5]`)
             if a[0] == "id" and a[1] in vdefs: return vdefs[a[1]][1]
             if a[0] == "id" and a[1] in pfns: return pfns[a[1]][1]
             return any(has_split(z) for z in a[1:] if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_split(z) for z in a)
         return False
     for d_ in nodes:
-        if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and cnt_[d_[1]] == 1 and not (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",)) and pure(d_[2], set()):
+        if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and cnt_[d_[1]] == 1 and not d_[1].endswith("_q") and not (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",)) and pure(d_[2], set()):      # 処理系が作った名前(`lit1_q` ほか。括りを足してあり読んだままの木でない)は解かない
             vdefs[d_[1]] = (d_, has_split(d_[2]))
     def names(x, acc):
         if isinstance(x, str): acc.add(x)
@@ -13801,13 +13813,32 @@ def pure_stack_fold(nodes):
         try: return sign_interp.quiet_ev(y, env_)
         except (Exception, _Late): return None
         finally: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old)
+    def num(z): return type(z) in (int, float) and not (type(z) is float and (z != z or z in (float("inf"), float("-inf"))))
+    def litv(z): return ("lit", z) if z >= 0 else ("neg", ("lit", -z))
+    def flit_of(v):                                    # Float を含む値: 数・平らな数のリスト・数の行の入れ子(長さ 1 の Int の行は lift1)
+        if num(v): return litv(v)
+        if isinstance(v, list) and len(v) >= 2 and all(num(z) for z in v): return ("seq", [litv(z) for z in v])      # 括らない(括った Float の並びは Vector)
+        if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(num(z) for z in r) for r in v):
+            return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float else ("lift1", litv(r[0]))) for r in v])
+        return None
     def lit_of(v):
         if isinstance(v, list) and len(v) >= 2 and all(type(z) is int for z in v): return ("block", ("seq", [("lit", z) for z in v]))
         if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(type(z) is int for z in r) for r in v) and all(len(r) >= 2 or True for r in v):
             return ("prod", [("seq", [("lit", z) for z in r]) if len(r) >= 2 else ("lit", r[0]) for r in v])
         return None
+    def literal(a):
+        if isinstance(a, tuple) and a:
+            if a[0] == "lit": return True
+            if a[0] in ("block", "neg"): return len(a) == 2 and literal(a[1])
+            if a[0] in ("seq", "prod"): return isinstance(a[1], list) and all(literal(z) for z in a[1])
+        return False
     def fold(x, sh):
         y = unb(x)
+        if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod") and has_float(y) and pure(y, sh) and has_split(y) and not (y[0] == "prod" and literal(y)):
+            v = solve(y)
+            l_ = flit_of(v)
+            if l_ is not None: changed[0] = True; return l_
+            return x
         if isinstance(y, tuple) and y and y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and pure(y, sh) and has_split(y):
             v = solve(y)
             if isinstance(v, list) and not any(isinstance(r, list) for r in v) is False or isinstance(v, list):
@@ -15745,6 +15776,7 @@ def main(argv):
         except Exception: lay_ = None
         LAYER[0] = lay_
         def lower_all_(ns_):
+            ns_ = pure_stack_fold(ns_) or ns_                  # 字面だけの積・分け・繰り返しは、読んだままの木で処理系に解かせる(後の段が括りを足す前に)
             ns_ = pre_lower(ns_, lay_)
             ns_ = key_lower(ns_)
             ns_ = struct_lower(ns_, True)                      # 既定のモードも R26 の読み(裸の名前の鍵は欄の名前。2026-11-29)
