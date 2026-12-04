@@ -1289,6 +1289,13 @@ class FnGen:
             if rdev: self.lines.append("%s:" % de)
             if done: self.lines.append("%s:" % done)
             return
+        if k == "restz":
+            # `[~xs]` の口の数(器が尽きれば `!_`)を器として使う算術: xs が `!_` なら n[2](その項を `!_` に置いた式)、そうでなければ器と Int の算術で `!_`
+            bx_, dn_ = self.prog.label(), self.prog.label()
+            self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % bx_, "器(長さ 1)と Int の算術は `!_`")
+            self.gen(n[2]); self.emit("b %s" % dn_)
+            self.lines.append("%s:" % bx_); self.niche(); self.emit("mov x0, x13")
+            self.lines.append("%s:" % dn_); return
         if k == "post" and n[1] == "!" and len(n) == 3:
             # 後置 `!`(階乗)。負・`!_` は `!_`、Int(64 bit)の溢れ(21! 以上)も `!_`(integer_overflow.md・V5)
             if self.prog.kind(n[2], self.kinds) != "I": raise AsmError("階乗 `x!` の x が Int でない形はまだ出せません")
@@ -1690,6 +1697,41 @@ class FnGen:
         if op == "'": return self.gen_index(l, r)
         if op in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;", "^") and (self.map_result(l) or self.map_result(r) or self.itail0(l) or self.itail0(r)):
             # 【仕様】写像の答えは計算の答えの器で、長さ 1 でも器のまま(原理8)。器と Int の算術は `!_`(map_args)、比べは持ち上げて比べる
+            sl_, sr_ = self.prog.strip(l), self.prog.strip(r)
+            lz_ = sl_[0] == "lift1" and self.mu(sl_[1]) and not (self.map_result(r) or self.itail0(r))
+            rz_ = sr_[0] == "lift1" and self.mu(sr_[1]) and not (self.map_result(l) or self.itail0(l))
+            if lz_ or rz_:
+                # 持ち上げた Int が `!_` なら、器は空で `!_` そのもの(`[~xs]` の口に尽きた器を渡した時)。値の口の `!_` は消える(V3)ので、
+                # その項を `!_` に置いた式として計算する(`f : [~xs] ? xs + 1` の `f ([5] ' 1~)` は 1)。`!_` でなければ器と Int の算術で `!_`
+                box_, dn_ = self.prog.label(), self.prog.label()
+                U_ = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+                if lz_:
+                    self.gen(sl_[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % box_, "持ち上げた値が `!_` でなければ器")
+                    self.gen(("bin", op, U_, r)); self.emit("b %s" % dn_)
+                    self.lines.append("%s:" % box_)
+                    if self.prog.kind(r, self.kinds) in WIDE:
+                        o_, self.ext_ok = self.ext_ok, True
+                        try: self.load_list(r, "x9", "x10")
+                        finally: self.ext_ok = o_
+                    else: self.gen(r)
+                else:
+                    if self.prog.kind(l, self.kinds) in WIDE:
+                        o_, self.ext_ok = self.ext_ok, True
+                        try: self.load_list(l, "x9", "x10")
+                        finally: self.ext_ok = o_
+                        self.emit("mov x0, x10")
+                    else: self.gen(l)
+                    t_ = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t_), "左を預ける")
+                    nm_ = "_lzl%d" % t_; self.slot[nm_] = t_; self.kinds[nm_] = self.prog.kind(l, self.kinds) if self.prog.kind(l, self.kinds) not in WIDE else "I"
+                    if self.mu(l): self.prog.maybe_ids.add(nm_)
+                    self.gen(sr_[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.ne %s" % box_, "持ち上げた値が `!_` でなければ器")
+                    if self.prog.kind(l, self.kinds) in WIDE: self.niche(); self.emit("mov x0, x13")
+                    else: self.gen(("bin", op, ("id", nm_), U_))
+                    self.emit("b %s" % dn_)
+                    self.lines.append("%s:" % box_)
+                    self.free()
+                self.niche(); self.emit("mov x0, x13", "器と Int の算術は `!_`")
+                self.lines.append("%s:" % dn_); return
             for y_ in (l, r):                       # 項は書いた順に評価する(呼びの働きを残す)。答えは捨てる
                 if self.itail0(y_): y_ = self.prog.strip(y_)[2]
                 if self.prog.kind(y_, self.kinds) in WIDE:
@@ -2155,6 +2197,10 @@ class FnGen:
     def load_list(self, n, rp, rl):
         """リスト・文字列を表す項 n の先頭の番地を rp へ、長さを rl へ。"""
         while n[0] == "block": n = n[1]
+        if n[0] == "restk":
+            self.prog.trap_used = True; self.prog.kind_trap = True
+            self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_kind", "器が尽きた `[~xs]` の繰り返し・分けは数になる(処理系): 種類が実行時に変わるので罠")
+            return self.load_list(n[2], rp, rl)
         if n[0] == "nestdec":
             # 平らな並び(長さの語・要素の語 …)を、入れ子の器の記述子の表 {ptr, len} へ組み直す。表は置き場(sub sp)に取る
             sv_, self.ext_ok = self.ext_ok, True
@@ -8326,6 +8372,8 @@ class Program:
             if k == "bin" and [self.kind(n[2], env), self.kind(n[3], env)] == ["L", "L"]: return "L"      # Int のリストの構造比較: 成り立てば左の器
             return "C" if self.kind(first, env) == "C" else "I"
         if k == "nestdec": return "N"
+        if k == "restz": return "I"
+        if k == "restk": return self.kind(n[2], env)
         if k == "prod":
             if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
             if self.list_values(n) is not None: return "L"
@@ -8801,6 +8849,7 @@ class Program:
         if k == "promo": return self.maybe(n[1])
         if k == "neg": return self.maybe(n[1])
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
+        if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
         if k == "unwrap1": return True                  # 長さが1でなければ `!_`
         if k == "id":
             if n[1] == "__" or n[1] in self.maybe_ids: return True
@@ -9707,6 +9756,7 @@ class Program:
         return out
 
     def fold_int_len(self, guess=None):
+        cur_f_ = [None]
         """Int の仮引数 x(裸の口)の長さ `||x||` は 1(R24: `x ≅ [x]`。`!_` の実引数は口に入らず消える、V3)。長さで枝を分ける関数が
         Int だけを受けるとき(器を撒いて呼ばれた `a (9 4 5)` の a 9 など)、枝の条件を畳み、通らない枝(その再帰)を落とす。
         種類が決まったあとに呼ぶ。直す所が無ければ何もしない。"""
@@ -9731,11 +9781,26 @@ class Program:
             if isinstance(x, tuple) and x:
                 if x[0] == "bin" and len(x) == 4 and x[1] in ("*", "^", "/") and itail_(x[2], ps) and not itail_(x[3], ps):
                     l_ = self.strip(x[2])[2]                # 長さ 1 の器の繰り返し・分け(答えは器。原理8): 持ち上げてから
+                    if self.strip(l_)[:1] == ("id",) and (cur_f_[0], self.strip(l_)[1]) in DESTR_REST:
+                        # `[~xs]` の口の数: 器が尽きて xs が `!_` なら、処理系は `!_ * 3` を 3(数)にする。答えの種類が実行時に変わるので、その時は罠
+                        return ("block", ("restk", self.strip(l_), (x[0], x[1], ("lift1", self.strip(l_)), walk(x[3], ps))))
                     return (x[0], x[1], ("lift1", self.strip(l_)), walk(x[3], ps))
                 if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%", "<<", ">>", "&&", "||", ";;") and (itail_(x[2], ps) or itail_(x[3], ps))) \
                         or (x[0] == "neg" and len(x) == 2 and itail_(x[1], ps)) \
                         or (x[0] == "cmp" and len(x[1]) == 2 and len(x[2]) == 1 and x[2][0] in ("<", "<=", ">", ">=") and any(itail_(y, ps) for y in x[1])):
                     if all(self.strip(y)[0] in ("id", "lit", "neg", "bin") for y in (x[1:] if x[0] != "cmp" else x[1]) if isinstance(y, tuple)):
+                        ops_ = list(x[2:4]) if x[0] == "bin" else []
+                        z_ = [i_ for i_, y in enumerate(ops_) if isinstance(y, tuple) and itail_(y, ps) and self.strip(self.strip(y)[2])[:1] == ("id",)
+                              and (cur_f_[0], self.strip(self.strip(y)[2])[1]) in DESTR_REST]
+                        if x[0] == "bin" and len(z_) == 1:
+                            # 利用者の `[~xs]` の口(器が尽きて 0 個でも本体が走る): xs が `!_` なら器は空で `!_` そのもの。値の口の `!_` は消える(V3)ので、
+                            # その項を `!_` に置いた式(`f : [~xs] ? xs + 1` の `f ([5] ' 1~)` は 1)。`!_` でなければ器と Int の算術で `!_`
+                            v_ = self.strip(self.strip(ops_[z_[0]])[2])
+                            U_ = ("block", ("cmp", [("lit", 1), ("lit", 0)], ["<"]))
+                            e_ = list(x); e_[1 + 1 + z_[0]] = U_
+                            other_ = walk(ops_[1 - z_[0]], ps)
+                            e_[1 + 1 + (1 - z_[0])] = other_
+                            return ("restz", v_, tuple(e_))
                         return FOLDED_UNIT              # 器(長さ 1)と Int の算術・大小の比べは型どおり `!_`(原理8 の `(xs ' 1~) + 1`)
                 if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and self.strip(x[3])[:2] == ("post", "~") and not sc_(x[2], ps):
                     k3_ = self.strip(x[3])
@@ -9835,6 +9900,7 @@ class Program:
         for n in self.nodes:
             pk_ = (lambda f: [guess.get(f, {}).get(sp[1]) for sp in n[2][1]]) if guess is not None else (lambda f: self.pkind[f])
             if n[0] == "def" and n[1] in self.bodies and n[2][0] == "lam" and (guess is not None or n[1] in self.pkind) and n[2][1] is not None:
+                cur_f_[0] = n[1]
                 ps = {sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k in ("I", "C")} - locals_(n[2][2], set())
                 ints_.clear(); ints_.update({sp[1] for sp, k in zip(n[2][1], pk_(n[1])) if sp[0] == "name" and len(sp) > 2 and sp[2] is None and k == "I"} & ps)
                 dr_ = {p_ for (f_, p_) in getattr(self, "destr_rest", set()) if f_ == n[1]} & ints_
