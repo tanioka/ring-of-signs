@@ -5082,6 +5082,7 @@ def struct_args_by_name(nodes):
         if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and n[2][1]:
             sigs[n[1]] = n[2][1]; bodies[n[1]] = n[2][2]
         elif n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("struct",): structs[n[1]] = n[2]
+    extra = []
     def uses(x, nm):
         if isinstance(x, tuple): return x == ("id", nm) or any(uses(y, nm) for y in x[1:])
         if isinstance(x, list): return any(uses(y, nm) for y in x)
@@ -5102,6 +5103,22 @@ def struct_args_by_name(nodes):
                     if st is None or not (isinstance(p_, tuple) and p_[0] == "destr" and p_[1]): continue
                     fields = dict(st[1]) if all(isinstance(fl, tuple) and len(fl) == 2 for fl in st[1]) else None
                     if fields is not None and [k for k, _ in st[1]][:len(p_[1])] == list(p_[1]): continue          # 欄の順と仮引数の順が同じなら位置で合う(今までどおり)
+                    if fields is not None and not any(nm not in fields for nm in p_[1]) and not (len(p_) > 3 and p_[3]) and p_[2] and uses(bodies[f], p_[2]) \
+                            and len(ps) == 1:
+                        # 残り(`~o`)を本体で使う: 残りは渡した構造体(function_guide.md「~obj … 定義時に渡した構造体以下の構造体を保持したい場合に使う」、
+                        # 処理系も渡した構造体そのもの)。呼ぶ所ごとの複製で、本体の残りの名前を渡した構造体(字面か名前)に置く
+                        a_ = args[i]
+                        while isinstance(a_, tuple) and a_ and a_[0] == "block" and len(a_) == 2: a_ = a_[1]
+                        nm_ = "%s$st%d" % (f, len(extra))
+                        def sub_(z, o_=p_[2], v_=a_):
+                            if isinstance(z, list): return [sub_(w) for w in z]
+                            if not isinstance(z, tuple) or not z: return z
+                            if z == ("id", o_): return v_
+                            if z[0] == "lam": return z
+                            return tuple(sub_(w) if isinstance(w, (tuple, list)) else w for w in z)
+                        extra.append(("def", nm_, ("lam", [("destr", list(p_[1]), None) + tuple(p_[3:])], sub_(bodies[f]))))
+                        args[i] = ("block", ("seq", [fields[nm] for nm in p_[1]]) if len(p_[1]) > 1 else fields[p_[1][0]])
+                        return ("seq", [("id", nm_)] + args) + tuple(y[2:])
                     if fields is None or any(nm not in fields for nm in p_[1]) or (len(p_) > 3 and p_[3]) \
                             or (p_[2] and uses(bodies[f], p_[2])):
                         raise AsmError("構造体を括りの仮引数 `[%s]` へ欄の名前で渡す形のうち、残りを使う・構造体に無い名前・既定値のある物はまだ出せません [関数 %s]" % (" ".join(p_[1]), f))
@@ -5111,7 +5128,12 @@ def struct_args_by_name(nodes):
         if isinstance(x, list): return [rw(z) for z in x]
         return x
     if not sigs: return nodes
-    return [rw(n) for n in nodes]
+    out = [rw(n) for n in nodes]
+    if extra:                                          # 残りを使う関数で、全部の呼びを複製へ向けた物は落とす(本体の残りの名前は出せない)
+        moved_ = {e_[1].rsplit("$st", 1)[0] for e_ in extra}
+        live_ = extra + out
+        out = [n for n in out if not (n[0] == "def" and n[1] in moved_ and not any(m is not n and uses(m, n[1]) for m in live_))]
+    return extra + out
 
 def compose_sections(nodes):
     """点なしを並べた `[7 -] [* 5] 3` は、左の点なしから順に当てる合成(guide/reference.md §8: `[7 -] [* 5] 3` は 20)。
@@ -11127,7 +11149,7 @@ def _generate_loop(nodes, target, source, real_dev, fps):
                 nn_ = unit_arg_ret_fold(nodes)
                 if nn_ is None and getattr(p, "nodes", None) is not None: nn_ = unit_arg_ret_fold(p.nodes)      # 畳んだ後の節(実引数の `__` は種類を決めてから分かる)
                 if nn_ is not None: nodes = nn_; continue
-            if ("器の分け `l / n` は" in str(e) or "関数から返す器を、その関数の置き場に作る" in str(e)) and "shortsplit" not in done_:
+            if ("器の分け `l / n` は" in str(e) or "関数から返す器を、その関数の置き場に作る" in str(e) or "リスト・文字列・文字を値として使う形" in str(e)) and "shortsplit" not in done_:
                 done_.add("shortsplit")              # 仮引数がどの呼びでも同じ字面なら字面に置いてから、丈が 0 の器の分けを元の器に畳む
                 c_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))
                 nn_ = short_split_fold(c_ if c_ is not None else nodes)
