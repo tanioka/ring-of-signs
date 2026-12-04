@@ -2618,7 +2618,10 @@ def fill_pd(v):
     finally: NOFILL[0] = _nf
 
 def run_with(f, args):
-    for x in args: f = apply(f, x)
+    for i, x in enumerate(args):
+        if not isinstance(f, Closure):              # 器が口へ撒かれて答えが出た(`[^] : a b ? a` の `[1 2] ^ 2`、R142): 残りの実引数は答えのあとに積む
+            return stack([f] + list(args[i:]))      # (関数の呼び `f [1 2] 2` と同じ読み。前は数に実引数を当てようとして内部エラーで止まった)
+        f = apply(f, x)
     return finalize(f)
 
 def compose(f, g):                             # f g = 「f してから g」(左から実行)
