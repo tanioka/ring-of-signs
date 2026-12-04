@@ -1740,6 +1740,8 @@ class FnGen:
                 self.lines.append("%s:" % done)
                 for _ in range(nfree): self.free()
                 return
+        if op == "|" and self.prog.kind(l, self.kinds) == "C" and self.prog.char_const(l) == "unit":
+            return self.gen(r, tail)                    # 左はいつも `!_` の文字(`(\a - 97) | 5`): 答えは右
         if op == "|":                                   # 左が `__` でなければ左。右は要るときにだけ評価する
             aw = self.faware()
             lf = self.ureq(l); self.gen(l)
@@ -4308,6 +4310,14 @@ class FnGen:
             emit_imm(self.lines, "x0", ord(n[1]), "文字"); return
         if n[0] == "id" and n[1] in self.prog.chars and n[1] not in self.slot: emit_imm(self.lines, "x0", self.prog.chars[n[1]], "文字 " + n[1]); return
         if n[0] == "id" and n[1] in self.slot and self.kinds.get(n[1]) == "C": self.emit("ldr x0, [x29, #%d]" % self.off(self.slot[n[1]]), n[1]); return
+        if n[0] == "bin" and n[1] == "|" and len(n) == 4:
+            if self.prog.char_const(n[2]) == "unit": return self.gen_char_value(n[3])      # 左はいつも `!_`
+            done = self.prog.label()
+            self.gen_char_value(n[2])
+            if self.prog.kind(n[3], self.kinds) != "C" or not self.prog.maybe(n[2]) or isinstance(self.prog.char_const(n[2]), int): return      # 左が `!_` になりえない(kind が確かめた)
+            self.emit("cbnz x0, %s" % done, "左の文字が __ でなければ左が答え")
+            self.gen_char_value(n[3])
+            self.lines.append("%s:" % done); return
         if n[0] == "bin" and n[1] == "+" and self.prog.kind(n[2], self.kinds) == "C" and self.prog.kind(n[3], self.kinds) == "C":
             unit, done = self.prog.label(), self.prog.label()
             self.gen_char_value(n[3]); t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "右の文字")
@@ -7762,6 +7772,13 @@ class Program:
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):
             return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
+        if k == "bin" and n[1] == "|" and len(n) == 4 and "C" in (self.kind(n[2], env), self.kind(n[3], env)):
+            kl_, kr_ = self.kind(n[2], env), self.kind(n[3], env)
+            cl_ = self.char_const(n[2]) if kl_ == "C" else None
+            if cl_ == "unit": return kr_                     # 左がいつも `!_` の文字(`\a - 97` は U+0000 = `!_`、value_representation.md §3.1): 答えは右
+            if kl_ == kr_ == "C": return "C"                 # 文字 | 文字: 左が `!_` でなければ左、`!_` なら右
+            if kl_ in ("C", "I") and (isinstance(cl_, int) or not self.maybe(n[2])): return kl_      # 左が `!_` になりえない: 答えはいつも左
+            raise AsmError("`a | b` で、左が `!_` になりうる文字(または数)と、種類の違う右を並べる形はまだ出せません(答えの種類が実行で決まる)")
         if k == "bin" and n[1] == "+" and self.kind(n[2], env) == "C" and self.kind(n[3], env) == "C": return "C"      # Char + Char は文字コードの和(範囲の外は __)
         if k == "bin" and n[1] in ("+", "-") and self.kind(n[2], env) == "C" and self.kind(n[3], env) in ("I", "?"): return "C"      # Char ± Int は Char(`0u30 + n`。範囲の外は __)
         if k == "bin" and n[1] in ("+", "-") and getattr(self, "_solving", False) and self.kind(n[2], env) == "?" and self.kind(n[3], env) in ("I", "?") \
@@ -8227,6 +8244,21 @@ class Program:
                 return any(walk(y) for y in x if isinstance(y, (tuple, list)))
             r = self._keep_units = walk(self.nodes)
         return r
+
+    def char_const(self, n):
+        """文字の項 n が字面だけで決まるなら、その符号位置(域の外・U+0000 なら "unit")。決まらなければ None。"""
+        n = self.strip(n)
+        if n[0] == "lit" and isinstance(n[1], Char) and len(n) == 2: return ord(n[1]) if char_ok(ord(n[1])) else "unit"
+        if n[0] == "id" and n[1] in getattr(self, "chars", {}): return self.chars[n[1]]
+        if n[0] == "bin" and len(n) == 4 and n[1] in ("+", "-"):
+            c_ = self.char_const(n[2])
+            if c_ is None: return None
+            if c_ == "unit": return "unit"
+            r_ = self.strip(n[3])
+            if r_[0] == "lit" and isinstance(r_[1], int) and not isinstance(r_[1], bool):
+                o_ = c_ + r_[1] if n[1] == "+" else c_ - r_[1]
+                return o_ if char_ok(o_) else "unit"      # 域の外と U+0000 は `!_`(value_representation.md §3.1)
+        return None
 
     def maybe(self, n):
         """n の値は `__` になりうるか(静的な見積もり。外れる側に倒さない)。

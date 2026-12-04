@@ -133,8 +133,9 @@ def main_():                                                  # CLI と同じ大
             if len(iv) == 2 and iv[0] == '\\': return iv
             if not (len(iv) >= 2 and iv[0] == '`' and iv[-1] == '`'): return None
             body = iv[1:-1]
-            if '`' in body or '\\' in body: return None
-            if body.isascii() and S0.get((src, strict)) == body.encode('ascii'): return iv      # 答えの番地の x1 バイトが文字列そのもの(出す側の文字列はバイトの並び)
+            if '\\' in body: return None
+            if body.isascii() and S0.get((src, strict)) == body.encode('ascii'): return iv
+            if '`' in body: return None                      # 1 文字ずつの読み直しは、綴りの中の ` を区切りと取り違えるのでしない(答えのバイトで比べた物だけ)      # 答えの番地の x1 バイトが文字列そのもの(出す側の文字列はバイトの並び)
             for k in range(len(body)):
                 s2 = '\n'.join(ls[:-1] + ['(%s) \' %d' % (last, k)]) + '\n'
                 a = asm(s2, strict)

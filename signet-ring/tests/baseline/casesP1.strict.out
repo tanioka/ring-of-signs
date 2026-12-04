@@ -80,3 +80,29 @@ v3: strict=[1.0, 0.5, 2.5] default=[1.0, 0.5, 2.5] sasm=[1.0, 0.5, 2.5]
 v4: strict=[1.0, 2.5, 2.5, 0.5] default=[1.0, 2.5, 2.5, 0.5] sasm=[1.0, 2.5, 2.5, 0.5]
 v5: strict=[1.0, 2.5, 2.5, 0.5, 2.5, 2.5] default=[1.0, 2.5, 2.5, 0.5, 2.5, 2.5] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
 v6: strict=[1.0, 2.5, 2.5, 0.5, 2.5, 7.0, 2.5, 2.5, 2.5] default=[1.0, 2.5, 2.5, 0.5, 2.5, 7.0, 2.5, 2.5, 2.5] sasm=[1.0, 2.5, 2.5, 0.5, 2.5, 7.0, 2.5, 2.5, 2.5]
+ch1: strict=5            default=5            sasm=5             
+ch2: strict=\a           default=\a           sasm=\a            
+ch3: strict=\a           default=\a           sasm=\a            
+ch4: strict=\z           default=\z           sasm=\z            
+ch5: strict=\q           default=\q           sasm=\q            
+ch6: strict=\z           default=\z           sasm=\z            
+ch7: strict=\           default=\           sasm=\            
+ch8: strict=\b           default=\b           sasm=\b            
+ch9: strict=\a           default=\a           sasm=\a            
+ch10: strict=\z           default=\z           sasm=\z            
+ch11: strict=\b           default=\b           sasm=\b            
+ch12: strict=``a`         default=``a`         sasm=``a`          
+ch13: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: `a | b` で、左が `!_` になりうる文字(または数)と、種類の違う右を並べる形はまだ  <<<
+ch14: strict=\`           default=\`           sasm=\`            
+ch15: strict=\a           default=\a           sasm=\a            
+ch16: strict=!_           default=!_           sasm=!_            
+ch17: strict=\a           default=\a           sasm=\a            
+ch18: strict=\{           default=\{           sasm=\{            
+ch19: strict=`ab`         default=`ab`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+ch20: strict=`ab`         default=`ab`         sasm=`ab`          
+ch21: strict=`bc`         default=`bc`         sasm=`bc`          
+ch22: strict=``a`         default=``a`         sasm=``a`          
+ch23: strict=``a`         default=``a`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+ch24: strict=``a`         default=``a`         sasm=``a`          
+ch25: strict=``b`         default=``b`         sasm=``b`          
+ch26: strict=\`           default=\`           sasm=\`            
