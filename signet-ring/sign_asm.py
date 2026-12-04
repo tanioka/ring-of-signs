@@ -10385,7 +10385,7 @@ class Program:
         if ex0 and self.kind(ex0[-1], {}) == "L" and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
         self.deep_check = set()
-        if target == "linux" and DEPTH_CHECK[0] and PAR[0] is None:
+        if target in ("linux", "bare") and DEPTH_CHECK[0] and PAR[0] is None:
             edges = {}
             def refs(x, out):
                 if isinstance(x, tuple):
@@ -11222,6 +11222,18 @@ def generate(nodes, target="bare", *a, **k):
     """_generate_core の出力に、linux 用の SIGSEGV の受け皿を足す(Linux の標準の入口 `_start` の直後で sigaltstack + rt_sigaction)。
     深い再帰でスタックが尽きたとき、黙って SIGSEGV で落ちずに、1 行の知らせを標準エラーに出して終了コード 1 で終わる(処理系は落ちない、の方針。設計者の答え待ち: 質問書 14)。"""
     text = _generate_core(nodes, target, *a, **k)
+    if target == "bare" and "_sign_deep" in text and "\n_.main:\n" in text:
+        # 素の的(エミュレータ・OS の無い所)の深さの上限(V10): 起動の sp から SIGN_BARE_STACK バイト(既定 8 MiB。linux の既定の RLIMIT_STACK と同じ)までを使う。知らせは出せないので、答えを `!_` にするだけ
+        lim = int(os.environ.get("SIGN_BARE_STACK", str(8 << 20)))
+        init = ["\tadrp x9, _sign_stack_limit  // 深さの上限(V10): 最初に入った時の sp から決める", "\tadd x9, x9, :lo12:_sign_stack_limit", "\tldr x10, [x9]",
+                "\tcbnz x10, 1f", "\tmov x10, sp", "\tmovz x11, #%d" % (lim & 0xffff), "\tmovk x11, #%d, lsl #16" % ((lim >> 16) & 0xffff), "\tsub x10, x10, x11", "\tstr x10, [x9]", "1:"]
+        text = text.replace("\n_.main:\n", "\n_.main:\n" + "\n".join(init) + "\n", 1)
+        code = ["", "\t.text", "_sign_deep:  // 入口で限界を越えた: `!_` を返す(素の的は知らせを出す所が無い)"]
+        if "\n_sign_rowjump:" in text:
+            code += ["\tadrp x9, _sign_rowjb", "\tadd x9, x9, :lo12:_sign_rowjb", "\tldr x10, [x9, #96]",
+                     "\tcbnz x10, _sign_rowjump  // 行の中: 走っている行まで抜けて、その行の答えを `!_` にする(V10)"]
+        code += ["\tmovz x0, #0x8000, lsl #48  // !_", "\tret", "", "\t.section .bss", "\t.balign 8", "_sign_stack_limit:", "\t.skip 8", "\t.text", ""]
+        return text.rstrip("\n") + "\n" + "\n".join(code) + "\n"
     if target != "linux" or "\n_start:\n" not in text: return text
     n = len(_SEGV_MSG)
     deep = "_sign_deep" in text
