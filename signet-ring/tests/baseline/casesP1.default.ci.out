@@ -256,7 +256,7 @@ bt30: strict=``ab`        default=``ab`        sasm=``ab`
 bt31: strict=`bc`         default=`bc`         sasm=`bc`          
 bt32: strict=\`           default=\`           sasm=\`            
 bt33: strict=``a`         default=``a`         sasm=``a`          
-bt34: strict=`bb`         default=`bb`         sasm=ASMERR t.sn: 出せません: 文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません  <<<
+bt34: strict=`bb`         default=`bb`         sasm=`bb`          
 bt35: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
 bt36: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
 bt37: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(sec)   <<<
@@ -441,3 +441,19 @@ pv5: strict=[1.5, 2.5]   default=[1.5, 2.5]   sasm=[1.5, 2.5]
 pv6: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
 pv7: strict=[9]          default=[9]          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 整数でない字面  <<<
 pv8: strict=[[1.5], [1, 2], [9]] default=[[1.5], [1, 2], [9]] sasm=[[1.5], [1, 2], [9]]
+pc1: strict=`bb`         default=`bb`         sasm=`bb`          
+pc2: strict=`bc3`        default=`bc3`        sasm=`bc3`         
+pc3: strict=`ab1`        default=`ab1`        sasm=`ab1`         
+pc4: strict=`abc5`       default=`abc5`       sasm=`abc5`        
+pc5: strict=\`           default=\`           sasm=\`            
+pc6: strict=``a`         default=``a`         sasm=``a`          
+pc7: strict=\b           default=\b           sasm=\b            
+pc8: strict=\b           default=\b           sasm=\b            
+pc9: strict=`bc`         default=`bc`         sasm=`bc`          
+pc10: strict=`x1y`        default=`x1y`        sasm=`x1y`         
+pc11: strict=3            default=3            sasm=3             
+pc12: strict=`a1`         default=`a1`         sasm=`a1`          
+pc13: strict=`a1`         default=`a1`         sasm=`a1`          
+pc14: strict=`1a`         default=`1a`         sasm=`1a`          
+pc15: strict=`ab`         default=`ab`         sasm=`ab`          
+pc16: strict=`2.5a`       default=`2.5a`       sasm=`2.5a`        
