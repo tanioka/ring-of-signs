@@ -106,3 +106,18 @@ ch23: strict=``a`         default=``a`         sasm=ASMERR t.sn: 出せません
 ch24: strict=``a`         default=``a`         sasm=``a`          
 ch25: strict=``b`         default=``b`         sasm=``b`          
 ch26: strict=\`           default=\`           sasm=\`            
+sp1: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+sp2: strict=2            default=2            sasm=2             
+sp3: strict=2            default=2            sasm=2             
+sp4: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: 器の分け `l / n` は、器の長さと n が出す時に分かり、長さが n 以上の時だけ出せま  <<<
+sp5: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
+sp6: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+sp7: strict=[[1], [2]]   default=[[1], [2]]   sasm=[[1], [2]]    
+sp8: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+sp9: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+sp10: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+sp11: strict=!_           default=!_           sasm=!_            
+sp12: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器の分け `l / n` は、器の長さと n が出す時に分かり、長さが n 以上の時だけ出せま  <<<
+sp13: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=ASMERR t.sn: 出せません: 器の分け `l / n` は、器の長さと n が出す時に分かり、長さが n 以上の時だけ出せま  <<<
+sp14: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+sp15: strict=[[1, 2], [4], [5], [6]] default=[[1, 2], [4], [5], [6]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
