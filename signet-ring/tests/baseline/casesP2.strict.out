@@ -87,17 +87,17 @@ z86: strict=2            default=2            sasm=2
 z87: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 z88: strict=[[1, 2], [3, 4], [7, 8]] default=[[1, 2], [3, 4], [7, 8]] sasm=[[1, 2], [3, 4], [7, 8]]
 z89: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
-z90: strict=[[1, 2], [3, 4], [7]] default=[[1, 2], [3, 4], [7]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを後置 `~` で下ろして並べる形はまだ出せません(後置 `~` は1段下ろす)  <<<
+z90: strict=[[1, 2], [3, 4], [7]] default=[[1, 2], [3, 4], [7]] sasm=[[1, 2], [3, 4], [7]]
 z91: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
-z92: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
-z93: strict=[[9], [1, 2, 3]] default=[[9], [1, 2, 3]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
-z94: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
-z95: strict=[[1, 2, 3], [1, 2, 3]] default=[[1, 2, 3], [1, 2, 3]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+z92: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=[[1, 2, 3], [9]]
+z93: strict=[[9], [1, 2, 3]] default=[[9], [1, 2, 3]] sasm=[[9], [1, 2, 3]]
+z94: strict=[[1, 2, 3], [9]] default=[[1, 2, 3], [9]] sasm=[[1, 2, 3], [9]]
+z95: strict=[[1, 2, 3], [1, 2, 3]] default=[[1, 2, 3], [1, 2, 3]] sasm=[[1, 2, 3], [1, 2, 3]]
 z96: strict=1            default=1            sasm=1             
 z97: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
-z98: strict=[[1, 2, 3], [7, 8]] default=[[1, 2, 3], [7, 8]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+z98: strict=[[1, 2, 3], [7, 8]] default=[[1, 2, 3], [7, 8]] sasm=[[1, 2, 3], [7, 8]]
 z99: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
-z100: strict=[[1, 2, 3], [7]] default=[[1, 2, 3], [7]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを後置 `~` で下ろして並べる形はまだ出せません(後置 `~` は1段下ろす)  <<<
+z100: strict=[[1, 2, 3], [7]] default=[[1, 2, 3], [7]] sasm=[[1, 2, 3], [7]]
 z101: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
 z102: strict=[[1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [9]]
 z103: strict=[[9], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2]] sasm=[[9], [1, 2], [1, 2]]
@@ -107,7 +107,7 @@ z106: strict=2            default=2            sasm=2
 z107: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 z108: strict=[[1, 2], [1, 2], [7, 8]] default=[[1, 2], [1, 2], [7, 8]] sasm=[[1, 2], [1, 2], [7, 8]]
 z109: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
-z110: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを後置 `~` で下ろして並べる形はまだ出せません(後置 `~` は1段下ろす)  <<<
+z110: strict=[[1, 2], [1, 2], [7]] default=[[1, 2], [1, 2], [7]] sasm=[[1, 2], [1, 2], [7]]
 z111: strict=[[5], [5]]   default=[[5], [5]]   sasm=[[5], [5]]    
 z112: strict=[[5], [5], [9]] default=[[5], [5], [9]] sasm=[[5], [5], [9]]
 z113: strict=[[9], [5], [5]] default=[[9], [5], [5]] sasm=[[9], [5], [5]]
@@ -203,13 +203,13 @@ y42: strict=[[1, 4], [9]] default=[[1, 4], [9]] sasm=[[1, 4], [9]]
 y43: strict=3            default=3            sasm=3             
 y44: strict=4            default=4            sasm=4             
 y45: strict=[1, 4, 2]    default=[1, 4, 2]    sasm=[1, 4, 2]     
-v1: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] sasm=ASMERR t.sn: 出せません: 入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形 `[1 [2 [3   <<<
-v2: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] sasm=ASMERR t.sn: 出せません: 入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形 `[1 [2 [3   <<<
-v3: strict=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=ASMERR t.sn: 出せません: 入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形 `[1 [2 [3   <<<
-v4: strict=[[1, 2], [4], [5], [6], [9]] default=[[1, 2], [4], [5], [6], [9]] sasm=ASMERR t.sn: 出せません: 入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形 `[1 [2 [3   <<<
-v5: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: 入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形 `[1 [2 [3   <<<
+v1: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]]
+v2: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2], [9]]
+v3: strict=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[9], [1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
+v4: strict=[[1, 2], [4], [5], [6], [9]] default=[[1, 2], [4], [5], [6], [9]] sasm=[[1, 2], [4], [5], [6], [9]]
+v5: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 v6: strict=5            default=5            sasm=5             
-v7: strict=[7]          default=[7]          sasm=ASMERR t.sn: 出せません: 入れ子の深さが揃っていません(同じ段に、入れ子とそうでない要素が混ざる形 `[1 [2 [3   <<<
+v7: strict=[7]          default=[7]          sasm=[7]           
 v8: strict=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] default=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]] sasm=[[1, 2], [1, 2], [1, 2], [1, 2], [1, 2]]
 s1: strict=[1, 2, 1, 2] default=[1, 2, 1, 2] sasm=[1, 2, 1, 2]  
 s2: strict=[1, 2, 3, 4] default=[1, 2, 3, 4] sasm=[1, 2, 3, 4]  
@@ -235,19 +235,19 @@ fn3: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]
 fn4: strict=2.5          default=2.5          sasm=2.5           
 fn5: strict=!_           default=!_           sasm=!_            
 fn6: strict=2            default=2            sasm=2             
-fn7: strict=[[1.0], [2.5, 3.5], [9]] default=[[1.0], [2.5, 3.5], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn8: strict=[[9], [1.0], [2.5, 3.5]] default=[[9], [1.0], [2.5, 3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 入れ子のリスト  <<<
-fn9: strict=[[1.0], [2.5, 3.5], [9]] default=[[1.0], [2.5, 3.5], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn10: strict=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]] sasm=ASMERR t.sn: 出せません: NEON: 定義の無い関数 lit1_q / Float の道: 入れ子のリストを空白で並べて  <<<
-fn11: strict=[1.0, 2.5, 3.5] default=[1.0, 2.5, 3.5] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fn7: strict=[[1.0], [2.5, 3.5], [9]] default=[[1.0], [2.5, 3.5], [9]] sasm=[[1.0], [2.5, 3.5], [9]]
+fn8: strict=[[9], [1.0], [2.5, 3.5]] default=[[9], [1.0], [2.5, 3.5]] sasm=[[9], [1.0], [2.5, 3.5]]
+fn9: strict=[[1.0], [2.5, 3.5], [9]] default=[[1.0], [2.5, 3.5], [9]] sasm=[[1.0], [2.5, 3.5], [9]]
+fn10: strict=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5], [1.0], [2.5, 3.5]]
+fn11: strict=[1.0, 2.5, 3.5] default=[1.0, 2.5, 3.5] sasm=[1.0, 2.5, 3.5]
 fn12: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
 fn13: strict=3.5          default=3.5          sasm=3.5           
 fn14: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
 fn15: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
-fn16: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=ASMERR t.sn: 読めません(TypeError): unhashable type: 'list'   <<<
+fn16: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
 fn17: strict=!_           default=!_           sasm=!_            
-fn18: strict=[2.5, 3.5, 7.0] default=[2.5, 3.5, 7.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
-fn19: strict=[1.0, 7.0]   default=[1.0, 7.0]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
+fn18: strict=[2.5, 3.5, 7.0] default=[2.5, 3.5, 7.0] sasm=[2.5, 3.5, 7.0]
+fn19: strict=[1.0, 7.0]   default=[1.0, 7.0]   sasm=[1.0, 7.0]    
 fn20: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 比較できるのは  <<<
 fn21: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 fn22: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
@@ -255,19 +255,19 @@ fn23: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]
 fn24: strict=1.5          default=1.5          sasm=1.5           
 fn25: strict=2.0          default=2.0          sasm=2.0           
 fn26: strict=2            default=2            sasm=2             
-fn27: strict=[[1.5, 2.0], [1.5, 2.0], [9]] default=[[1.5, 2.0], [1.5, 2.0], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
-fn28: strict=[[9], [1.5, 2.0], [1.5, 2.0]] default=[[9], [1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
-fn29: strict=[[1.5, 2.0], [1.5, 2.0], [9]] default=[[1.5, 2.0], [1.5, 2.0], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
-fn30: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
-fn31: strict=[1.5, 2.0, 1.5, 2.0] default=[1.5, 2.0, 1.5, 2.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fn27: strict=[[1.5, 2.0], [1.5, 2.0], [9]] default=[[1.5, 2.0], [1.5, 2.0], [9]] sasm=[[1.5, 2.0], [1.5, 2.0], [9]]
+fn28: strict=[[9], [1.5, 2.0], [1.5, 2.0]] default=[[9], [1.5, 2.0], [1.5, 2.0]] sasm=[[9], [1.5, 2.0], [1.5, 2.0]]
+fn29: strict=[[1.5, 2.0], [1.5, 2.0], [9]] default=[[1.5, 2.0], [1.5, 2.0], [9]] sasm=[[1.5, 2.0], [1.5, 2.0], [9]]
+fn30: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]]
+fn31: strict=[1.5, 2.0, 1.5, 2.0] default=[1.5, 2.0, 1.5, 2.0] sasm=[1.5, 2.0, 1.5, 2.0]
 fn32: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 fn33: strict=2.0          default=2.0          sasm=2.0           
 fn34: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 fn35: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 fn36: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
-fn37: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: --strict: 裸の名前 i を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器  <<<
-fn38: strict=[1.5, 2.0, 7.0] default=[1.5, 2.0, 7.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
-fn39: strict=[1.5, 2.0, 7.0] default=[1.5, 2.0, 7.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
+fn37: strict=!_           default=!_           sasm=!_            
+fn38: strict=[1.5, 2.0, 7.0] default=[1.5, 2.0, 7.0] sasm=[1.5, 2.0, 7.0]
+fn39: strict=[1.5, 2.0, 7.0] default=[1.5, 2.0, 7.0] sasm=[1.5, 2.0, 7.0]
 fn40: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 比較できるのは  <<<
 fn41: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 fn42: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
@@ -275,57 +275,57 @@ fn43: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]
 fn44: strict=1.0          default=1.0          sasm=1.0           
 fn45: strict=2            default=2            sasm=2             
 fn46: strict=2            default=2            sasm=2             
-fn47: strict=[[1, 2], [1.0, 2.0], [9]] default=[[1, 2], [1.0, 2.0], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn48: strict=[[9], [1, 2], [1.0, 2.0]] default=[[9], [1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 入れ子のリスト  <<<
-fn49: strict=[[1, 2], [1.0, 2.0], [9]] default=[[1, 2], [1.0, 2.0], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn50: strict=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 定義の無い関数 lit1_q / Float の道: 入れ子のリストを空白で並べて  <<<
-fn51: strict=[1.0, 2.0, 1.0, 2.0] default=[1.0, 2.0, 1.0, 2.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fn47: strict=[[1, 2], [1.0, 2.0], [9]] default=[[1, 2], [1.0, 2.0], [9]] sasm=[[1, 2], [1.0, 2.0], [9]]
+fn48: strict=[[9], [1, 2], [1.0, 2.0]] default=[[9], [1, 2], [1.0, 2.0]] sasm=[[9], [1, 2], [1.0, 2.0]]
+fn49: strict=[[1, 2], [1.0, 2.0], [9]] default=[[1, 2], [1.0, 2.0], [9]] sasm=[[1, 2], [1.0, 2.0], [9]]
+fn50: strict=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]]
+fn51: strict=[1.0, 2.0, 1.0, 2.0] default=[1.0, 2.0, 1.0, 2.0] sasm=[1.0, 2.0, 1.0, 2.0]
 fn52: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 fn53: strict=2.0          default=2.0          sasm=2.0           
 fn54: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('id', 'lit1_q') / Float の  <<<
 fn55: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
-fn56: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=ASMERR t.sn: 読めません(TypeError): unhashable type: 'list'   <<<
+fn56: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
 fn57: strict=!_           default=!_           sasm=!_            
-fn58: strict=[1.0, 2.0, 7.0] default=[1.0, 2.0, 7.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
-fn59: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Int のリス  <<<
+fn58: strict=[1.0, 2.0, 7.0] default=[1.0, 2.0, 7.0] sasm=[1.0, 2.0, 7.0]
+fn59: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]     
 fn60: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 比較できるのは  <<<
-fn61: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn62: strict=[1.5, 2.5]   default=[1.5, 2.5]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn63: strict=[3.5]        default=[3.5]        sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn64: strict=3.5          default=3.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn65: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn66: strict=2            default=2            sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn67: strict=[[1.5, 2.5], [3.5], [9]] default=[[1.5, 2.5], [3.5], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn68: strict=[[9], [1.5, 2.5], [3.5]] default=[[9], [1.5, 2.5], [3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn69: strict=[[1.5, 2.5], [3.5], [9]] default=[[1.5, 2.5], [3.5], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn70: strict=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]] sasm=ASMERR t.sn: 出せません: NEON: 定義の無い関数 lit1_q / Float の道: `[a , b]`(積)で出  <<<
-fn71: strict=[1.5, 2.5, 3.5] default=[1.5, 2.5, 3.5] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn72: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn73: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn74: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('id', 'lit1_q') / Float の  <<<
-fn75: strict=[3.5]        default=[3.5]        sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('id', 'lit1_q') / Float の  <<<
-fn76: strict=[3.5]        default=[3.5]        sasm=ASMERR t.sn: 読めません(TypeError): unhashable type: 'list'   <<<
+fn61: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
+fn62: strict=[1.5, 2.5]   default=[1.5, 2.5]   sasm=[1.5, 2.5]    
+fn63: strict=[3.5]        default=[3.5]        sasm=[3.5]         
+fn64: strict=3.5          default=3.5          sasm=3.5           
+fn65: strict=2.5          default=2.5          sasm=2.5           
+fn66: strict=2            default=2            sasm=2             
+fn67: strict=[[1.5, 2.5], [3.5], [9]] default=[[1.5, 2.5], [3.5], [9]] sasm=[[1.5, 2.5], [3.5], [9]]
+fn68: strict=[[9], [1.5, 2.5], [3.5]] default=[[9], [1.5, 2.5], [3.5]] sasm=[[9], [1.5, 2.5], [3.5]]
+fn69: strict=[[1.5, 2.5], [3.5], [9]] default=[[1.5, 2.5], [3.5], [9]] sasm=[[1.5, 2.5], [3.5], [9]]
+fn70: strict=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5], [1.5, 2.5], [3.5]]
+fn71: strict=[1.5, 2.5, 3.5] default=[1.5, 2.5, 3.5] sasm=[1.5, 2.5, 3.5]
+fn72: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
+fn73: strict=!_           default=!_           sasm=!_            
+fn74: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
+fn75: strict=[3.5]        default=[3.5]        sasm=[3.5]         
+fn76: strict=[3.5]        default=[3.5]        sasm=[3.5]         
 fn77: strict=!_           default=!_           sasm=!_            
-fn78: strict=[3.5, 7.0]   default=[3.5, 7.0]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn79: strict=[1.5, 2.5, 7.0] default=[1.5, 2.5, 7.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn80: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+fn78: strict=[3.5, 7.0]   default=[3.5, 7.0]   sasm=[3.5, 7.0]    
+fn79: strict=[1.5, 2.5, 7.0] default=[1.5, 2.5, 7.0] sasm=[1.5, 2.5, 7.0]
+fn80: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 比較できるのは  <<<
 fn81: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
 fn82: strict=[2.5]        default=[2.5]        sasm=[2.5]         
 fn83: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
 fn84: strict=1.0          default=1.0          sasm=1.0           
 fn85: strict=!_           default=!_           sasm=!_            
 fn86: strict=2            default=2            sasm=2             
-fn87: strict=[[2.5], [1.0, 2.5], [9]] default=[[2.5], [1.0, 2.5], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn88: strict=[[9], [2.5], [1.0, 2.5]] default=[[9], [2.5], [1.0, 2.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 入れ子のリスト  <<<
-fn89: strict=[[2.5], [1.0, 2.5], [9]] default=[[2.5], [1.0, 2.5], [9]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fn90: strict=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]] sasm=ASMERR t.sn: 出せません: NEON: 定義の無い関数 lit1_q / Float の道: 入れ子のリストを空白で並べて  <<<
-fn91: strict=[2.5, 1.0, 2.5] default=[2.5, 1.0, 2.5] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fn87: strict=[[2.5], [1.0, 2.5], [9]] default=[[2.5], [1.0, 2.5], [9]] sasm=[[2.5], [1.0, 2.5], [9]]
+fn88: strict=[[9], [2.5], [1.0, 2.5]] default=[[9], [2.5], [1.0, 2.5]] sasm=[[9], [2.5], [1.0, 2.5]]
+fn89: strict=[[2.5], [1.0, 2.5], [9]] default=[[2.5], [1.0, 2.5], [9]] sasm=[[2.5], [1.0, 2.5], [9]]
+fn90: strict=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5], [2.5], [1.0, 2.5]]
+fn91: strict=[2.5, 1.0, 2.5] default=[2.5, 1.0, 2.5] sasm=[2.5, 1.0, 2.5]
 fn92: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
 fn93: strict=2.5          default=2.5          sasm=2.5           
 fn94: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
 fn95: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
-fn96: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=ASMERR t.sn: 読めません(TypeError): unhashable type: 'list'   <<<
+fn96: strict=[1.0, 2.5]   default=[1.0, 2.5]   sasm=[1.0, 2.5]    
 fn97: strict=!_           default=!_           sasm=!_            
-fn98: strict=[1.0, 2.5, 7.0] default=[1.0, 2.5, 7.0] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
-fn99: strict=[2.5, 7.0]   default=[2.5, 7.0]   sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 展開(~)する  <<<
+fn98: strict=[1.0, 2.5, 7.0] default=[1.0, 2.5, 7.0] sasm=[1.0, 2.5, 7.0]
+fn99: strict=[2.5, 7.0]   default=[2.5, 7.0]   sasm=[2.5, 7.0]    
 fn100: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 比較できるのは  <<<

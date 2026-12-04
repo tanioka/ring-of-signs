@@ -305,16 +305,16 @@ fx3: strict=2.5          default=2.5          sasm=2.5
 fx4: strict=!_           default=!_           sasm=!_            
 fx5: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
 fx6: strict=2            default=2            sasm=2             
-fx7: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+fx7: strict=[[1.5, 2.5], [3.5]] default=[[1.5, 2.5], [3.5]] sasm=[[1.5, 2.5], [3.5]]
 fx8: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
-fx9: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+fx9: strict=2.5          default=2.5          sasm=2.5           
 fx10: strict=!_           default=!_           sasm=!_            
 fx11: strict=[[1], [2, 3]] default=[[1], [2, 3]] sasm=[[1], [2, 3]] 
 fx12: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 fx13: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 fx14: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0]]
 fx15: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
-fx16: strict=[[2.5, 1.0], [2.5, 1.0]] default=[[2.5, 1.0], [2.5, 1.0]] sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
+fx16: strict=[[2.5, 1.0], [2.5, 1.0]] default=[[2.5, 1.0], [2.5, 1.0]] sasm=[[2.5, 1.0], [2.5, 1.0]]
 fx17: strict=2.0          default=2.0          sasm=2.0           
 fx18: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 fx19: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
@@ -323,19 +323,19 @@ fx21: strict=1.0          default=1.0          sasm=1.0
 fx22: strict=2            default=2            sasm=2             
 fx23: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 fx24: strict=2            default=2            sasm=2             
-fx25: strict=[[1.5], [1, 2], [2.5, 3.5]] default=[[1.5], [1, 2], [2.5, 3.5]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+fx25: strict=[[1.5], [1, 2], [2.5, 3.5]] default=[[1.5], [1, 2], [2.5, 3.5]] sasm=[[1.5], [1, 2], [2.5, 3.5]]
 fx26: strict=!_           default=!_           sasm=!_            
 fx27: strict=2.0          default=2.0          sasm=2.0           
-fx28: strict=[1.5]        default=[1.5]        sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx29: strict=1.5          default=1.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx30: strict=2            default=2            sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx31: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+fx28: strict=[1.5]        default=[1.5]        sasm=[1.5]         
+fx29: strict=1.5          default=1.5          sasm=1.5           
+fx30: strict=2            default=2            sasm=2             
+fx31: strict=!_           default=!_           sasm=!_            
 fx32: strict=[1.0]        default=[1.0]        sasm=[1.0]         
-fx33: strict=[9]          default=[9]          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx34: strict=9            default=9            sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx35: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx36: strict=3            default=3            sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
-fx37: strict=1.0          default=1.0          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: `[a , b  <<<
+fx33: strict=[9]          default=[9]          sasm=[9]           
+fx34: strict=9            default=9            sasm=9             
+fx35: strict=2.5          default=2.5          sasm=2.5           
+fx36: strict=3            default=3            sasm=3             
+fx37: strict=1.0          default=1.0          sasm=1.0           
 fx38: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 fx39: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('id', 'lit1_q') / Float の  <<<
 fx40: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
@@ -433,3 +433,11 @@ psb2: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [
 psb3: strict=[[9], [1, 2], [3, 4]] default=[[9], [1, 2], [3, 4]] sasm=[[9], [1, 2], [3, 4]]
 psb4: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
 psb5: strict=[[1], [2, 3], [7, 8]] default=[[1], [2, 3], [7, 8]] sasm=[[1], [2, 3], [7, 8]]
+pv1: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+pv2: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
+pv3: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+pv4: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+pv5: strict=[1.5, 2.5]   default=[1.5, 2.5]   sasm=[1.5, 2.5]    
+pv6: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+pv7: strict=[9]          default=[9]          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 整数でない字面  <<<
+pv8: strict=[[1.5], [1, 2], [9]] default=[[1.5], [1, 2], [9]] sasm=[[1.5], [1, 2], [9]]
