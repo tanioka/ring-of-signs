@@ -30,7 +30,7 @@ def interp(src, strict):
         if S.is_unit(v): return "!_"
         return S.show(v)
     except BaseException as e: return "ERR " + str(e)[:50].replace("\n", " ")
-S0 = {}; W0 = {}
+S0 = {}; W0 = {}; TK = {}
 def asm(src, strict):
     open('t.sn', 'w').write(src)
     cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else [])
@@ -55,6 +55,7 @@ def asm(src, strict):
     mf = re.search(r" x1=(\d+) m0=(-?\d+)", e.stdout)
     if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
     mk = re.search(r"// TOPKIND: (\S+)", r.stdout); mx1 = re.search(r" x1=(\d+)", e.stdout)
+    TK[(src, strict)] = mk.group(1) if mk else None      # 根の答えの種類(要素 1 個の Float のリストの表示を見分ける: flist1ok)
     mf0 = re.search(r" f0=(\d+)", e.stdout)
     if "_neon_" in r.stdout and mf0 and "\n.LN" in r.stdout and re.search(r"_neon_\S+_F\S*:", r.stdout) is None or False: pass
     if "_neon_" in r.stdout and mf0 and re.search(r"bl _neon_\S+\n\tldp x29, x30", r.stdout):      # NEON の道の Float の答え: d0(x0 は `!_` の旗)
@@ -151,6 +152,9 @@ def main_():                                                  # CLI と同じ大
             ls = src.rstrip('\n').split('\n')
             if asm('\n'.join(ls[:-1] + ["(%s) ' 0" % ls[-1]]) + '\n', strict) != "!_": return False
             return sa == "0" or asm('\n'.join(ls[:-1] + ["||(%s)||" % ls[-1]]) + '\n', strict) == "0"
+        def flist1ok(src, iv, sa, strict):
+            """答えが要素 1 個の Float のリスト(`[1.5]`): dt は根の種類 G の長さ 1 を括らずに表示するので、括って同じなら同じ答え"""
+            return TK.get((src, strict)) == "G" and iv == "[%s]" % sa
         def oneok(src, iv, sa, strict):
             """答えが Int で、出す側が器(長さ 1 になりうる器の番地。根の印字では旗 x2 で Int として出す): `||(行)||` が 1 で `(行) ' 0` が同じ数なら同じ答え(R24 の [x] ≅ x)"""
             if not iv.lstrip("-").isdigit() or not sa.lstrip("-").isdigit() or iv == sa: return False
@@ -165,6 +169,8 @@ def main_():                                                  # CLI と同じ大
                 if t.startswith('!_', i[0]): i[0] += 2; return ('u',)
                 ms_ = re.match(r'`[^`\\]*`', t[i[0]:])
                 if ms_: i[0] += len(ms_.group(0)); return ('s', ms_.group(0))
+                m = re.match(r'-?(?:\d+\.\d*(?:e[-+]?\d+)?|inf|nan)', t[i[0]:])      # Float の葉(`[[1.0], [2.5, 3.5]]`)
+                if m: i[0] += len(m.group(0)); return ('f', m.group(0))
                 m = re.match(r'-?\d+', t[i[0]:])
                 if m: i[0] += len(m.group(0)); return int(m.group(0))
                 if t[i[0]:i[0] + 1] != '[': raise ValueError
@@ -200,9 +206,9 @@ def main_():                                                  # CLI と同じ大
                     n_[0] += 1
                     s1 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
                     return strchk(s1, v[1], strict) == v[1]
-                if isinstance(v, int) or v == ('u',):
+                if isinstance(v, int) or v == ('u',) or (isinstance(v, tuple) and v[:1] == ('f',)):
                     n_[0] += 1
-                    want = "!_" if v == ('u',) else str(v)
+                    want = "!_" if v == ('u',) else (v[1] if isinstance(v, tuple) else str(v))      # Float の葉は処理系の綴りのまま比べる
                     return asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict) == want
                 if isinstance(v, dict): return all(walk(x, path + " ' " + k) for k, x in v.items())
                 if not all(walk(x, path + " ' %d" % k) for k, x in enumerate(v)): return False
@@ -227,14 +233,14 @@ def main_():                                                  # CLI と同じ大
         if mode == "default":
             sa = asm(src, False)
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
-            if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
+            if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or flist1ok(src, di, sa, False) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
-            if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
+            if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or flist1ok(src, si, sa, True) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"
