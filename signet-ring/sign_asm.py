@@ -575,7 +575,7 @@ def expand_aliases(nodes):
                     if not (pure_(t[2]) and pure_(t[3])): raise AsmError("写像の点なしの答えを算術の項にして、項に関数の呼びがある形はまだ出せません(答えは `!_`)")
                     return ("block", ("id", "__"))
             if t[:1] == ("bin",) and len(t) == 4 and t[1] == "'" and isinstance(t[3], tuple) and t[3][:2] == ("post", "~") and isinstance(t[3][2], tuple) \
-                    and t[3][2] == ("lit", 0) and scal_lit_(t[2]):
+                    and t[3][2] in (("lit", 0), ("neg", ("lit", 1))) and scal_lit_(t[2]):
                 # 数の 0 番目からの切り出し(負の始まりはインタープリタで `!_`): 数は長さ 1 の器と同じに読めるので答えは長さ 1 の器(切り出しは段を変えない、原理8)。器に持ち上げる補助で出す
                 return ("lift1", rw(t[2]))
             if t[:1] == ("neg",) and len(t) == 2:
@@ -6152,7 +6152,14 @@ class Program:
         else: return None
         v = self.const_int(a)
         if v is None: raise AsmError("末尾の切り出し `p ' a~` は a が定数のときだけ出せます")
-        if v < 0: raise AsmError("末尾の切り出しの始まりが負の形はまだ出せません")
+        if v < 0:                                   # 負の位置は後ろから数える(type_system.md 鍵の字面の表、list_model.md の `[1 ~ 5] ' -2~` は [4 5])
+            u_ = n[2]
+            while u_[0] == "block" and len(u_) == 2: u_ = u_[1]
+            L_ = len(self.lists[u_[1]][1]) if u_[0] == "id" and u_[1] in self.lists else (len(self.list_values(u_)) if self.list_values(u_) is not None else None)
+            if L_ is None and self.str_value(u_) is not None: L_ = len(self.str_value(u_))
+            if L_ is None and u_[0] == "id" and u_[1] in getattr(self, "strs", {}): L_ = len(self.strs[u_[1]][1])
+            if L_ is None: raise AsmError("末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます")
+            v = L_ + v if L_ + v >= 0 else L_         # 長さより前は範囲の外: 空の切り出しで `!_`
         return (n[2], v)
 
     def eat_index(self, x, f):
@@ -6989,6 +6996,11 @@ class Program:
         if items is not None and self.items_ok(items): return
         if items is not None and any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in items): return      # 答えのあとに余りを積む並び: 余りが尽きても答えの器のまま(畳まない)
         if x[0] == "bin" and self.tail_of(x) is not None and self.tail_nonempty(x): return       # 枝の条件から空でないと分かる末尾(撒いた器の余り、R142)
+        if x[0] == "bin" and self.tail_of(x) is not None:
+            u_, a_ = self.tail_of(x)
+            while u_[0] == "block" and len(u_) == 2: u_ = u_[1]
+            L_ = len(self.lists[u_[1]][1]) if u_[0] == "id" and u_[1] in self.lists else (len(self.list_values(u_)) if self.list_values(u_) is not None else None)
+            if L_ is not None and a_ < L_: return             # 長さが出す時に分かる器の、空でない末尾(`[(xs ' 1~) 9]`)
         if x[0] == "bin" and self.tail_of(x) is not None:
             raise AsmError("範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__` の展開は何も足さず、残りが 1 項だけになると結果の種類が実行時に変わるため)")
         sl = self.slice_of(x) if x[0] == "bin" else None
@@ -9476,7 +9488,9 @@ class Program:
                     c_ = self.const_int(k_) if isinstance(k_, tuple) and self.strip(k_)[0] in ("lit", "neg") else None
                     if c_ == 0 and self.strip(x[2])[:1] == ("id",) and self.strip(x[2])[1] in ints_:
                         return ("lift1", self.strip(x[2]))        # Int の 0 番目からの切り出しは長さ 1 の器(原理8)。返す所では数で返し、呼ぶ所で持ち上げる(liftret)
-                    if c_ is not None: return self.strip(x[2]) if c_ == 0 else FOLDED_UNIT          # 負の始まり(`x ' -1~`)は `!_`(インタープリタと同じ)
+                    if c_ == -1 and self.strip(x[2])[:1] == ("id",) and self.strip(x[2])[1] in ints_:
+                        return ("lift1", self.strip(x[2]))        # `x ' -1~` は後ろから 1 つ目から終わりまで: `[x]` そのもの(type_system.md 鍵の字面の表)
+                    if c_ is not None: return self.strip(x[2]) if c_ in (0, -1) else FOLDED_UNIT          # 負の位置は後ろから数える: -1 は 0 と同じ。ほかは空で `!_`
                     k_ = walk(k_, ps)
                     return ("cases", [(("cmp", [("neg", ("lit", 1)), k_, ("lit", 0)], ["<=", "<="]), self.strip(x[2])), (None, ("id", "__"))])     # 枝の値の `!_` は次の行へ落ちるので、`!_` は既定の行に置く
                 if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and sc_(x[2], ps):
