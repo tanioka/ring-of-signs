@@ -3374,8 +3374,9 @@ def compare(op, a, b):
     if STRICT_GATES and (is_addr(a) or is_addr(b)):
         r_ = addr_cmp(op, a, b)
         if r_ is not None: return r_
-    if op == "==":                                                 # 1要素の器 ≅ その要素(狭い側を持ち上げて比べる。`==` だけ。原理8)
-        if isinstance(a, list) and len(a) == 1 and not isinstance(b, list): a = a[0]
+    a0 = a                                                         # 成り立てば返す左辺(持ち上げる前の値。`==`・`!==` は「真なら左辺」、comparison.md §2 の NOTE)
+    if op in ("==", "!=="):                                        # 1要素の器 ≅ その要素(狭い側を持ち上げて比べる。原理8・0_design_principles.md「`==` は1要素の器とその要素を等しいと見る」)。
+        if isinstance(a, list) and len(a) == 1 and not isinstance(b, list): a = a[0]      # `!==` はその否定なので同じに持ち上げる(`[20] !== 20` は等しいので `!_`)
         if isinstance(b, list) and len(b) == 1 and not isinstance(a, list): b = b[0]
     if (isinstance(a, Vec) or isinstance(b, Vec)) and op not in ("=", "==", "!=", "!=="):
         return UNIT                                                 # Vector に大小は無い
@@ -3383,7 +3384,7 @@ def compare(op, a, b):
         ok = {"<": lambda: a < b, "<=": lambda: a <= b, ">": lambda: a > b, ">=": lambda: a >= b,
               "=": lambda: a == b, "==": lambda: a == b, "!=": lambda: a != b, "!==": lambda: a != b}[op]()
     except TypeError: ok = False
-    return witness(a, b) if ok else UNIT
+    return witness(a0, b) if ok else UNIT
 
 _INF, _NAN = float("inf"), float("nan")
 def f_div(a, b):                                   # Float は IEEE 754 倍精度のまま(integer_overflow.md「`1.0 / 0.0` は +∞、`0.0 / 0.0` は NaN」)。Python は 0 で割ると例外なので、IEEE の答えを返す
