@@ -1,4 +1,4 @@
-# 仕様の例の充足率(2026-12-04 10:09 JST)
+# 仕様の例の充足率(2026-12-04 11:00 JST)
 
 仕様書(johnny-shaman/Sign 54acc07f の documents/ja-jp)に書かれた「式とその答え」の例を、インタープリタとコンパイラで走らせて、仕様の答えと比べた表。例は `tests/spec/examples.txt`、走らせ方は `python3 tools/spec_check.py`(試験と同じ dt.py の走らせ方)。
 
@@ -13,9 +13,9 @@
 
 | 範囲 | 例の数 | インタープリタ `--strict` | インタープリタ 既定 `--check-int` | コンパイラ `--strict --asm` |
 | --- | --- | --- | --- | --- |
-| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 60/65(92%)、断る 5 |
-| guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 58/67(87%)、断る 9 |
-| 合計 | 132 | 132/132(100%) | 132/132(100%) | 118/132(89%)、断る 14 |
+| impl/(規範) | 65 | 65/65(100%) | 65/65(100%) | 63/65(97%)、断る 2 |
+| guide/(手引き) | 67 | 67/67(100%) | 67/67(100%) | 61/67(91%)、断る 6 |
+| 合計 | 132 | 132/132(100%) | 132/132(100%) | 124/132(94%)、断る 8 |
 
 率から外した例(食い違い・要確認): 7 個。
 
@@ -26,20 +26,14 @@
 | c04 | guide/list_cheat_sheet.md:8 | `ts : `cd` , `ef` ⏎ `ab` ts` | `[`ab`, `cd`, `ef`]` | [`ab`, `cd`, `ef`] | [`ab`, `cd`, `ef`] | ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません |  |
 | c35 | guide/list_cheat_sheet.md:76 | `pairs : [a b ~rest] ? ⏎ ⇥rest : [a b] (pairs rest) ⏎ ⇥a : ~[a b] ⏎  ⏎ pairs [1 2 3 4 5 6]` | `[[1, 2], [3, 4], [5, 6]]` | [[1, 2], [3, 4], [5, 6]] | [[1, 2], [3, 4], [5, 6]] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | g05 | guide/README.md:104 | `sum : [x ~xs] ? ⏎ ⇥xs & x + (sum xs) \| x ⏎  ⏎ sum [1 2 3 4 5]` | `15` | 15 | 15 | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
-| r02 | guide/reference.md:454 | `[x y ? (x + y) ^ 2] 2 3` | `25` | 25 | 25 | ASMERR t.sn: 出せません: まだ出せない形です(lam) |  |
 | r08 | guide/reference.md:540 | `sum_list : [x ~xs] ? xs & x + (sum_list xs) \| x ⏎  ⏎ sum_list [1 2 3 4 5]` | `15` | 15 | 15 | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | r16 | guide/reference.md:632 | `length : [~xs] ? ⏎ ⇥!xs : 0 ⏎ ⇥1 + (length (xs ' 1~)) ⏎  ⏎ length 1 2 3` | `3` | !_ | !_ | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ | [要確認] 底で `length !_` の実引数が消え、関数に `+` が当たる。U 2026-11-16「関数に演算子が当たってる段階で !_」なら全体が `!_` |
-| r17 | guide/reference.md:647 | `[_!] 5` | `120` | 120 | 120 | ASMERR t.sn: 出せません: まだ出せない形です(sec) |  |
-| r18 | guide/reference.md:654 | `[7 -] [* 5] 3` | `20` | 20 | 20 | ASMERR t.sn: 出せません: まだ出せない形です(sec) |  |
 | r21 | guide/reference.md:678 | `map : f [h ~t] ? @f h  map f t ⏎  ⏎ map $[+ 2] [1 2 3 4]` | `[3, 4, 5, 6]` | [3, 4, 5, 6] | [3, 4, 5, 6] | ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せ |  |
 | f05 | guide/function_guide.md:350 | `m : ⏎ ⇥say : x ? x * 2 ⏎  ⏎ hello : [say] ? say 21 ⏎  ⏎ hello m` | `42` | 42 | 42 | ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 m の中] |  |
 | f07 | guide/function_guide.md:354 | `pair : [a ~as] [b ~bs] ? a + b ⏎  ⏎ pair [1 2 3] [10 20]` | `11` | [3, 10, 20] | [3, 10, 20] | [3, 10, 20] | [要確認] list_cheat_sheet.md の注は「最後でない括りの口は前から要素を取る。器のまま渡すときは pair [xs , ys]」 |
-| n15 | impl/appendix/kan_extensions.md:412 | `[\|] [1 2 3]` | `1` | 1 | 1 | ASMERR t.sn: 出せません: まだ出せない形です(sec) | 「[\|] [a b c] は先頭」 |
-| n16 | impl/appendix/kan_extensions.md:412 | `[&] [1 2 3]` | `3` | 3 | 3 | ASMERR t.sn: 出せません: まだ出せない形です(sec) | 「[&] [a b c] は末尾」 |
 | n18 | impl/appendix/kan_extensions.md:415 | `z : n ? n > 0 & n ⏎  ⏎ \|\|[\| 0,] 1 (z 0) 3\|\|` | `3` | 3 | 3 | ASMERR t.sn: 出せません: 写像の点なし `[\| …,]` の実引数に、Int でない物(器・文字列・UIn |  |
 | o07 | impl/syntax/operator_table.md:251 | `f : x ? x + 1 ⏎ g : x ? x * 2 ⏎  ⏎ (f g) 5` | `12` | 12 | 12 | ASMERR t.sn: 出せません: 関数 g を値として使う形(部分適用・関数値)はまだ出せません [関数 mkro | 「(f g) 5 は g (f 5)」 |
 | o10 | impl/syntax/operator_table.md:333 | `~1 2 3` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | [食い違い] guide/list_cheat_sheet.md の前置 ~ は1段上げる |
-| l01 | impl/type/list_model.md:247 | `[* 2,] [+] 1 2 3 4 5` | `30` | 30 | 30 | ASMERR t.sn: 出せません: まだ出せない形です(sec) |  |
 | l02 | impl/type/list_model.md:264 | `[+] ([* 2,] 1 2 3 4 5)` | `[2, 4, 6, 8, 10]` | 30 | 30 | 30 | [食い違い] operator_table.md:115 は「器を渡すと畳む2項の点なしは並びを丸ごと受けて畳む」(答え 30) |
 | t11 | impl/type/type_system.md:1823 | `~[1 2 3]` | `[1, 2, 3]` | [[1, 2, 3]] | [[1, 2, 3]] | [[1, 2, 3]] | 「器に当てれば恒等」[食い違い] guide/list_cheat_sheet.md:27 は1段上げる |
 | t13 | impl/type/type_system.md:1823 | `~~5` | `[5]` | [[5]] | [[5]] | ASMERR t.sn: 出せません: まだ出せない形です(lift) | 「~~5 は ~5」[食い違い] 前置 ~ の読み(guide/list_cheat_sheet.md:27・alpha1 R79) |
@@ -91,7 +85,7 @@
 | g04 | guide/README.md:95 | `[+] [1 2 3 4 5]~` | `15` | 一致 | 一致 | 一致 |
 | g05 | guide/README.md:104 | `sum : [x ~xs] ? ⏎ ⇥xs & x + (sum xs) \| x ⏎  ⏎ sum [1 2 3 4 5]` | `15` | 一致 | 一致 | 断る |
 | r01 | guide/reference.md:448 | `exp2fn : x y ? (x + y) ^ 2 ⏎  ⏎ exp2fn 2 3` | `25` | 一致 | 一致 | 一致 |
-| r02 | guide/reference.md:454 | `[x y ? (x + y) ^ 2] 2 3` | `25` | 一致 | 一致 | 断る |
+| r02 | guide/reference.md:454 | `[x y ? (x + y) ^ 2] 2 3` | `25` | 一致 | 一致 | 一致 |
 | r03 | guide/reference.md:471 | `add : x y ? x + y ⏎ add_three : add 3 _ ⏎  ⏎ add_three 5` | `8` | 一致 | 一致 | 一致 |
 | r04 | guide/reference.md:481 | `add : x y ? x + y ⏎  ⏎ add 3 (3 < 2)` | `!_` | 一致 | 一致 | 一致 |
 | r05 | guide/reference.md:488 | `add : x y ? x + y ⏎  ⏎ add 2 3 (3 < 2)` | `5` | 一致 | 一致 | 一致 |
@@ -106,8 +100,8 @@
 | r14 | guide/reference.md:609 | `ABS : x ? ⏎ ⇥x >= 0 : x ⏎ ⇥x < 0 : -x ⏎  ⏎ ABS -5` | `5` | 一致 | 一致 | 一致 |
 | r15 | guide/reference.md:623 | `reverse : [x ~y] ? (reverse y)~ x ⏎  ⏎ reverse [1 2 3]` | `[3, 2, 1]` | 一致 | 一致 | 一致 |
 | r16 | guide/reference.md:632 | `length : [~xs] ? ⏎ ⇥!xs : 0 ⏎ ⇥1 + (length (xs ' 1~)) ⏎  ⏎ length 1 2 3` | `3` | 違う | 違う | 断る |
-| r17 | guide/reference.md:647 | `[_!] 5` | `120` | 一致 | 一致 | 断る |
-| r18 | guide/reference.md:654 | `[7 -] [* 5] 3` | `20` | 一致 | 一致 | 断る |
+| r17 | guide/reference.md:647 | `[_!] 5` | `120` | 一致 | 一致 | 一致 |
+| r18 | guide/reference.md:654 | `[7 -] [* 5] 3` | `20` | 一致 | 一致 | 一致 |
 | r19 | guide/reference.md:669 | `[+] 1 2 3 4` | `10` | 一致 | 一致 | 一致 |
 | r20 | guide/reference.md:671 | `[* 2,] 1 2 3 4` | `[2, 4, 6, 8]` | 一致 | 一致 | 一致 |
 | r21 | guide/reference.md:678 | `map : f [h ~t] ? @f h  map f t ⏎  ⏎ map $[+ 2] [1 2 3 4]` | `[3, 4, 5, 6]` | 一致 | 一致 | 断る |
@@ -143,8 +137,8 @@
 | n12 | impl/appendix/kan_extensions.md:412 | `[\|] 3 5` | `3` | 一致 | 一致 | 一致 |
 | n13 | impl/appendix/kan_extensions.md:412 | `[\|] 5 (3 < 2)` | `5` | 一致 | 一致 | 一致 |
 | n14 | impl/appendix/kan_extensions.md:412 | `[\|] (3 < 2) (3 < 2)` | `!_` | 一致 | 一致 | 一致 |
-| n15 | impl/appendix/kan_extensions.md:412 | `[\|] [1 2 3]` | `1` | 一致 | 一致 | 断る |
-| n16 | impl/appendix/kan_extensions.md:412 | `[&] [1 2 3]` | `3` | 一致 | 一致 | 断る |
+| n15 | impl/appendix/kan_extensions.md:412 | `[\|] [1 2 3]` | `1` | 一致 | 一致 | 一致 |
+| n16 | impl/appendix/kan_extensions.md:412 | `[&] [1 2 3]` | `3` | 一致 | 一致 | 一致 |
 | n17 | impl/appendix/kan_extensions.md:415 | `[\| 0,] 1 (3 < 2) 3` | `[1, 0, 3]` | 一致 | 一致 | 一致 |
 | n18 | impl/appendix/kan_extensions.md:415 | `z : n ? n > 0 & n ⏎  ⏎ \|\|[\| 0,] 1 (z 0) 3\|\|` | `3` | 一致 | 一致 | 断る |
 | n19 | impl/appendix/kan_extensions.md:415 | `[& 0,] 1 (3 < 2) 3` | `[0, 0]` | 一致 | 一致 | 一致 |
@@ -159,7 +153,7 @@
 | o09 | impl/syntax/operator_table.md:301 | `x : 5 ⏎ x , (3 < 2)` | `[5]` | 一致 | 一致 | 一致 |
 | o10 | impl/syntax/operator_table.md:333 | `~1 2 3` | `[1, 2, 3]` | 違う | 違う | 違う |
 | o11 | impl/syntax/operator_table.md:464 | `[1 2 3] ' [1]` | `2` | 一致 | 一致 | 一致 |
-| l01 | impl/type/list_model.md:247 | `[* 2,] [+] 1 2 3 4 5` | `30` | 一致 | 一致 | 断る |
+| l01 | impl/type/list_model.md:247 | `[* 2,] [+] 1 2 3 4 5` | `30` | 一致 | 一致 | 一致 |
 | l02 | impl/type/list_model.md:264 | `[+] ([* 2,] 1 2 3 4 5)` | `[2, 4, 6, 8, 10]` | 違う | 違う | 違う |
 | l03 | impl/type/list_model.md:266 | `[+] ([* 2,] 1 2 3 4 5)~` | `30` | 一致 | 一致 | 一致 |
 | t01 | impl/type/type_system.md:1171 | `f : x y ? x + y ⏎  ⏎ f 3 5` | `8` | 一致 | 一致 | 一致 |

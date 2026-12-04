@@ -470,6 +470,9 @@ def expand_aliases(nodes):
                 and any(x[0] == "post" and x[1] == "~" for x in args):
             r_ = spread_fold(op, args)
             if r_ is not None: return r_
+        if kind == "fold" and opd is None and op in ("&", "|") and not (len(sec) > 4 and sec[4]) and len(args) == 1 and args[0][0] not in ("post", "sec", "lit"):
+            # `[&] xs` は末尾、`[|] xs` は先頭(kan_extensions.md §3.7: 器を畳む。器の要素に `!_` は無いので、`&` は最後、`|` は最初の要素。空は `!_`)
+            return ("bin", "'", args[0], ("lit", -1) if op == "&" else ("lit", 0))
         if kind == "fold" and opd is None and not (len(sec) > 4 and sec[4]) and len(args) >= 2 and op in ("<", "<=", ">", ">=", "=", "==", "!=", "&", "|") \
                 and not any(x[0] == "post" for x in args):                  # 撒く実引数を持つ `[&]`・`[!=]` は、まだ
             inner = ("cmp", list(args), [op] * (len(args) - 1)) if op not in ("&", "|") else chain(op, args)
@@ -1285,6 +1288,21 @@ class FnGen:
             else: self.emit("ldr x0, [x0]", "64 ビットで読む(書かれていない所は、メモリの中身そのまま。処理系は『書かれていない』を __ とするが、実機に区別は無い)")
             if rdev: self.lines.append("%s:" % de)
             if done: self.lines.append("%s:" % done)
+            return
+        if k == "post" and n[1] == "!" and len(n) == 3:
+            # 後置 `!`(階乗)。負・`!_` は `!_`、Int(64 bit)の溢れ(21! 以上)も `!_`(integer_overflow.md・V5)
+            if self.prog.kind(n[2], self.kinds) != "I": raise AsmError("階乗 `x!` の x が Int でない形はまだ出せません")
+            self.gen(n[2])
+            un_, dn_, lp_ = self.prog.label(), self.prog.label(), self.prog.label()
+            self.emit("cmp x0, #0"); self.emit("b.lt %s" % un_, "負(と `!_`)の階乗は `!_`")
+            self.emit("mov x10, x0", "n"); self.emit("mov x0, #1", "積")
+            self.lines.append("%s:" % lp_)
+            self.emit("cmp x10, #1"); self.emit("b.le %s" % dn_)
+            self.emit("mul x11, x0, x10"); self.emit("smulh x12, x0, x10"); self.emit("cmp x12, x11, asr #63"); self.emit("b.ne %s" % un_, "64 bit を超えれば `!_`")
+            self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % un_, "INT64_MIN は Int の域の外")
+            self.emit("mov x0, x11"); self.emit("sub x10, x10, #1"); self.emit("b %s" % lp_)
+            self.lines.append("%s:" % un_); self.niche(); self.emit("mov x0, x13", "`!_`")
+            self.lines.append("%s:" % dn_)
             return
         if k == "cmp": return self.gen_cmp(n, None)
         if k == "not" and len(n) == 2 and n[1] != ("hole",):
@@ -4922,6 +4940,63 @@ def struct_args_by_name(nodes):
         return x
     if not sigs: return nodes
     return [rw(n) for n in nodes]
+
+def compose_sections(nodes):
+    """点なしを並べた `[7 -] [* 5] 3` は、左の点なしから順に当てる合成(guide/reference.md §8: `[7 -] [* 5] 3` は 20)。
+    `[_!] x` は `x!`。右・左の節(写像でない)が先頭なら、合成は先頭の実引数だけに掛かり、残りは後ろに並ぶ(処理系の観測)"""
+    def un(a):
+        while isinstance(a, tuple) and a and a[0] == "block" and len(a) == 2: a = a[1]
+        return a
+    def is_sec(a): a = un(a); return isinstance(a, tuple) and a[:1] == ("sec",)
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2:
+                it = y[1]
+                h = un(it[0])
+                if h[:1] == ("sec",) and h[1] == "fact" and h[2] == "!" and len(it) == 2: return ("post", "!", it[1])
+                k = 0
+                while k < len(it) and is_sec(it[k]): k += 1
+                if k >= 2 and k < len(it) and not any(un(z)[:1] == ("post",) and un(z)[1] == "~" for z in it[k:]):
+                    s0 = un(it[0])
+                    one = s0[1] in ("right", "left", "fact") and not (len(s0) > 4 and s0[4])
+                    args, rest = (it[k:k + 1], list(it[k + 1:])) if one else (list(it[k:]), [])
+                    e = ("seq", [it[0]] + args)
+                    for s_ in it[1:k]: e = ("seq", [s_, ("block", e)])
+                    e = rw(e)
+                    return ("seq", [("block", e)] + rest) + y[2:] if rest else e
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    return [rw(n) for n in nodes]
+
+def lift_lambdas(nodes):
+    """当てたラムダの字面 `[x y ? (x + y) ^ 2] 2 3` を、名前の関数へ持ち上げて呼ぶ(本体が仮引数と最上位の名前だけを使う時)"""
+    top = {n[1] for n in nodes if n[0] == "def"}
+    out, cnt = [], [0]
+    def ids(x, acc):
+        if isinstance(x, tuple):
+            if len(x) == 2 and x[0] == "id": acc.add(x[1])
+            for z in x: ids(z, acc)
+        elif isinstance(x, list):
+            for z in x: ids(z, acc)
+    def rw(x):
+        if isinstance(x, tuple) and x:
+            y = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+            if y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2:
+                h = y[1][0]
+                while isinstance(h, tuple) and h[:1] == ("block",) and len(h) == 2: h = h[1]
+                if h[:1] == ("lam",) and len(h) == 3 and all(isinstance(p_, tuple) and p_[:1] == ("name",) and len(p_) == 3 and p_[2] is None for p_ in h[1]):
+                    ps = {p_[1] for p_ in h[1]}; acc = set(); ids(h[2], acc)
+                    if acc <= (ps | top | {"__"}):
+                        cnt[0] += 1; nm = "_lam%d_" % cnt[0]
+                        out.append(("def", nm, h))
+                        return ("seq", [("id", nm)] + list(y[1][1:])) + y[2:]
+            return y
+        if isinstance(x, list): return [rw(z) for z in x]
+        return x
+    body = [rw(n) for n in nodes]
+    return out + body
 
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
@@ -14364,6 +14439,8 @@ def main(argv):
         nodes_ = dedup_defs(nodes_, path)
         if undef_: nodes_ = undef_to_unit(nodes_, undef_)        # 定義の無い名前は `!_`(R21。読む段が name-undefined と知らせた名前)
         nodes_ = at_to_get(nodes_)                            # 中置 `k @ xs` は `xs ' k`(operator_table.md §3)
+        nodes_ = compose_sections(nodes_)                     # 点なしを並べた `[7 -] [* 5] 3` は左から順に当てる合成。`[_!] x` は `x!`
+        nodes_ = lift_lambdas(nodes_)                         # 当てたラムダの字面は名前の関数へ持ち上げる
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
