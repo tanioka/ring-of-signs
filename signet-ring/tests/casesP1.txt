@@ -213,3 +213,13 @@ le23§f : n [~x] ? (x ' 1~) == n⏎⏎f 20 [10 20]
 le24§f : n [~x] ? (x ' 1~) !== n⏎⏎f 20 [10 20]
 le25§f : n [~x] ? (x ' 1~) == n⏎⏎f 30 [10 20]
 le26§f : n [~x] ? x == n⏎⏎f 5 [5]
+fh1§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? (bf m [1]) 3⏎h 2
+fh2§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 2.5)⏎⏎h : m ? (bf m [1]) (bf m [0.5])⏎h 2
+fh3§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? (bf m [1]) 3⏎h 0
+fh4§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? (bf m [1]) 3⏎(h 2) (h 2)
+fh5§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? (bf m [1]) 3⏎(h 2) (h 0)
+fh6§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? bf m [1]⏎h 3
+fh7§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? bf m [2.5]⏎h 1
+fh8§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎k : m ? h m⏎h : m ? (bf m [1]) 3⏎k 2
+fh9§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 2.5)⏎⏎h : m ? (bf m [1]) (bf m [0.5])⏎h 0
+fh10§bf : n acc ?⏎⇥⇥n = 0 : acc⏎⇥⇥bf (n - 1) (acc~ 1.5)⏎⏎h : m ? (bf (m + 1) [1]) 3⏎h 1

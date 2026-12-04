@@ -10981,10 +10981,10 @@ def _generate_loop(nodes, target, source, real_dev, fps):
                 done_.add("vdollar")
                 nn_ = value_dollar_unit(nodes)
                 if nn_ is not None: nodes = nn_; continue
-            if ("枝の値の種類が揃っていません" in str(e) or "スライスの端が定数でない" in str(e)) and "cfold" not in done_:
-                done_.add("cfold")              # 仮引数がどの呼びでも同じ字面なら字面に置いて畳む(数の字面の器の実引数は口へ開いてから)
-                nn_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))
-                if nn_ is not None: nodes = nn_; continue
+            if ("枝の値の種類が揃っていません" in str(e) or "スライスの端が定数でない" in str(e)) and "cfold3" not in done_:
+                done_.add("cfold3" if "cfold2" in done_ else ("cfold2" if "cfold" in done_ else "cfold"))      # 仮引数がどの呼びでも同じ字面なら字面に置いて畳む(数の字面の器の実引数は口へ開いてから)。
+                nn_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))                        # 置いた字面が別の呼びの字面の実引数になる(`h : m ? bf m [1]` の `h 2`)ので、変わる間は 3 回まで
+                if nn_ is not None and nn_ != nodes: nodes = nn_; continue
             if REST_USED[0] and SPREAD_REST[0] and not isinstance(e, SpreadRewrite):
                 # 余りを積む包み(R142)で出せなかった: 包みを使わない形(長さが合わなければ実行時の罠)で最初からやり直す
                 SPREAD_REST[0] = False; REST_USED[0] = False; nodes = nodes0_; done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
@@ -13789,7 +13789,15 @@ def const_param_fold(nodes):
                             return ("seq", [("id", clones[key][0])] + [site_clone(a) for a in args]) + tuple(x[2:])
             return ("seq", [site_clone(y) for y in x[1]]) + tuple(x[2:])
         return tuple(site_clone(y) if isinstance(y, (tuple, list)) else y for y in x)
-    top_ = [site_clone(nd) if nd[0] not in ("def", "export") else nd for nd in nodes] if FLOAT_ON[0] else nodes      # 呼ぶ所ごとの複製は Float の道だけ(Float のリストへ上がる累積)
+    def clone_in(nd):                                  # 最上位の式と、関数の本体の中の呼び(字面を置いた後の `h` の中の `bf 2 [1]`)。自分への呼びは向けない
+        if nd[0] not in ("def", "export"): return site_clone(nd)
+        if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and nd[1] in defs:
+            sv_ = dict(defs); defs.pop(nd[1], None)
+            try: b_ = site_clone(nd[2][2])
+            finally: defs.clear(); defs.update(sv_)
+            return ("def", nd[1], ("lam", nd[2][1], b_) + tuple(nd[2][3:])) + tuple(nd[3:])
+        return nd
+    top_ = [clone_in(nd) for nd in nodes] if FLOAT_ON[0] else nodes      # 呼ぶ所ごとの複製は Float の道だけ(Float のリストへ上がる累積)
     newc = [(k_, v_) for k_, v_ in clones.items() if v_ is not None]
     if newc:
         extra = []
