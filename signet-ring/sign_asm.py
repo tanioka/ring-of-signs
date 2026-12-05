@@ -13755,6 +13755,7 @@ def pure_stack_fold(nodes):
     vdefs, pfns = {}, {}
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
+            if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
             if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
             if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
