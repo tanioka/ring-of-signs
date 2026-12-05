@@ -434,12 +434,12 @@ psb3: strict=[[9], [1, 2], [3, 4]] default=[[9], [1, 2], [3, 4]] sasm=[[9], [1, 
 psb4: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
 psb5: strict=[[1], [2, 3], [7, 8]] default=[[1], [2, 3], [7, 8]] sasm=[[1], [2, 3], [7, 8]]
 pv1: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
-pv2: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: リスト・文字列  <<<
+pv2: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]  
 pv3: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 pv4: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 pv5: strict=[1.5, 2.5]   default=[1.5, 2.5]   sasm=[1.5, 2.5]    
 pv6: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
-pv7: strict=[9]          default=[9]          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 整数でない字面  <<<
+pv7: strict=[9]          default=[9]          sasm=[9]           
 pv8: strict=[[1.5], [1, 2], [9]] default=[[1.5], [1, 2], [9]] sasm=[[1.5], [1, 2], [9]]
 pc1: strict=`bb`         default=`bb`         sasm=`bb`          
 pc2: strict=`bc3`        default=`bc3`        sasm=`bc3`         
@@ -469,3 +469,14 @@ pr9: strict=[1, 2, 3, 3] default=[1, 2, 3, 3] sasm=[1, 2, 3, 3]
 pr10: strict=!_           default=!_           sasm=!_            
 pr11: strict=10           default=10           sasm=10            
 pr12: strict=!_           default=!_           sasm=!_            
+pk1: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+pk2: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+pk3: strict=[9]          default=[9]          sasm=[9]           
+pk4: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]  
+pk5: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]  
+pk6: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+pk7: strict=1            default=1            sasm=1             
+pk8: strict=[[1.5, 2.5], [9]] default=[[1.5, 2.5], [9]] sasm=[[1.5, 2.5], [9]]
+pk9: strict=[9, 7]       default=[9, 7]       sasm=[9, 7]        
+pk10: strict=1            default=1            sasm=1             
+pk11: strict=[9]          default=[9]          sasm=[9]           
