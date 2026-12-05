@@ -5530,6 +5530,62 @@ def nest_ret_encode(nodes):
             orig[f] = n
             enc[f] = ("def", f + "__nenc", ("lam", lam[1], ("cases", new_rows) + body[2:]) + lam[3:])
     if not enc: return nodes
+    # 包む関数(`g : n ? pairs (1 ~ n)`)を字面の実引数で呼ぶ所は、本体を置く(`pairs (1 ~ 5)`)。答えの形を前もって見られるように
+    def lit_arg(a):
+        a = un(a)
+        if isinstance(a, tuple) and a[:1] == ("lit",) and len(a) == 2: return type(a[1]) is int
+        if isinstance(a, tuple) and a[:1] == ("neg",): return lit_arg(a[1])
+        if isinstance(a, tuple) and a[:1] == ("seq",): return all(lit_arg(z) for z in a[1])
+        return False
+    def kinds_(x, acc):
+        if isinstance(x, tuple) and x and isinstance(x[0], str):
+            acc.add(x[0])
+            for z in x[1:]:
+                if isinstance(z, (tuple, list)): kinds_(z, acc)
+        elif isinstance(x, list):
+            for z in x: kinds_(z, acc)
+        return acc
+    def idset(x, acc):
+        if isinstance(x, tuple):
+            if x[:1] == ("id",) and len(x) >= 2 and isinstance(x[1], str): acc.add(x[1])
+            for z in x[1:]:
+                if isinstance(z, (tuple, list)): idset(z, acc)
+        elif isinstance(x, list):
+            for z in x: idset(z, acc)
+        return acc
+    cntw_ = {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",): cntw_[n[1]] = cntw_.get(n[1], 0) + 1
+    wraps = {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and cntw_.get(n[1]) == 1 and n[1] not in enc and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and len(n[2]) == 3:
+            ps_ = n[2][1]
+            if not all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in ps_): continue
+            ids_ = idset(n[2][2], set())
+            if n[1] in ids_ or not (ids_ & set(enc)) or kinds_(n[2][2], set()) & {"lam", "cases", "def", "opdef"}: continue
+            if any(q[1] in enc or q[1] in fnames for q in ps_): continue
+            wraps[n[1]] = ([q[1] for q in ps_], n[2][2])
+    if wraps:
+        def subw(x, m):
+            if isinstance(x, tuple):
+                if x[:1] == ("id",) and len(x) == 2 and x[1] in m: return ("block", m[x[1]])
+                return tuple(subw(z, m) if isinstance(z, (tuple, list)) else z for z in x)
+            if isinstance(x, list): return [subw(z, m) for z in x]
+            return x
+        hit_ = [False]
+        def rww(x):
+            if isinstance(x, list): return [rww(z) for z in x]
+            if not isinstance(x, tuple) or not x: return x
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in wraps and len(x) == 2:
+                ps_, b_ = wraps[x[1][0][1]]
+                if len(x[1]) - 1 == len(ps_) and all(lit_arg(z) for z in x[1][1:]):
+                    hit_[0] = True
+                    return ("block", subw(b_, dict(zip(ps_, x[1][1:]))))
+            return tuple(rww(z) if isinstance(z, (tuple, list)) else z for z in x)
+        nn_ = [n if (isinstance(n, tuple) and n[:1] == ("def",) and n[1] in wraps) else rww(n) for n in nodes]
+        if hit_[0]:
+            def refs_(x, nm): return nm in idset(x, set())
+            nodes = [n for n in nn_ if not (isinstance(n, tuple) and n[:1] == ("def",) and n[1] in wraps and not any(m is not n and refs_(m, n[1]) for m in nn_))]
     def rw(x, cur):
         if isinstance(x, tuple) and x:
             y = tuple(rw(z, cur) if isinstance(z, (tuple, list)) else z for z in x)
@@ -5636,6 +5692,7 @@ class Program:
         if SCALAR[0]:
             import sign_fuse
             nodes = sign_fuse.scalarize_records(nodes)         # レコードの分解: 字面の器を受ける仮引数へ、要素をそのまま渡す(器を作らない)
+        if "sec" in _node_kinds(nodes): nodes = pure_stack_fold(nodes) or nodes      # 写像の点なしを含む字面の式は、節を展開する前に(処理系と同じ木で)解く
         nodes = expand_aliases(nodes)                          # 別名 `p : inc`・算術の節 `[+] 2 3` の展開
         nodes = expand_mixed_spreads(nodes)                    # 字面の名前の混ざる入れ子の展開 `m~` は、要素を並べた並びへ
         nodes = drop_void_literals(nodes)                      # 字面の器の範囲外のスライス・取り出し(必ず `__`)は、入れ子から消える
@@ -13767,6 +13824,9 @@ def pure_stack_fold(nodes):
                 ps_ = pfns[a[1][0][1]][0][2][1]; na_ = len(a[1]) - 1
                 if not (na_ == len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)
                 return all(pure(z, sh, loc) for z in a[1][1:])      # 副作用の無い関数の呼び(本体は仮引数と字面の値だけ)
+            if a[0] == "seq" and isinstance(a[1], list) and a[1] and isinstance(a[1][0], tuple) and a[1][0][:1] == ("sec",):      # 写像の点なし `[* 2,] 5 6`
+                h_ = a[1][0]
+                return len(h_) == 5 and h_[1] in ("left", "right") and h_[2] in ("+", "-", "*") and h_[4] is True and pure(h_[3], sh, loc) and all(pure(z, sh, loc) for z in a[1][1:])
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
             if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
@@ -13879,6 +13939,8 @@ def pure_stack_fold(nodes):
             return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float else ("lift1", litv(r[0]))) for r in v])
         return None
     def lit_of(v):
+        if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) == 1 and type(v[0][0]) is int and v[0][0] >= 0:
+            return ("prod", [("block", ("seq", [("lit", v[0][0])]))])      # 群 1 つ・要素 1 つの入れ子 `[[10]]`
         if isinstance(v, list) and len(v) >= 2 and all(type(z) is int for z in v): return ("block", ("seq", [("lit", z) for z in v]))
         if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(type(z) is int for z in r) for r in v) and all(len(r) >= 2 or True for r in v):
             return ("prod", [("seq", [("lit", z) for z in r]) if len(r) >= 2 else ("lit", r[0]) for r in v])
@@ -13899,7 +13961,7 @@ def pure_stack_fold(nodes):
             if chr_ and not (has_float(y) and has_split(y)) and not isinstance(v, str): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
             if l_ is not None: changed[0] = True; return l_
             return x
-        if isinstance(y, tuple) and y and y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and pure(y, sh) and has_split(y):
+        if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y)) and pure(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
             v = solve(y)
             if True:
                 try:
