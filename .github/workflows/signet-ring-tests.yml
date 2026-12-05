@@ -73,3 +73,32 @@ jobs:
           python-version: "3.13"
       - name: 基準と比べる
         run: ./ci_dt.sh ${{ matrix.case }}
+
+  fuzz:
+    name: 乱数照合 ${{ matrix.opts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 201, opts: "--defaults" }
+          - { seed: 202, opts: "--structs" }
+          - { seed: 203, opts: "--lists" }
+          - { seed: 204, opts: "--strings" }
+          - { seed: 205, opts: "--floats" }
+          - { seed: 206, opts: "--defaults --lists" }
+          - { seed: 207, opts: "--structs --lists" }
+          - { seed: 208, opts: "--strings --lists" }
+          - { seed: 209, opts: "" }
+          - { seed: 210, opts: "--defaults --structs" }
+    defaults:
+      run:
+        working-directory: signet-ring
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 処理系とコンパイラ(機械語)の答えを照らす(違う値があれば失敗)
+        run: python3 fuzz_sir.py 120 ${{ matrix.seed }} --asm ${{ matrix.opts }}

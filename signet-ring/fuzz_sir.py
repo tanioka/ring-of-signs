@@ -294,6 +294,8 @@ def main():
                 c = obs_asm(t, lx)
                 k = "後段 一致" if c == b else ("後段 断り" if c[0] == "refuse" else "後段 罠" if c[0] == "trap" else "後段 誤答")
                 tally[k] = tally.get(k, 0) + 1
+                if k in ("後段 断り", "後段 罠") and os.environ.get("FZLOG"):      # 断り・罠になったプログラムを書き出す(次に出す形を探す)
+                    with open(os.environ["FZLOG"], "a") as f_: f_.write("===\n" + t + "### " + str(c)[:200] + " / " + str(b)[:80] + "\n")
                 if k == "後段 誤答": bad.append((t, "機械語 " + str(c), b))
             d = obs_asm_sir(t, lx)
             k2 = "SIR経由 戻せない" if d[0] == "unsup" else "SIR経由 一致" if d == b else ("SIR経由 断り" if d[0] == "refuse" else "SIR経由 罠" if d[0] == "trap" else "SIR経由 誤答")
