@@ -543,7 +543,7 @@ lm11: strict=2500         default=2500         sasm=2500
 lm12: strict=1            default=1            sasm=1             
 fz1: strict=100          default=100          sasm=100           
 fz2: strict=1            default=1            sasm=1             
-fz3: strict=1            default=1            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+fz3: strict=1            default=1            sasm=1             
 fz4: strict=9223372036854775798 default=9223372036854775798 sasm=9223372036854775798
 fz5: strict=8            default=8            sasm=8             
 fz6: strict=-9           default=-9           sasm=-9            
@@ -581,8 +581,8 @@ fz37: strict=1            default=1            sasm=1
 fz38: strict=!_           default=!_           sasm=!_            
 fz39: strict=-3           default=-3           sasm=-3            
 fz40: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
-fz41: strict=1            default=1            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
-fz42: strict=1            default=1            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+fz41: strict=1            default=1            sasm=1             
+fz42: strict=1            default=1            sasm=1             
 fz43: strict=!_           default=!_           sasm=!_            
 fz44: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Float を  <<<
 fz45: strict=5            default=5            sasm=5             
@@ -595,3 +595,45 @@ fz51: strict=3.5          default=3.5          sasm=ASMERR t.sn: 出せません
 fz52: strict=3            default=3            sasm=3             
 fz53: strict=13           default=13           sasm=13            
 fz54: strict=9            default=9            sasm=9             
+fy1: strict=5            default=5            sasm=5             
+fy2: strict=5            default=5            sasm=5             
+fy3: strict=!_           default=!_           sasm=!_            
+fy4: strict=7            default=7            sasm=7             
+fy5: strict=!_           default=!_           sasm=!_            
+fy6: strict=0            default=0            sasm=0             
+fy7: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
+fy8: strict=5            default=5            sasm=5             
+fy9: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
+fy10: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fy11: strict=3            default=3            sasm=3             
+fy12: strict=!_           default=!_           sasm=!_            
+fy13: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
+fy14: strict=!_           default=!_           sasm=!_            
+fy15: strict=!_           default=!_           sasm=!_            
+fy16: strict=!_           default=!_           sasm=!_            
+fy17: strict=1            default=1            sasm=1             
+fy18: strict=1            default=1            sasm=1             
+fy19: strict=!_           default=!_           sasm=!_            
+fy20: strict=!_           default=!_           sasm=!_            
+fy21: strict=9            default=9            sasm=9             
+fy22: strict=1            default=1            sasm=1             
+fy23: strict=!_           default=!_           sasm=!_            
+fy24: strict=!_           default=!_           sasm=!_            
+fy25: strict=!_           default=!_           sasm=!_            
+fy26: strict=2            default=2            sasm=2             
+fy27: strict=1            default=1            sasm=1             
+fy28: strict=6            default=6            sasm=6             
+fy29: strict=!_           default=!_           sasm=!_            
+fy30: strict=!_           default=!_           sasm=!_            
+fy31: strict=!_           default=!_           sasm=!_            
+fy32: strict=1            default=1            sasm=1             
+fy33: strict=3            default=3            sasm=3             
+fy34: strict=1            default=1            sasm=1             
+fy35: strict=[0.5, 3.0]   default=[0.5, 3.0]   sasm=[0.5, 3.0]    
+fy36: strict=1            default=1            sasm=1             
+fy37: strict=!_           default=!_           sasm=!_            
+fy38: strict=!_           default=!_           sasm=!_            
+fy39: strict=!_           default=!_           sasm=!_            
+fy40: strict=!_           default=!_           sasm=!_            
+fy41: strict=5            default=5            sasm=5             
+fy42: strict=5            default=5            sasm=5             

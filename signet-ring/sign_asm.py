@@ -1270,6 +1270,14 @@ class FnGen:
             if n[1] in self.prog.fns:
                 raise AsmError("関数 %s を値として使う形(部分適用・関数値)はまだ出せません" % n[1])
             raise AsmError("まだ出せない識別子です(%s)" % n[1])
+        if k == "abs" and self.prog.kind(n[1], self.kinds) == "I" and not self.coll(n[1]):      # 絶対値 `|x|`(Int の 1 つの値)。`|__|` は `__`。値域が 0 を挟んで対称なので溢れない
+            self.gen(n[1])
+            done = self.prog.label()
+            if self.mu(n[1]):
+                self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % done, "|__| は __")
+            self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "負なら符号を反す")
+            self.lines.append("%s:" % done)
+            return
         if k == "neg":
             self.gen(n[1])
             if self.mu(n[1]):
@@ -9097,7 +9105,7 @@ class Program:
         if k == "dyn": return self.maybe(n[2])
         if k == "lit": return False
         if k == "promo": return self.maybe(n[1])
-        if k == "neg": return self.maybe(n[1])
+        if k in ("neg", "abs"): return self.maybe(n[1])
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
         if k == "unwrap1": return True                  # 長さが1でなければ `!_`
@@ -9233,6 +9241,10 @@ class Program:
         if k == "neg":
             r = self.range_of(n[1])
             return (-r[1], -r[0]) if r else None
+        if k == "abs":
+            r = self.range_of(n[1])
+            if not r: return None
+            return (0 if r[0] <= 0 <= r[1] else min(abs(r[0]), abs(r[1])), max(abs(r[0]), abs(r[1])))
         if k == "id":
             if n[1] in self.rng: return self.rng[n[1]]
             if n[1] in self.consts and type(self.consts[n[1]]) is int: return (self.consts[n[1]], self.consts[n[1]])
@@ -12087,6 +12099,36 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         if fs is not None and any(is_unit(v) for _, v in fs) and nm not in fnames: targets[nm] = fs
     if not targets: return nodes
     UNIT = ("cmp", [("lit", 1), ("lit", 2)], ["="])
+    def litonly_(z):
+        if isinstance(z, tuple) and z:
+            if z[0] == "lit": return len(z) == 2 and type(z[1]) is int
+            if z[0] in ("block", "neg"): return len(z) == 2 and litonly_(z[1])
+            if z[0] == "bin": return len(z) == 4 and z[1] in ("+", "-", "*", "/", "%") and litonly_(z[2]) and litonly_(z[3])
+            if z[0] == "cmp": return all(litonly_(w) for w in z[1])
+        return False
+    def cval(z):
+        """字面だけの Int の式の値(`(2 - 5)` は -3、`(1 = 2) + 1` は 1)。`!_` は "!_"。ほか None"""
+        if not litonly_(z): return None
+        try: v_ = sign_interp.quiet_ev(z, sign_interp.Env())
+        except Exception: return None
+        if isinstance(v_, sign_interp._Unit): return "!_"
+        return v_ if type(v_) is int else None
+    def lit_(v_): return ("lit", v_) if v_ >= 0 else ("neg", ("lit", -v_))
+    def key_of(k_, fs_):
+        """引く鍵: 欄の名前 → その名前、字面の位置(負は後ろから) → その欄の名前、範囲の外・`__`・欄でも定義でもない名前 → "!_"。ほか None"""
+        if k_ == ("id", "__"): return "!_"
+        if k_[:1] == ("id",) and len(k_) == 2:
+            if k_[1] in [f for f, _ in fs_]: return k_[1]
+            return None if (k_[1] in defs or k_[1] in fnames) else "!_"
+        n_ = k_[1] if k_[:1] == ("lit",) and len(k_) == 2 and type(k_[1]) is int else (-k_[1][1] if k_[:1] == ("neg",) and unb(k_[1])[:1] == ("lit",) and type(unb(k_[1])[1]) is int and len(unb(k_[1])) == 2 and not None else None)
+        if k_[:1] == ("neg",) and unb(k_[1])[:1] == ("lit",) and type(unb(k_[1])[1]) is int: n_ = -unb(k_[1])[1]
+        if n_ is None:
+            c_ = cval(k_)
+            if c_ == "!_": return "!_"
+            if c_ is None: return None
+            n_ = c_
+        if n_ < 0: n_ += len(fs_)
+        return fs_[n_][0] if 0 <= n_ < len(fs_) else "!_"
     ok = {nm: True for nm in targets}
     def chk(x, par_ok=False):
         if isinstance(x, list):
@@ -12095,8 +12137,9 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         if not isinstance(x, tuple) or not x: return
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in targets:
             k_ = unb(x[3]); fs_ = targets[unb(x[2])[1]]
-            if not (k_[:1] == ("id",) and k_[1] in [f for f, _ in fs_] or k_[:1] == ("lit",) and type(k_[1]) is int and len(k_) == 2 and 0 <= k_[1] < len(fs_)): ok[unb(x[2])[1]] = False
+            if key_of(k_, fs_) is None: ok[unb(x[2])[1]] = False
             chk(x[3]); return
+        if x[0] == "norm" and len(x) == 2 and unb(x[1])[:1] == ("id",) and unb(x[1])[1] in targets: return      # `||p||` は欄の数(`!_` の欄も数える、R26)
         if x[0] == "id" and len(x) == 2 and x[1] in targets: ok[x[1]] = False; return
         for z in x[1:]:
             if isinstance(z, (tuple, list)): chk(z)
@@ -12106,21 +12149,40 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         chk(nd)
     tg = {nm: fs for nm, fs in targets.items() if ok[nm]}
     if not tg: return nodes
+    def subu_(z, uf_):                                 # 欄の値の中の `!_` の欄の名前は `!_`
+        if isinstance(z, list): return [subu_(w, uf_) for w in z]
+        if not isinstance(z, tuple) or not z: return z
+        if z[:1] == ("id",) and len(z) == 2 and z[1] in uf_: return UNIT
+        if z[0] == "lam": return z
+        return tuple(subu_(w, uf_) if isinstance(w, (tuple, list)) else w for w in z)
+    final_ = {}
+    for nm, fs in tg.items():                          # `!_` の欄を、ほかの欄に置いて字面で解けば `!_` になる欄まで広げる(`a : b`)
+        vals_ = dict(fs); uf_ = {f for f, v in fs if is_unit(v)}
+        while True:
+            grew_ = False
+            for f, v in fs:
+                if f in uf_: continue
+                w_ = subu_(v, uf_); c_ = cval(w_)
+                vals_[f] = w_ if c_ is None else (UNIT if c_ == "!_" else lit_(c_))
+                if c_ == "!_": uf_.add(f); grew_ = True
+            if not grew_: break
+        final_[nm] = ([(f, vals_[f]) for f, _ in fs], uf_)
     def rw(x):
         if isinstance(x, list): return [rw(z) for z in x]
         if not isinstance(x, tuple) or not x: return x
+        if x[0] == "norm" and len(x) == 2 and unb(x[1])[:1] == ("id",) and unb(x[1])[1] in tg: return ("lit", len(tg[unb(x[1])[1]]))
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in tg:
             fs_ = tg[unb(x[2])[1]]; k_ = unb(x[3])
-            nm_ = fs_[k_[1]][0] if k_[:1] == ("lit",) else k_[1]
-            v_ = dict(fs_)[nm_]
-            if is_unit(v_): return UNIT
+            nm_ = key_of(k_, fs_)
+            if nm_ == "!_" or nm_ in final_[unb(x[2])[1]][1]: return UNIT
             return ("bin", "'", x[2], ("id", nm_))
         return tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
     out = []
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and d[1] in tg:
-            keep_ = [(f, v) for f, v in tg[d[1]] if not is_unit(v)]
+            fv_, uf_ = final_[d[1]]
+            keep_ = [(f, v) for f, v in fv_ if f not in uf_]
             if not keep_: continue                     # 欄が全部 `!_`: 引く所は全部 `!_` に直したので定義は要らない
             nd2 = ("def", d[1], ("struct", keep_)) + tuple(d[3:])
             out.append(("export", nd2) if nd[0] == "export" else nd2); continue
@@ -13988,6 +14050,7 @@ def pure_stack_fold(nodes):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
             if a[0] == "lift" and len(a) == 2 and isinstance(unb(a[1]), tuple) and unb(a[1])[:1] == ("id",): return True      # 名前の器を 1 段上げる `~x`
+            if a[0] == "cmp" and has_float(a) and not any(isinstance(z, tuple) and z[:1] == ("lit",) and isinstance(z[1], str) for z in a[1]): return True      # Float の比べ(`1 <= 1.5 <= 0.0`)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
@@ -14084,7 +14147,7 @@ def pure_stack_fold(nodes):
     def fold(x, sh):
         y = unb(x)
         chr_ = isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post") and has_chr(y) and not literal(y)
-        if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod") and (has_float(y) and has_split(y) and not (y[0] == "prod" and literal(y)) or chr_) and pure(y, sh):
+        if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod", "cmp") and (has_float(y) and has_split(y) and not (y[0] == "prod" and literal(y)) or chr_) and pure(y, sh):
             v = solve(y)
             try: l_ = flit_of(v)
             except _NoLit: l_ = None
@@ -15923,7 +15986,7 @@ def strict_lower(nodes, comp_only=False):
                     out_.append(x); pos_ += 1
                 items = out_
             if items and items[0][0] == "id" and (items[0][1] in arity or items[0][1] in dfl_fns):
-                items = [items[0]] + [x for x in items[1:] if not const_unit(x)]   # V3: 値の口に来た `!_` は消える(`inc (3 < 2) 5` は `inc 5`。既定値の口の関数も `gd 7 (3 < 2)` は `gd 7`)
+                items = [items[0]] + [x for x in items[1:] if not unit_arg_(x)]   # V3: 値の口に来た `!_` は消える(`inc (3 < 2) 5` は `inc 5`。既定値の口の関数も `gd 7 (3 < 2)` は `gd 7`)
             if items and items[0][0] == "id" and items[0][1] in arity and isinstance(arity[items[0][1]], int) and len(items) - 1 > arity[items[0][1]] > 0 \
                     and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]):         # 穴 `_` のある呼び(`inc _ 5`)は別の読み
                 k_ = arity[items[0][1]]                     # 口より多い実引数: 呼んだ答えの後ろに余りを積む(V3・R142。`f (5 + f) 20` は `[(f (5 + f)) 20]`)
