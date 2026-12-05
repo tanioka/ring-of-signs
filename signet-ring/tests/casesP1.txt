@@ -524,3 +524,20 @@ pw8§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n
 pw9§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? g m⏎k : x ? [(h x) 0]⏎k 3
 pw10§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? (g m) ' 1⏎h 6
 pw11§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? g m⏎(h 4) (h 3)
+pw12§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3 4]) (pairs [5 6])
+pw13§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2 3]) (pairs [5 6 7])
+pw14§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎(pairs [1 2]) 9 (pairs [3 4])
+pw15§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎x : (pairs [1 2 3 4]) (pairs [5])⏎x
+pw16§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎((pairs [1 2 3 4]) (pairs [5 6])) ' 2
+lm1§x : [10]⏎~x
+lm2§x : [10]⏎(~x) 9
+lm3§x : [10 20]⏎~x
+lm4§f : [~xs] ? (xs / 2) 9⏎⏎||f (1 ~ 60000)||
+lm5§([1] ^ 70000) 9
+lm6§x : [10]⏎[(~x) 9]
+lm7§x : [10 20]⏎(~x) ' 0
+lm8§x : [10 20]⏎(~x) 9
+lm9§f : [~xs] ? (xs / 2) 9⏎⏎(f (1 ~ 5000)) ' 1 ' 2499
+lm10§f : [~xs] ? (xs / 2) 9⏎⏎(f (1 ~ 5000)) ' 2
+lm11§f : [~xs] ? (xs / 2) 9⏎⏎||(f (1 ~ 5000)) ' 0||
+lm12§f : [~xs] ? (xs / 2) 9⏎⏎(f (1 ~ 5000)) ' 0 ' 0
