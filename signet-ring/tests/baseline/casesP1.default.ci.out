@@ -486,3 +486,10 @@ pu3: strict=12           default=12           sasm=12
 pu4: strict=!_           default=!_           sasm=!_            
 pu5: strict=-7           default=-7           sasm=-7            
 pu6: strict=[16, 4, 5]   default=[16, 4, 5]   sasm=[16, 4, 5]    
+oi1: strict=2            default=2            sasm=2             
+oi2: strict=2            default=2            sasm=2             
+oi3: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]        
+oi4: strict=2            default=2            sasm=2             
+oi5: strict=[2, 10]      default=[2, 10]      sasm=[2, 10]       
+oi6: strict=12           default=12           sasm=12            
+oi7: strict=49           default=49           sasm=49            

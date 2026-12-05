@@ -13744,7 +13744,11 @@ def pure_stack_fold(nodes):
     算術・範囲・切り出し・分け・繰り返し)なら、処理系で解いた値の字面(平らな Int のリスト、または Int の行の入れ子 `1 2 , 3 4 , 9`)に置く。
     答えが入れ子か平らかは長さで変わる(`[1 2] / 3` は元の器、type_system.md §3.2)が、字面なら前もって分かる。
     置くのは、答えになる所・値の定義の右辺・枝の値だけ(並びの項の中には置かない)。畳む所が無ければ None"""
-    if _has_opdef(nodes): return None
+    ops_ = [n for n in nodes if isinstance(n, tuple) and n[:1] == ("opdef",)]
+    if ops_:                                           # 演算子の定義し直しは、ほかの物より前に全部書いてある時だけ(処理系と同じ順で効く)
+        k_ = max(nodes.index(o_) for o_ in ops_)
+        if any(not (isinstance(n, tuple) and n[:1] == ("opdef",)) for n in nodes[:k_]) or _has_opdef(nodes[k_ + 1:]): return None
+    ovs = {o_[1] for o_ in ops_}
     import sign_interp
     def unb(x):
         while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
@@ -13833,9 +13837,14 @@ def pure_stack_fold(nodes):
             loc_ = frozenset(n_ for q in ps_ for n_ in ([q[1]] if q[0] == "name" else list(q[1]) + ([q[2]] if q[2] else [])))
             if pure(d_[2][2], set(), loc_): pfns[d_[1]] = (d_, has_split(d_[2][2])); grew_ = True
     if not any(v_[1] for v_ in vdefs.values()) and not any(v_[1] for v_ in pfns.values()) and not has_split(nodes) and not has_chr(nodes): return None
+    for o_ in ops_:                                    # 定義し直した演算子の本体も副作用の無い字面の式(仮引数は名前だけ)
+        l_ = o_[2]
+        if not (isinstance(l_, tuple) and l_[:1] == ("lam",) and len(l_) == 3 and all(isinstance(q, tuple) and q[:1] == ("name",) and (len(q) < 3 or q[2] is None) for q in l_[1])): return None
+        if not pure(l_[2], set(), frozenset(q[1] for q in l_[1])): return None
     env_ = sign_interp.Env()
     try:
-        for d_, _ in list(vdefs.values()) + list(pfns.values()): sign_interp.quiet_ev(d_, env_)
+        for d_ in nodes:                               # 書いた順に(値の定義は、その時までの演算子で解く)
+            if isinstance(d_, tuple) and (d_[:1] == ("opdef",) or d_[:1] == ("def",) and (d_[1] in vdefs or d_[1] in pfns)): sign_interp.quiet_ev(d_, env_)
     except Exception: return None
     changed = [False]
     class _Late(BaseException): pass
@@ -13849,13 +13858,19 @@ def pure_stack_fold(nodes):
         try: return sign_interp.quiet_ev(y, env_)
         except (Exception, _Late): return None
         finally: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old)
+    class _NoLit(Exception): pass
     def num(z): return type(z) in (int, float) and not (type(z) is float and (z != z or z in (float("inf"), float("-inf"))))
-    def litv(z): return ("lit", z) if z >= 0 else ("neg", ("lit", -z))
+    def litv(z):
+        if z < 0 and ("[-]" in ovs or "[neg]" in ovs): raise _NoLit()
+        return ("lit", z) if z >= 0 else ("neg", ("lit", -z))
     def flit_of(v):                                    # Float を含む値: 数・平らな数のリスト・数の行の入れ子(長さ 1 の Int の行は lift1)
         if num(v): return litv(v)
-        if isinstance(v, sign_interp._Unit): return ("cmp", [("lit", 1), ("lit", 2)], ["="])      # `__`(偽の比べ `1 = 2` と同じ値)
+        if isinstance(v, sign_interp._Unit):
+            if "[=]" in ovs: return None
+            return ("cmp", [("lit", 1), ("lit", 2)], ["="])      # `__`(偽の比べ `1 = 2` と同じ値)
         if isinstance(v, sign_interp.Char) and len(v) == 1: return ("lit", v)
-        if type(v) is str and 2 <= len(v) <= 4096: return ("lit", v)              # 文字列(長さ 1 の文字列は文字と見分けにくいので置かない)
+        if type(v) is str and 2 <= len(v) <= 4096: return ("lit", v)
+        if type(v) is str and len(v) == 1 and "[*]" not in ovs: return ("bin", "*", ("lit", sign_interp.Char(v)), ("lit", 1))      # 長さ 1 の文字列(`\b * 1`)              # 文字列(長さ 1 の文字列は文字と見分けにくいので置かない)
         if isinstance(v, list) and len(v) >= 2 and all(num(z) for z in v): return ("seq", [litv(z) for z in v])      # 括らない(括った Float の並びは Vector)
         if isinstance(v, list) and len(v) == 1 and type(v[0]) is int: return ("lift1", litv(v[0]))      # 長さ 1 の Int の器
         if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) >= 2 and all(type(z) is float for z in v[0]):
@@ -13879,15 +13894,19 @@ def pure_stack_fold(nodes):
         chr_ = isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post") and has_chr(y) and not literal(y)
         if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod") and (has_float(y) and has_split(y) and not (y[0] == "prod" and literal(y)) or chr_) and pure(y, sh):
             v = solve(y)
-            l_ = flit_of(v)
+            try: l_ = flit_of(v)
+            except _NoLit: l_ = None
             if chr_ and not (has_float(y) and has_split(y)) and not isinstance(v, str): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
             if l_ is not None: changed[0] = True; return l_
             return x
         if isinstance(y, tuple) and y and y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 and pure(y, sh) and has_split(y):
             v = solve(y)
             if True:
-                l_ = lit_of(v)
-                if l_ is None and (type(v) is int or isinstance(v, sign_interp._Unit)): l_ = flit_of(v)      # 数・`__` の答え
+                try:
+                    l_ = lit_of(v)
+                    if l_ is not None and "[-]" in ovs and any(type(z) is int and z < 0 for z in (v if isinstance(v, list) else []) for z in ([z] if not isinstance(z, list) else z)): l_ = None
+                    if l_ is None and (type(v) is int or isinstance(v, sign_interp._Unit)): l_ = flit_of(v)      # 数・`__` の答え
+                except _NoLit: l_ = None
                 if l_ is not None: changed[0] = True; return l_
         return x
     hoisted = []
@@ -14742,6 +14761,65 @@ def add_realdev(text):
     text = text.replace("_start:\n\tbl _.main", "_start:\n\tbl _sign_dev_map\n\tbl _.main", 1)          # 作業メモリを確保してから始める
     return text.rstrip("\n") + "\n" + "\n".join(ro + bss) + "\n"
 
+
+def inline_opdef_calls(nodes):
+    """lower_opdef が作った上書きの関数(`opdef<k>_q`)のうち、仮引数が名前だけで、本体が仮引数をちょうど 1 度ずつ使い、
+    上書きの関数も自分も呼ばない物は、呼ぶ所(`opdef0_q m 1`)へ本体を置く(`m * 1`)。実引数はそれぞれ 1 度だけ評価される所に入るので、
+    処理系の適用と同じ値。呼ばれなくなった定義は落とす。Float の道(NEON)が関数の呼びを出せない所でも出せるように"""
+    defs = {n[1]: n[2] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str) and n[1].startswith("opdef") and n[1].endswith("_q")
+            and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and len(n[2]) == 3}
+    if not defs: return nodes
+    def cnt(x, nm):
+        if isinstance(x, tuple):
+            if x[:2] == ("id", nm): return 1
+            return sum(cnt(z, nm) for z in x[1:] if isinstance(z, (tuple, list)))
+        if isinstance(x, list): return sum(cnt(z, nm) for z in x)
+        return 0
+    def ids(x, acc):
+        if isinstance(x, tuple):
+            if x[:1] == ("id",) and len(x) >= 2 and isinstance(x[1], str): acc.add(x[1])
+            for z in x[1:]:
+                if isinstance(z, (tuple, list)): ids(z, acc)
+        elif isinstance(x, list):
+            for z in x: ids(z, acc)
+        return acc
+    ok = {}
+    for f, l_ in defs.items():
+        ps_ = l_[1]
+        if not all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in ps_): continue
+        if any(nm in defs for nm in ids(l_[2], set())): continue
+        if any(t_ in ("lam", "cases", "def") for t_ in _node_kinds(l_[2])): continue
+        if not all(cnt(l_[2], q[1]) == 1 for q in ps_): continue
+        ok[f] = ([q[1] for q in ps_], l_[2])
+    if not ok: return nodes
+    def sub(x, m):
+        if isinstance(x, tuple):
+            if x[:1] == ("id",) and len(x) == 2 and x[1] in m: return ("block", m[x[1]])
+            return tuple(sub(z, m) if isinstance(z, (tuple, list)) else z for z in x)
+        if isinstance(x, list): return [sub(z, m) for z in x]
+        return x
+    changed = [False]
+    def rw(x):
+        if isinstance(x, list): return [rw(z) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in ok and len(x[1]) - 1 == len(ok[x[1][0][1]][0]) and len(x) == 2:
+            ps_, b_ = ok[x[1][0][1]]
+            changed[0] = True
+            return ("block", sub(b_, dict(zip(ps_, [rw(a_) for a_ in x[1][1:]]))))
+        return tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+    out = [rw(n) if not (isinstance(n, tuple) and n[:1] == ("def",) and n[1] in ok) else n for n in nodes]
+    if not changed[0]: return nodes
+    return [n for n in out if not (isinstance(n, tuple) and n[:1] == ("def",) and n[1] in ok and not any(m is not n and cnt(m, n[1]) for m in out))]
+
+def _node_kinds(x, acc=None):
+    acc = set() if acc is None else acc
+    if isinstance(x, tuple) and x and isinstance(x[0], str):
+        acc.add(x[0])
+        for z in x[1:]:
+            if isinstance(z, (tuple, list)): _node_kinds(z, acc)
+    elif isinstance(x, list):
+        for z in x: _node_kinds(z, acc)
+    return acc
 
 def lower_opdef(nodes):
     """演算子の上書き `[op] : a b ? …`(documents unit.md §0.3。処理系は、上書きの行より後に評価する2項の `op` を、その関数の適用で読む。
@@ -15811,7 +15889,9 @@ def main(argv):
         nodes_ = struct_args_by_name(nodes_)                  # 構造体を括りの仮引数へ渡す所は、欄の名前で合わせる(guide/reference.md §5)
         nodes_ = eq_struct_unit(nodes_)                       # 構造体の `=` は中身を見ず `!_`(categorical_truth.md §7.2)
         nodes_ = rename_shadowing_params(nodes_)              # 仮引数が定義と同じ名前なら、先に付け替える(後の段は名前だけで関数か値かを決める。`b : a ? …` と `add : a b ? a + b`)
+        if _has_opdef(nodes_): nodes_ = pure_stack_fold(nodes_) or nodes_      # 演算子を定義し直した字面の式は、関数の呼びへ直す前に(処理系と同じ木で)解く
         nodes_ = lower_opdef(nodes_)                          # 演算子の上書きを、隠した名前の関数と呼び出しへ(SIR の道にも同じ木を渡す)
+        nodes_ = inline_opdef_calls(nodes_)                   # 本体が他の上書きを使わず、仮引数をちょうど 1 度ずつ使う上書きは、呼ぶ所へ本体を置く
         check_g16(nodes_)                                     # 処理系の G16 と同じ形を字面で見て断る
         nodes_ = norm_of_seq_call(nodes_)                     # `||f a||`(f は Int の項を並べる)は項ごとの長さの和
         nodes_ = lower_addr_prod(nodes_)                      # `$[f , g]`: `,` の積は関数でないので `!_`(R99)
