@@ -5536,6 +5536,7 @@ def nest_ret_encode(nodes):
         if isinstance(a, tuple) and a[:1] == ("lit",) and len(a) == 2: return type(a[1]) is int
         if isinstance(a, tuple) and a[:1] == ("neg",): return lit_arg(a[1])
         if isinstance(a, tuple) and a[:1] == ("seq",): return all(lit_arg(z) for z in a[1])
+        if isinstance(a, tuple) and a[:1] == ("bin",) and len(a) == 4 and a[1] in ("+", "-", "*", "~"): return lit_arg(a[2]) and lit_arg(a[3])      # 字面の算術・範囲(`4 + 1`)
         return False
     def kinds_(x, acc):
         if isinstance(x, tuple) and x and isinstance(x[0], str):
@@ -5557,14 +5558,17 @@ def nest_ret_encode(nodes):
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",): cntw_[n[1]] = cntw_.get(n[1], 0) + 1
     wraps = {}
-    for n in nodes:
-        if isinstance(n, tuple) and n[:1] == ("def",) and cntw_.get(n[1]) == 1 and n[1] not in enc and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and len(n[2]) == 3:
+    grew_ = True
+    while grew_:                                       # 包む関数を呼ぶだけの関数も包む関数(`h : m ? (g m) ' 0`)
+      grew_ = False
+      for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] not in wraps and cntw_.get(n[1]) == 1 and n[1] not in enc and isinstance(n[2], tuple) and n[2][:1] == ("lam",) and len(n[2]) == 3:
             ps_ = n[2][1]
             if not all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in ps_): continue
             ids_ = idset(n[2][2], set())
-            if n[1] in ids_ or not (ids_ & set(enc)) or kinds_(n[2][2], set()) & {"lam", "cases", "def", "opdef"}: continue
+            if n[1] in ids_ or not (ids_ & (set(enc) | set(wraps))) or kinds_(n[2][2], set()) & {"lam", "cases", "def", "opdef"}: continue
             if any(q[1] in enc or q[1] in fnames for q in ps_): continue
-            wraps[n[1]] = ([q[1] for q in ps_], n[2][2])
+            wraps[n[1]] = ([q[1] for q in ps_], n[2][2]); grew_ = True
     if wraps:
         def subw(x, m):
             if isinstance(x, tuple):
@@ -5573,15 +5577,15 @@ def nest_ret_encode(nodes):
             if isinstance(x, list): return [subw(z, m) for z in x]
             return x
         hit_ = [False]
-        def rww(x):
-            if isinstance(x, list): return [rww(z) for z in x]
+        def rww(x, d=0):
+            if isinstance(x, list): return [rww(z, d) for z in x]
             if not isinstance(x, tuple) or not x: return x
-            if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in wraps and len(x) == 2:
+            if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in wraps and len(x) == 2 and d < 8:
                 ps_, b_ = wraps[x[1][0][1]]
                 if len(x[1]) - 1 == len(ps_) and all(lit_arg(z) for z in x[1][1:]):
                     hit_[0] = True
-                    return ("block", subw(b_, dict(zip(ps_, x[1][1:]))))
-            return tuple(rww(z) if isinstance(z, (tuple, list)) else z for z in x)
+                    return ("block", rww(subw(b_, dict(zip(ps_, x[1][1:]))), d + 1))      # 置いた本体の中の包む関数の呼びも(深さ 8 まで)
+            return tuple(rww(z, d) if isinstance(z, (tuple, list)) else z for z in x)
         nn_ = [n if (isinstance(n, tuple) and n[:1] == ("def",) and n[1] in wraps) else rww(n) for n in nodes]
         if hit_[0]:
             def refs_(x, nm): return nm in idset(x, set())
