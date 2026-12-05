@@ -179,7 +179,7 @@ ng14: strict=2            default=2            sasm=2
 ng15: strict=!_           default=!_           sasm=!_            
 ng16: strict=`a`          default=`a`          sasm=`a`           
 ng17: strict=[2, 3, 9]    default=[2, 3, 9]    sasm=[2, 3, 9]     
-ng18: strict=9            default=9            sasm=ASMERR t.sn: 出せません: 範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__`  <<<
+ng18: strict=9            default=9            sasm=9             
 ng19: strict=[3, 9, 8]    default=[3, 9, 8]    sasm=[3, 9, 8]     
 ng20: strict=`c`          default=`c`          sasm=`c`           
 eq1: strict=[20]         default=[20]         sasm=[20]          
@@ -239,15 +239,15 @@ bt13: strict=1            default=1            sasm=1
 bt14: strict=6            default=6            sasm=6             
 bt15: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
 bt16: strict=5            default=5            sasm=5             
-bt17: strict=[6, 9]       default=[6, 9]       sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
+bt17: strict=[6, 9]       default=[6, 9]       sasm=[6, 9]        
 bt18: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
 bt19: strict=[9, 1, 2]    default=[9, 1, 2]    sasm=[9, 1, 2]     
 bt20: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
 bt21: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [3, 4], [9]]
 bt22: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
-bt23: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
-bt24: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=ASMERR t.sn: 出せません: 範囲の外になりうるスライスの展開はまだ出せません(末尾の切り出しは尽きると `__`。`__`  <<<
-bt25: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=ASMERR t.sn: 出せません: 末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます   <<<
+bt23: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
+bt24: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=[9, 5, 6]     
+bt25: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
 bt26: strict=\a           default=\a           sasm=\a            
 bt27: strict=`ab`         default=`ab`         sasm=`ab`          
 bt28: strict=``a`         default=``a`         sasm=``a`          
@@ -337,10 +337,10 @@ fx35: strict=2.5          default=2.5          sasm=2.5
 fx36: strict=3            default=3            sasm=3             
 fx37: strict=1.0          default=1.0          sasm=1.0           
 fx38: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
-fx39: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('id', 'lit1_q') / Float の  <<<
+fx39: strict=[[1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0]]
 fx40: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
-fx41: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('id', 'lit1_q') / Float の  <<<
-fx42: strict=1.0          default=1.0          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Int のリス  <<<
+fx41: strict=[1.0, 2.0]   default=[1.0, 2.0]   sasm=[1.0, 2.0]    
+fx42: strict=1.0          default=1.0          sasm=1.0           
 fx43: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
 fx44: strict=[[1, 2, 3]]  default=[[1, 2, 3]]  sasm=[[1, 2, 3]]   
 fx45: strict=1            default=1            sasm=1             
@@ -373,7 +373,7 @@ so8: strict=20           default=20           sasm=20
 so9: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
 so10: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 so11: strict=[[1, 2], [1, 2]] default=[[1, 2], [1, 2]] sasm=[[1, 2], [1, 2]]
-so12: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('seq', [('block', ('seq',  <<<
+so12: strict=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0], [1.5, 2.0], [1.5, 2.0]]
 pf1: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 pf2: strict=[1, 2, 3, 4, 5, 6, 7] default=[1, 2, 3, 4, 5, 6, 7] sasm=[1, 2, 3, 4, 5, 6, 7]
 pf3: strict=2            default=2            sasm=2             
@@ -457,3 +457,15 @@ pc13: strict=`a1`         default=`a1`         sasm=`a1`
 pc14: strict=`1a`         default=`1a`         sasm=`1a`          
 pc15: strict=`ab`         default=`ab`         sasm=`ab`          
 pc16: strict=`2.5a`       default=`2.5a`       sasm=`2.5a`        
+pr1: strict=9            default=9            sasm=9             
+pr2: strict=9            default=9            sasm=9             
+pr3: strict=3            default=3            sasm=3             
+pr4: strict=2            default=2            sasm=2             
+pr5: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+pr6: strict=!_           default=!_           sasm=!_            
+pr7: strict=[3]          default=[3]          sasm=[3]           
+pr8: strict=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] default=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]] sasm=[[1, 2], [1.0, 2.0], [1, 2], [1.0, 2.0]]
+pr9: strict=[1, 2, 3, 3] default=[1, 2, 3, 3] sasm=[1, 2, 3, 3]  
+pr10: strict=!_           default=!_           sasm=!_            
+pr11: strict=10           default=10           sasm=10            
+pr12: strict=!_           default=!_           sasm=!_            
