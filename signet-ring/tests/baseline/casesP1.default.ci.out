@@ -278,7 +278,7 @@ bt52: strict=[-4, -5]     default=[-4, -5]     sasm=[-4, -5]
 bt53: strict=[10, 12, 10, 12] default=[10, 12, 10, 12] sasm=[10, 12, 10, 12]
 bt54: strict=15           default=15           sasm=15            
 bt55: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
-bt56: strict=[[10]]       default=[[10]]       sasm=ASMERR t.sn: 出せません: 写像の点なしの答え(器)を `/` で繰り返す・分ける形はまだ出せません(答えの長さが実行時の  <<<
+bt56: strict=[[10]]       default=[[10]]       sasm=[[10]]        
 bt57: strict=[[10, 12], [10, 12]] default=[[10, 12], [10, 12]] sasm=[[10, 12], [10, 12]]
 bt58: strict=!_           default=!_           sasm=!_            
 bt59: strict=!_           default=!_           sasm=!_            
@@ -402,7 +402,7 @@ pf25: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]
 pf26: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
 pf27: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     
 pf28: strict=!_           default=!_           sasm=!_            
-pf29: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+pf29: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
 pf30: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
 ps1: strict=2            default=2            sasm=2             
 ps2: strict=[9]          default=[9]          sasm=[9]           
@@ -493,3 +493,16 @@ oi4: strict=2            default=2            sasm=2
 oi5: strict=[2, 10]      default=[2, 10]      sasm=[2, 10]       
 oi6: strict=12           default=12           sasm=12            
 oi7: strict=49           default=49           sasm=49            
+pw1: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+pw2: strict=3            default=3            sasm=3             
+pw3: strict=[1, 2, 3, 9] default=[1, 2, 3, 9] sasm=[1, 2, 3, 9]  
+pw4: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+pw5: strict=[[2, 3], [4, 5], [6, 7]] default=[[2, 3], [4, 5], [6, 7]] sasm=[[2, 3], [4, 5], [6, 7]]
+pw6: strict=[1]          default=[1]          sasm=[1]           
+pb1: strict=[10]         default=[10]         sasm=[10]          
+pb3: strict=[[10]]       default=[[10]]       sasm=[[10]]        
+pb4: strict=[[10, 12]]   default=[[10, 12]]   sasm=[[10, 12]]    
+pb5: strict=[10]         default=[10]         sasm=[10]          
+pb6: strict=[[10], [10]] default=[[10], [10]] sasm=[[10], [10]]  
+pb7: strict=[10]         default=[10]         sasm=[10]          
+pb8: strict=[[6, 7]]     default=[[6, 7]]     sasm=[[6, 7]]      

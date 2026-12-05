@@ -493,3 +493,16 @@ oi4§[+] : a b ? a - b⏎h : x ? x > 5⏎f : x ? (h x) + 2⏎f 1
 oi5§[+] : a b ? a - b⏎h : x ? x > 5⏎f : x ? [((h x) + 2) 10]⏎f 1
 oi6§[-] : a b ? a * b⏎f : x ? x - 3⏎f 4
 oi7§[+] : a b ? a * b⏎f : n ? n + n⏎f 7
+pw1§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎g 4
+pw2§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎(g 5) ' 2
+pw3§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎[(g 3) 9]
+pw4§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? (g m) ' 0⏎h 6
+pw5§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : a b ? pairs (a ~ b)⏎g 2 7
+pw6§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎g 1
+pb1§~[10]
+pb3§([* 2,] 5) / 1
+pb4§([* 2,] 5 6) / 1
+pb5§[* 2,] 5
+pb6§([* 2,] 5) ^ 2
+pb7§(([* 2,] 5) / 1) ' 0
+pb8§([+ 1,] 5 6) / 1
