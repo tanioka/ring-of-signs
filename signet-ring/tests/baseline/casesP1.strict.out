@@ -496,7 +496,7 @@ oi7: strict=49           default=49           sasm=49
 pw1: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
 pw2: strict=3            default=3            sasm=3             
 pw3: strict=[1, 2, 3, 9] default=[1, 2, 3, 9] sasm=[1, 2, 3, 9]  
-pw4: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+pw4: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 pw5: strict=[[2, 3], [4, 5], [6, 7]] default=[[2, 3], [4, 5], [6, 7]] sasm=[[2, 3], [4, 5], [6, 7]]
 pw6: strict=[1]          default=[1]          sasm=[1]           
 pb1: strict=[10]         default=[10]         sasm=[10]          
@@ -519,3 +519,8 @@ sv10: strict=[`1a`, [9, 8]] default=[`1a`, [9, 8]] sasm=[`1a`, [9, 8]]
 sv11: strict=[`ab`, [9]]  default=[`ab`, [9]]  sasm=[`ab`, [9]]   
 sv12: strict=[`ab`, `cd`] default=[`ab`, `cd`] sasm=[`ab`, `cd`]  
 sv13: strict=[`ab`, [9, 8]] default=[`ab`, [9, 8]] sasm=[`ab`, [9, 8]]
+pw7: strict=1            default=1            sasm=1             
+pw8: strict=[1, 2, 3, 4, 5] default=[1, 2, 3, 4, 5] sasm=[1, 2, 3, 4, 5]
+pw9: strict=[1, 2, 3, 0] default=[1, 2, 3, 0] sasm=[1, 2, 3, 0]  
+pw10: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+pw11: strict=[[1, 2], [3, 4], [1, 2, 3]] default=[[1, 2], [3, 4], [1, 2, 3]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<

@@ -519,3 +519,8 @@ sv10§[(1 (\b - 1)) , 9 8]
 sv11§`ab` , [9]
 sv12§`ab` , `cd`
 sv13§`ab` , [9 8]
+pw7§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? (g m) ' 0⏎h 5
+pw8§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? g (m + 1)⏎h 4
+pw9§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? g m⏎k : x ? [(h x) 0]⏎k 3
+pw10§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? (g m) ' 1⏎h 6
+pw11§pairs : [a b ~rest] ?⏎	rest : [a b] (pairs rest)⏎	a : ~[a b]⏎⏎g : n ? pairs (1 ~ n)⏎h : m ? g m⏎(h 4) (h 3)
