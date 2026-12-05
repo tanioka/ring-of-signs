@@ -13826,10 +13826,11 @@ def pure_stack_fold(nodes):
                 return all(pure(z, sh, loc) for z in a[1][1:])      # 副作用の無い関数の呼び(本体は仮引数と字面の値だけ)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and isinstance(a[1][0], tuple) and a[1][0][:1] == ("sec",):      # 写像の点なし `[* 2,] 5 6`
                 h_ = a[1][0]
-                return len(h_) == 5 and h_[1] in ("left", "right") and h_[2] in ("+", "-", "*") and h_[4] is True and pure(h_[3], sh, loc) and all(pure(z, sh, loc) for z in a[1][1:])
+                return pure(h_, sh, loc) and all(pure(z, sh, loc) for z in a[1][1:])
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
-            if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
+            if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and a[2] in ("+", "-", "*", "/", "%") and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
+            if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==", "&", "|") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
             if a[0] == "cmp": return len(a) == 3 and isinstance(a[1], list) and all(pure(z, sh, loc) for z in a[1]) and all(o_ in ("=", "!=", "<", "<=", ">", ">=") for o_ in a[2])
         return False
     def has_float(a):
@@ -13868,6 +13869,7 @@ def pure_stack_fold(nodes):
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
+            if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
             if a[0] == "prod" and has_float(a): return True                  # Float を含む積(`[1.5 2.5] , [3.5]`)
@@ -13930,6 +13932,8 @@ def pure_stack_fold(nodes):
             return ("cmp", [("lit", 1), ("lit", 2)], ["="])      # `__`(偽の比べ `1 = 2` と同じ値)
         if isinstance(v, sign_interp.Char) and len(v) == 1: return ("lit", v)
         if type(v) is str and 2 <= len(v) <= 4096: return ("lit", v)
+        if isinstance(v, list) and len(v) >= 2 and any(type(r) is str for r in v) and all(type(r) is str and 2 <= len(r) <= 4096 or isinstance(r, list) and r and all(type(z) is int and z >= 0 for z in r) for r in v):
+            return ("prod", [("lit", r) if type(r) is str else (("block", ("seq", [("lit", z) for z in r])) if len(r) >= 2 else ("block", ("lit", r[0]))) for r in v])      # 文字列と Int のリストの行の積
         if type(v) is str and len(v) == 1 and "[*]" not in ovs: return ("bin", "*", ("lit", sign_interp.Char(v)), ("lit", 1))      # 長さ 1 の文字列(`\b * 1`)              # 文字列(長さ 1 の文字列は文字と見分けにくいので置かない)
         if isinstance(v, list) and len(v) >= 2 and all(num(z) for z in v): return ("seq", [litv(z) for z in v])      # 括らない(括った Float の並びは Vector)
         if isinstance(v, list) and len(v) == 1 and type(v[0]) is int: return ("lift1", litv(v[0]))      # 長さ 1 の Int の器
@@ -13958,7 +13962,7 @@ def pure_stack_fold(nodes):
             v = solve(y)
             try: l_ = flit_of(v)
             except _NoLit: l_ = None
-            if chr_ and not (has_float(y) and has_split(y)) and not isinstance(v, str): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
+            if chr_ and not (has_float(y) and has_split(y)) and not (isinstance(v, str) or isinstance(v, list) and any(type(r) is str for r in v)): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
             if l_ is not None: changed[0] = True; return l_
             return x
         if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y)) and pure(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
@@ -13967,7 +13971,7 @@ def pure_stack_fold(nodes):
                 try:
                     l_ = lit_of(v)
                     if l_ is not None and "[-]" in ovs and any(type(z) is int and z < 0 for z in (v if isinstance(v, list) else []) for z in ([z] if not isinstance(z, list) else z)): l_ = None
-                    if l_ is None and (type(v) is int or isinstance(v, sign_interp._Unit)): l_ = flit_of(v)      # 数・`__` の答え
+                    if l_ is None and (type(v) is int or isinstance(v, sign_interp._Unit) or isinstance(v, list) and len(v) == 1 and type(v[0]) is int): l_ = flit_of(v)      # 数・`__`・長さ 1 の器の答え
                 except _NoLit: l_ = None
                 if l_ is not None: changed[0] = True; return l_
         return x
@@ -13975,7 +13979,7 @@ def pure_stack_fold(nodes):
     def rec(x, sh, par, top=False):
         if isinstance(x, list): return [rec(z, sh, par) for z in x]
         if not isinstance(x, tuple) or not x: return x
-        if par not in ("seq", "prod", "post", "lift"):
+        if par not in ("seq", "prod", "post", "lift") and not (par in ("neg", "bin", "cmp") and "sec" in _node_kinds(x)):      # 写像の点なしの答え(器)を演算の項に置く形は、字面のリストと読みが違う(`-(map)` は `__`)ので置かない
             f_ = fold(x, sh)
             if f_ is not x:
                 if f_[0] == "prod" and not top:          # 入れ子の字面は名前の付いた定数に出す(`m : 1 2 , 3 4` と同じ形)
@@ -13988,12 +13992,20 @@ def pure_stack_fold(nodes):
             return ("cases", [(rec(c, sh, "cond"), rec(v, sh, "cases")) for c, v in x[1]]) + tuple(x[2:])
         pk_ = par if x[0] == "block" else x[0]           # 括りの中は、括りの外の居場所のまま(並びの項を括っても項)
         return tuple(rec(z, sh, pk_) if isinstance(z, (tuple, list)) else z for z in x)
+    tops_ = [n for n in nodes if not (isinstance(n, tuple) and n[0] in ("def", "opdef"))]
+    last_ = tops_[-1] if tops_ else None
     out = []
     for n in nodes:
         if isinstance(n, tuple) and n[0] == "def":
             if n[1] in vdefs: out.append(n)
             else: out.append(("def", n[1], rec(n[2], set(), "def", True)) + tuple(n[3:]))
-        else: out.append(rec(n, set(), "top"))
+        else:
+            y_ = unb(n)
+            if y_[:1] == ("prod",) and literal(y_) and has_chr(y_):      # 最上位の文字列を含む積の字面は名前の定義へ(`x : \`ab\` , [9]` ⏎ `x` と同じ形)
+                nm_ = "psf%d_q" % len(hoisted); hoisted.append(("def", nm_, y_)); changed[0] = True; out.append(("id", nm_)); continue
+            if n is last_ and "sec" in _node_kinds(y_) and "[=]" not in ovs and pure(y_, set()) and isinstance(solve(y_), sign_interp.Closure):
+                changed[0] = True; out.append(("cmp", [("lit", 1), ("lit", 2)], ["="])); continue      # 答え(最後の式)が口の残る関数なら、処理系は `__` と刷る
+            out.append(rec(n, set(), "top"))
     out = hoisted + out
     def refs(x, nm):
         if isinstance(x, tuple):
