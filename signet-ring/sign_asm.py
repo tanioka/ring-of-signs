@@ -969,6 +969,18 @@ class FnGen:
         ops_, os_ = n[2], n[1]
         if len(ops_) != 1 or ops_[0] not in ("<", "<=", ">", ">=", "=", "=="): raise AsmError("Float の比べ `%s` はまだ出せません" % " ".join(ops_))
         kl_ = self.prog.kind(os_[0], self.kinds)
+        if false_label is None and kl_ == "I" and len(os_) == 2:       # 左が Int・右が Float の比べの値: Float で比べ、成り立てば左の Int
+            u_, d_ = self.prog.label(), self.prog.label()
+            tl, ti = self.tmp(), self.tmp()
+            self.fload(os_[0], "d0", u_); self.emit("str x0, [x29, #%d]" % self.off(ti), "左の Int"); self.emit("str d0, [x29, #%d]" % self.off(tl))
+            self.fload(os_[1], "d1", u_); self.emit("ldr d0, [x29, #%d]" % self.off(tl)); self.emit("fcmp d0, d1")
+            inv_ = {"<": "pl", "<=": "hi", ">": "le", ">=": "lt", "=": "ne", "==": "ne"}[ops_[0]]
+            self.emit("b.%s %s" % (inv_, u_)); self.emit("b.vs %s" % u_)
+            self.emit("ldr x0, [x29, #%d]" % self.off(ti)); self.emit("b %s" % d_)
+            self.lines.append("%s:" % u_); self.niche(); self.emit("mov x0, x13", "外れは `!_`")
+            self.lines.append("%s:" % d_)
+            self.free(); self.free()
+            return
         if false_label is None and kl_ != "D": raise AsmError("Float の比べを値にする形は、左が Float の時だけ出せます")
         u_, d_ = (false_label or self.prog.label()), self.prog.label()
         tl = self.tmp()
@@ -12119,7 +12131,7 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         if k_ == ("id", "__"): return "!_"
         if k_[:1] == ("id",) and len(k_) == 2:
             if k_[1] in [f for f, _ in fs_]: return k_[1]
-            return None if (k_[1] in defs or k_[1] in fnames) else "!_"
+            return "!_"                                # 鍵の名前は欄の名前で読む(値の名前・仮引数の値では引かない。処理系も `k : 1` ⏎ `p ' k` は `!_`)
         n_ = k_[1] if k_[:1] == ("lit",) and len(k_) == 2 and type(k_[1]) is int else (-k_[1][1] if k_[:1] == ("neg",) and unb(k_[1])[:1] == ("lit",) and type(unb(k_[1])[1]) is int and len(unb(k_[1])) == 2 and not None else None)
         if k_[:1] == ("neg",) and unb(k_[1])[:1] == ("lit",) and type(unb(k_[1])[1]) is int: n_ = -unb(k_[1])[1]
         if n_ is None:
@@ -13996,6 +14008,7 @@ def pure_stack_fold(nodes):
         if isinstance(a, tuple) and a:
             if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
             if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 65536 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
+            if a[:2] == ("id", "__") and len(a) == 2: return "__" not in sh and "__" not in loc      # 字面の `!_`
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
             if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
@@ -14050,6 +14063,7 @@ def pure_stack_fold(nodes):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
             if a[0] == "lift" and len(a) == 2 and isinstance(unb(a[1]), tuple) and unb(a[1])[:1] == ("id",): return True      # 名前の器を 1 段上げる `~x`
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("|", "&") and has_float(a): return True      # Float を選ぶ `|`・`&`(`7 | 3.25`)
             if a[0] == "cmp" and has_float(a) and not any(isinstance(z, tuple) and z[:1] == ("lit",) and isinstance(z[1], str) for z in a[1]): return True      # Float の比べ(`1 <= 1.5 <= 0.0`)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)

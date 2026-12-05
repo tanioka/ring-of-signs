@@ -584,14 +584,14 @@ fz40: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=ASMERR t.sn: 出せま�
 fz41: strict=1            default=1            sasm=1             
 fz42: strict=1            default=1            sasm=1             
 fz43: strict=!_           default=!_           sasm=!_            
-fz44: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Float を  <<<
+fz44: strict=2.5          default=2.5          sasm=2.5           
 fz45: strict=5            default=5            sasm=5             
-fz46: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Float を  <<<
-fz47: strict=5            default=5            sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Float を  <<<
-fz48: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: 整数でない字面  <<<
+fz46: strict=2.5          default=2.5          sasm=2.5           
+fz47: strict=5            default=5            sasm=5             
+fz48: strict=2.5          default=2.5          sasm=2.5           
 fz49: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('bin', '|') / Float の道: F  <<<
-fz50: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Float を  <<<
-fz51: strict=3.5          default=3.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: Float を  <<<
+fz50: strict=2.5          default=2.5          sasm=2.5           
+fz51: strict=3.5          default=3.5          sasm=3.5           
 fz52: strict=3            default=3            sasm=3             
 fz53: strict=13           default=13           sasm=13            
 fz54: strict=9            default=9            sasm=9             
@@ -637,3 +637,23 @@ fy39: strict=!_           default=!_           sasm=!_
 fy40: strict=!_           default=!_           sasm=!_            
 fy41: strict=5            default=5            sasm=5             
 fy42: strict=5            default=5            sasm=5             
+fx101: strict=!_           default=!_           sasm=!_            
+fx102: strict=7            default=7            sasm=7             
+fx103: strict=1            default=1            sasm=1             
+fx104: strict=9            default=9            sasm=9             
+fx105: strict=!_           default=!_           sasm=!_            
+fx106: strict=!_           default=!_           sasm=!_            
+fx107: strict=!_           default=!_           sasm=!_            
+fx108: strict=1.5          default=1.5          sasm=1.5           
+fx109: strict=3            default=3            sasm=3             
+fx110: strict=!_           default=!_           sasm=!_            
+fx111: strict=!_           default=!_           sasm=!_            
+fx112: strict=4            default=4            sasm=4             
+fx113: strict=2            default=2            sasm=2             
+fx114: strict=!_           default=!_           sasm=!_            
+fx115: strict=3            default=3            sasm=3             
+fx116: strict=2            default=2            sasm=2             
+fx117: strict=!_           default=!_           sasm=!_            
+fx118: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]        
+fx119: strict=2            default=2            sasm=2             
+fx120: strict=!_           default=!_           sasm=!_            
