@@ -184,7 +184,7 @@ y23: strict=\a           default=\a           sasm=\a
 y24: strict=`12a9`       default=`12a9`       sasm=`12a9`        
 y25: strict=\a           default=\a           sasm=\a            
 y26: strict=`a7`         default=`a7`         sasm=`a7`          
-y27: strict=[`1a`, [9]]  default=[`1a`, [9]]  sasm=ASMERR t.sn: 出せません: `[a , b]`(積)で出せるのは、Int の字面・リストの字面・文字列の字面を並べた形だけ  <<<
+y27: strict=[`1a`, [9]]  default=[`1a`, [9]]  sasm=[`1a`, [9]]   
 y28: strict=3            default=3            sasm=3             
 y29: strict=\a           default=\a           sasm=\a            
 y30: strict=`1a2`        default=`1a2`        sasm=`1a2`         
