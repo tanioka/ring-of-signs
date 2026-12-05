@@ -5630,11 +5630,49 @@ def nest_ret_encode(nodes):
             v_ = sign_interp.quiet_ev(call, env_)
         except Exception: return False
         return len(v_) if isinstance(v_, list) and len(v_) >= 1 and all(type(z) is int for z in v_) else 0
+    hoist_ = []
+    def unb_(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return z
+    def enc_call(z):
+        z = unb_(z)
+        return isinstance(z, tuple) and z[:1] == ("seq",) and isinstance(z[1], list) and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in enc and all(litonly(q) for q in z[1][1:])
+    def stack_fold(x):
+        """入れ子を積んで返す関数の、字面の実引数の呼びを 2 つ以上並べて積む式(`(h 4) (h 3)` を包む関数を置いた後の形)は、
+        答えの形(入れ子と平らの混ざり)が呼びごとに違うので、処理系で解いた値の字面に置く(並びの項の中でない所だけ)"""
+        y = unb_(x)
+        if not (isinstance(y, tuple) and y[:1] == ("seq",) and isinstance(y[1], list) and len(y[1]) >= 2): return x
+        if not (y[1][0][:1] != ("id",) and sum(1 for z in y[1] if enc_call(z)) >= 2 and all(enc_call(z) or litonly(z) for z in y[1])): return x
+        import sign_interp
+        env_ = sign_interp.Env()
+        try:
+            for d_ in nodes:
+                if d_[0] == "def" and (isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) or d_[1] in vdefs): sign_interp.quiet_ev(d_, env_)
+            v_ = sign_interp.quiet_ev(y, env_)
+        except Exception: return x
+        if isinstance(v_, list) and len(v_) >= 2 and all(type(z) is int and z >= 0 for z in v_): return ("block", ("seq", [("lit", z) for z in v_]))
+        if isinstance(v_, list) and len(v_) >= 2 and all(isinstance(r, list) and r and all(type(z) is int and z >= 0 for z in r) for r in v_):
+            nm_ = "nsf%d_q" % len(hoist_)
+            hoist_.append(("def", nm_, ("prod", [("block", ("seq", [("lit", z) for z in r])) if len(r) >= 2 else ("block", ("lit", r[0])) for r in v_])))
+            return ("id", nm_)
+        return x
+    def sf_walk(x, par):                               # 並びの項の中でない所を探す(`(…) ' 2` の左も)
+        if isinstance(x, list): return [sf_walk(z, par) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if par not in ("seq", "prod", "post", "lift"):
+            f_ = stack_fold(x)
+            if f_ is not x: return f_
+        if x[0] in ("lam", "cases"): return x
+        pk_ = par if x[0] == "block" else x[0]
+        return tuple(sf_walk(z, pk_) if isinstance(z, (tuple, list)) else z for z in x)
     out = []
     for n in nodes:
         if n[0] == "def" and n[1] in enc: continue        # 元の関数は外から呼ばれなくなる
+        if n[0] == "def" and isinstance(n[2], tuple) and n[2][:1] == ("lam",): n = ("def", n[1], n[2][:2] + (sf_walk(n[2][2], "def"),) + n[2][3:]) + n[3:]
+        elif n[0] == "def": n = ("def", n[1], sf_walk(n[2], "def")) + n[3:]
+        else: n = sf_walk(n, "top")
         out.append(rw(n, n[1] if n[0] == "def" else None))
-    return list(enc.values()) + out
+    return list(enc.values()) + hoist_ + out
 
 def at_to_get(nodes):
     """中置 `@`(operator_table.md §3: `index @ (list | struct)`。`'` と同じ段の get で、向きだけが逆)を `'` に直す:
@@ -13821,7 +13859,7 @@ def pure_stack_fold(nodes):
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
             if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
-            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 4096 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
+            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 65536 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
             if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
@@ -13834,6 +13872,8 @@ def pure_stack_fold(nodes):
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
             if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and a[2] in ("+", "-", "*", "/", "%") and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("^", "*") and any(isinstance(q, tuple) and q[:1] == ("lit",) and type(q[1]) is int and abs(q[1]) > 4096 for q in (unb(a[2]), unb(a[3]))): return False      # 多い繰り返しは前もって解かない
+            if a[0] == "lift": return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==", "&", "|") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
             if a[0] == "cmp": return len(a) == 3 and isinstance(a[1], list) and all(pure(z, sh, loc) for z in a[1]) and all(o_ in ("=", "!=", "<", "<=", ">", ">=") for o_ in a[2])
         return False
@@ -13873,6 +13913,7 @@ def pure_stack_fold(nodes):
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
+            if a[0] == "lift" and len(a) == 2 and isinstance(unb(a[1]), tuple) and unb(a[1])[:1] == ("id",): return True      # 名前の器を 1 段上げる `~x`
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
@@ -13914,7 +13955,12 @@ def pure_stack_fold(nodes):
     except Exception: return None
     changed = [False]
     class _Late(BaseException): pass
-    def solve(y):                                      # 前もって解く(2 秒で打ち切る)
+    def solve(y):                                      # 前もって解く(2 秒で打ち切る)。答えの要素が 65536 を超えれば置かない
+        v_ = solve0(y)
+        n_ = len(v_) if isinstance(v_, (list, str)) else 0
+        if isinstance(v_, list): n_ += sum(len(r) for r in v_ if isinstance(r, (list, str)))
+        return None if n_ > 65536 else v_
+    def solve0(y):
         import signal, threading
         if threading.current_thread() is not threading.main_thread():
             try: return sign_interp.quiet_ev(y, env_)
@@ -13947,6 +13993,8 @@ def pure_stack_fold(nodes):
             return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float else ("lift1", litv(r[0]))) for r in v])
         return None
     def lit_of(v):
+        if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) >= 2 and all(type(z) is int and z >= 0 for z in v[0]):
+            return ("prod", [("block", ("seq", [("lit", z) for z in v[0]]))])      # 群 1 つの入れ子 `[[10, 20]]`
         if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) == 1 and type(v[0][0]) is int and v[0][0] >= 0:
             return ("prod", [("block", ("seq", [("lit", v[0][0])]))])      # 群 1 つ・要素 1 つの入れ子 `[[10]]`
         if isinstance(v, list) and len(v) >= 2 and all(type(z) is int for z in v): return ("block", ("seq", [("lit", z) for z in v]))
@@ -13969,7 +14017,7 @@ def pure_stack_fold(nodes):
             if chr_ and not (has_float(y) and has_split(y)) and not (isinstance(v, str) or isinstance(v, list) and any(type(r) is str for r in v)): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
             if l_ is not None: changed[0] = True; return l_
             return x
-        if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y)) and pure(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
+        if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y) or y[0] == "lift") and pure(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
             v = solve(y)
             if True:
                 try:

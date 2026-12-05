@@ -214,6 +214,11 @@ def main_():                                                  # CLI と同じ大
                     want = "!_" if v == ('u',) else (v[1] if isinstance(v, tuple) else str(v))      # Float の葉は処理系の綴りのまま比べる
                     return asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict) == want
                 if isinstance(v, dict): return all(walk(x, path + " ' " + k) for k, x in v.items())
+                if path and isinstance(v, list) and len(v) > 8 and all(type(x) is int for x in v):      # 長い Int の行は、行を丸ごと引いて刷った綴りで比べる(葉ごとに引くと 40 を超える)
+                    n_[0] += 1
+                    s3 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
+                    asm(s3, strict)
+                    return TK.get((s3, strict)) == "L" and W0.get((s3, strict)) == list(v)
                 if not all(walk(x, path + " ' %d" % k) for k, x in enumerate(v)): return False
                 n_[0] += 1
                 s2 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path + " ' %d" % len(v))]) + '\n'
