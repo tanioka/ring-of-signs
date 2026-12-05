@@ -13847,6 +13847,9 @@ def pure_stack_fold(nodes):
         if isinstance(v, sign_interp.Char) and len(v) == 1: return ("lit", v)
         if type(v) is str and 2 <= len(v) <= 4096: return ("lit", v)              # 文字列(長さ 1 の文字列は文字と見分けにくいので置かない)
         if isinstance(v, list) and len(v) >= 2 and all(num(z) for z in v): return ("seq", [litv(z) for z in v])      # 括らない(括った Float の並びは Vector)
+        if isinstance(v, list) and len(v) == 1 and type(v[0]) is int: return ("lift1", litv(v[0]))      # 長さ 1 の Int の器
+        if isinstance(v, list) and len(v) == 1 and isinstance(v[0], list) and len(v[0]) >= 2 and all(type(z) is float for z in v[0]):
+            return ("prod", [("block", ("seq", [litv(z) for z in v[0]]))])      # 群 1 つの Float の入れ子(器を 1 段上げた物、list_model.md §3.2)
         if isinstance(v, list) and len(v) >= 2 and all(isinstance(r, list) and r and all(num(z) for z in r) for r in v):
             return ("prod", [("seq", [litv(z) for z in r]) if len(r) >= 2 else (litv(r[0]) if type(r[0]) is float else ("lift1", litv(r[0]))) for r in v])
         return None
@@ -13909,6 +13912,8 @@ def pure_stack_fold(nodes):
         return False
     if changed[0]:                                     # 畳んで呼ばれなくなった関数は落とす
         out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in pfns and not any(m is not n and refs(m, n[1]) for m in out))]
+        if any(has_float(n[2]) for n in out if isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs):      # 畳んで使われなくなった Float の値の定義も落とす(Int の道で出せるように)
+            out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs and has_float(n[2]) and not any(m is not n and refs(m, n[1]) for m in out))]
     return out if changed[0] else None
 
 def short_split_fold(nodes):
