@@ -297,7 +297,7 @@ vh3: strict=[1, 2, 7]    default=[1, 2, 7]    sasm=[1, 2, 7]
 vh4: strict=[0, 5, 6]    default=[0, 5, 6]    sasm=[0, 5, 6]     
 vh5: strict=[12, 5, 6]   default=[12, 5, 6]   sasm=[12, 5, 6]    
 vh6: strict=[19, 4, 5]   default=[19, 4, 5]   sasm=[19, 4, 5]    
-vh7: strict=[14, 5]      default=[14, 5]      sasm=END trap        <<<
+vh7: strict=[14, 5]      default=[14, 5]      sasm=[14, 5]       
 vh8: strict=[9, 10, 9]   default=[9, 10, 9]   sasm=[9, 10, 9]    
 fx1: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
 fx2: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
@@ -480,3 +480,9 @@ pk8: strict=[[1.5, 2.5], [9]] default=[[1.5, 2.5], [9]] sasm=[[1.5, 2.5], [9]]
 pk9: strict=[9, 7]       default=[9, 7]       sasm=[9, 7]        
 pk10: strict=1            default=1            sasm=1             
 pk11: strict=[9]          default=[9]          sasm=[9]           
+pu1: strict=[14, 5]      default=[14, 5]      sasm=[14, 5]       
+pu2: strict=[17, 4, 5]   default=[17, 4, 5]   sasm=[17, 4, 5]    
+pu3: strict=12           default=12           sasm=12            
+pu4: strict=!_           default=!_           sasm=!_            
+pu5: strict=-7           default=-7           sasm=-7            
+pu6: strict=[16, 4, 5]   default=[16, 4, 5]   sasm=[16, 4, 5]    

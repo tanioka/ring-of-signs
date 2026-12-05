@@ -13792,9 +13792,19 @@ def pure_stack_fold(nodes):
             return any(has_chr(z) for z in a[1:] if isinstance(z, (tuple, list)))
         if isinstance(a, list): return any(has_chr(z) for z in a)
         return False
+    def can_unit(b):                                   # 答えが `__` になりうる本体(比べ・切り出し)
+        if isinstance(b, tuple) and b:
+            if b[0] == "cmp" or b[0] == "bin" and len(b) == 4 and b[1] in ("==", "!==", "'"): return True
+            return any(can_unit(z) for z in b[1:] if isinstance(z, (tuple, list)))
+        if isinstance(b, list): return any(can_unit(z) for z in b)
+        return False
+    def unit_call(z):
+        while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
+        return isinstance(z, tuple) and z[:1] == ("seq",) and isinstance(z[1], list) and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in pfns and can_unit(pfns[z[1][0][1]][0][2][2])
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
+            if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
             if a[0] == "prod" and has_float(a): return True                  # Float を含む積(`[1.5 2.5] , [3.5]`)
             if a[0] == "seq" and isinstance(a[1], list) and has_float(a) and any(has_num(z) for z in a[1]) and any(has_chr(z) for z in a[1]): return True      # 数と文字を並べた並び(`(1 (f \b)) 9`)
