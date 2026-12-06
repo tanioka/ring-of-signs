@@ -192,6 +192,7 @@ def main_():                                                  # CLI と同じ大
                 v = val()
                 return v if i[0] == len(t) else None
             except (ValueError, IndexError): return None
+        DEEPERR = [None]
         def deepchk(src, iv, sa, strict):
             """構造体と入れ子のリスト: 出す側は置き場の番地を返すので、欄(`' 名前`)・要素(`' k`)を1つずつ引いて比べる(2026-12-01)。
             数の葉だけ比べ、長さは1つ先が `!_` かで見る(構造体は欄の名前で引くので長さを見ない)"""
@@ -199,7 +200,10 @@ def main_():                                                  # CLI と同じ大
             if sa.startswith(("ASMERR", "EMU", "END")): return False
             v = parse_show(iv)
             if v is None: return False
-            ls = src.rstrip('\n').split('\n'); last = ls[-1]; n_ = [0]
+            ls = src.rstrip('\n').split('\n'); last = ls[-1]; n_ = [0]; err_ = []
+            def ok_(r, want):                                   # 欄・要素を引く式を出す側が断った: 比べられない(印を残して先を見る)
+                if isinstance(r, str) and r.startswith("ASMERR"): err_.append(r); return True
+                return r == want
             if ls and ls[-1].strip() == ']':                    # 最後の式が複数行にまたがる(`f [⏎⇥bar : 20⏎]`): 字下げの無い最後の始まりの行から括る
                 st_ = next((j for j in range(len(ls) - 1, -1, -1) if ls[j] and not ls[j][0].isspace() and ls[j].strip() != ']'), None)
                 if st_ is not None: last = '\n'.join(ls[st_:]); ls = ls[:st_] + [last]
@@ -208,11 +212,11 @@ def main_():                                                  # CLI と同じ大
                 if isinstance(v, tuple) and v[:1] == ('s',):           # 文字列の葉: 1 文字ずつ比べる(strchk)
                     n_[0] += 1
                     s1 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
-                    return strchk(s1, v[1], strict) == v[1]
+                    return ok_(strchk(s1, v[1], strict), v[1])
                 if isinstance(v, int) or v == ('u',) or (isinstance(v, tuple) and v[:1] == ('f',)):
                     n_[0] += 1
                     want = "!_" if v == ('u',) else (v[1] if isinstance(v, tuple) else str(v))      # Float の葉は処理系の綴りのまま比べる
-                    return asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict) == want
+                    return ok_(asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict), want)
                 if isinstance(v, dict): return all(walk(x, path + " ' " + k) for k, x in v.items())
                 if path and isinstance(v, list) and len(v) > 8 and all(type(x) is int for x in v):      # 長い Int の行は、行を丸ごと引いて刷った綴りで比べる(葉ごとに引くと 40 を超える)
                     n_[0] += 1
@@ -223,8 +227,10 @@ def main_():                                                  # CLI と同じ大
                 n_[0] += 1
                 s2 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path + " ' %d" % len(v))]) + '\n'
                 a2 = asm(s2, strict)
-                return a2 == "!_" or unitok(s2, "!_", a2, strict)          # 範囲の外の器の要素は、出す側では長さ 0 の器(器の `!_`)
-            return walk(v, "")
+                return a2 == "!_" or ok_(a2, "!_") or unitok(s2, "!_", a2, strict)          # 範囲の外の器の要素は、出す側では長さ 0 の器(器の `!_`)
+            r_ = walk(v, "")
+            if r_ and err_: DEEPERR[0] = err_[0]; return False      # 違う値は無いが、断った引き方がある: 答えは断り(番地の数を出さない)
+            return r_
         def collok(src, iv, sa, strict):
             """答えが Int で、出す側が器の番地を返した: 書いた並びで `!_` が消えて1つ残った答え(仕様では値、operator_table 10.0)を、
             出す側は長さ1の器で持つ。値として使う所(算術)で同じ値になるかを `(行) + 0` で見る(本当の器なら `!_` になるので見逃さない)"""
@@ -241,14 +247,18 @@ def main_():                                                  # CLI と同じ大
         if mode == "default":
             sa = asm(src, False)
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
+            DEEPERR[0] = None
             if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or flist1ok(src, di, sa, False) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
+            if DEEPERR[0] and sa != di: sa = "ASMERR 欄・要素を引く形を出せない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
         else:
             sa = asm(src, True) if mode != "noasm" else "-"
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
+            DEEPERR[0] = None
             if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or flist1ok(src, si, sa, True) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
+            if DEEPERR[0] and sa != si: sa = "ASMERR 欄・要素を引く形を出せない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"

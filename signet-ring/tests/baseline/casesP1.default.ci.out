@@ -752,3 +752,11 @@ aw6: strict=!_           default=!_           sasm=!_
 aw7: strict=2            default=2            sasm=2             
 aw8: strict=!_           default=!_           sasm=!_            
 aw9: strict=8            default=8            sasm=8             
+rk1: strict=5            default=5            sasm=5             
+rk2: strict=1            default=1            sasm=1             
+rk3: strict=5            default=5            sasm=5             
+rk4: strict=!_           default=!_           sasm=!_            
+rk5: strict=[z: 5, p: 1] default=[z: 5, p: 1] sasm=[z: 5, p: 1]  
+rk6: strict=2            default=2            sasm=2             
+rk7: strict=9            default=9            sasm=9             
+rk8: strict=!_           default=!_           sasm=!_            

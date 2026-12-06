@@ -12259,6 +12259,9 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
             if key_of(k_, fs_) is None: ok[unb(x[2])[1]] = False
             chk(x[3]); return
         if x[0] == "norm" and len(x) == 2 and unb(x[1])[:1] == ("id",) and unb(x[1])[1] in targets: return      # `||p||` は欄の数(`!_` の欄も数える、R26)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in defs and unb(x[2])[1] not in fnames \
+                and fields_of(defs[unb(x[2])[1]]) is not None and unb(x[3])[:1] == ("id",) and len(unb(x[3])) == 2 \
+                and unb(x[3])[1] in [f for f, _ in fields_of(defs[unb(x[2])[1]])]: return      # 構造体の欄の名前で引く鍵(`w ' p`)は、同じ綴りの定義(構造体 p)を使う所ではない
         if x[0] == "id" and len(x) == 2 and x[1] in targets: ok[x[1]] = False; return
         for z in x[1:]:
             if isinstance(z, (tuple, list)): chk(z)
