@@ -102,3 +102,32 @@ jobs:
           python-version: "3.13"
       - name: 処理系とコンパイラ(機械語)の答えを照らす(違う値があれば失敗)
         run: python3 fuzz_sir.py 120 ${{ matrix.seed }} --asm ${{ matrix.opts }}
+
+  fuzz-dt:
+    name: 乱数照合(dt で答えの形まで) ${{ matrix.opts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { seed: 901, opts: "--floats" }
+          - { seed: 902, opts: "--strings" }
+          - { seed: 903, opts: "--lists" }
+          - { seed: 904, opts: "--structs" }
+          - { seed: 905, opts: "--floats --lists" }
+          - { seed: 906, opts: "--strings --lists" }
+          - { seed: 907, opts: "--structs --lists" }
+          - { seed: 908, opts: "--defaults" }
+          - { seed: 909, opts: "" }
+          - { seed: 910, opts: "--structs --strings" }
+    defaults:
+      run:
+        working-directory: signet-ring
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: 処理系と機械語の答えを dt.py で照らす(違う値があれば失敗)
+        run: ./ci_fuzz_dt.sh 100 ${{ matrix.seed }} ${{ matrix.opts }}

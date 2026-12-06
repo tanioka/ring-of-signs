@@ -15807,13 +15807,20 @@ def strict_lower(nodes, comp_only=False):
             if isinstance(z, tuple) and z:
                 if z[0] == "lit": return len(z) == 2 and type(z[1]) in (int, float)
                 if z[:2] == ("id", "__"): return True
-                if z[0] in ("block", "neg"): return len(z) == 2 and ok_(z[1])
+                if z[0] == "block": return ok_(z[1])          # 括り(`spid` の印つきも)
+                if z[0] == "neg": return len(z) == 2 and ok_(z[1])
                 if z[0] == "bin": return len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "&", "|") and ok_(z[2]) and ok_(z[3])
                 if z[0] == "cmp": return all(ok_(w) for w in z[1])
             return False
+        def strip_(z):
+            if isinstance(z, list): return [strip_(w) for w in z]
+            if not isinstance(z, tuple) or not z: return z
+            if z[0] == "block" and len(z) > 2: return strip_(z[1])
+            return tuple(strip_(w) if isinstance(w, (tuple, list)) else w for w in z)
+        x = strip_(x)
         if not ok_(x) or _has_opdef(nodes): return False
         import sign_interp
-        try: return isinstance(sign_interp.quiet_ev(x, sign_interp.Env()), sign_interp._Unit)
+        try: return sign_interp.is_unit(sign_interp.quiet_ev(x, sign_interp.Env()))
         except Exception: return False
     def maybe_unit_expr_(x):
         """実行時に `!_` になりうる式(比べ・穴・`__`・枝・割り算・余り・引き・`==`・`&`・`|`)"""
