@@ -658,7 +658,7 @@ fx118: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]
 fx119: strict=2            default=2            sasm=2             
 fx120: strict=!_           default=!_           sasm=!_            
 fw1: strict=-7           default=-7           sasm=-7            
-fw2: strict=10           default=10           sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
+fw2: strict=10           default=10           sasm=10            
 fw3: strict=3            default=3            sasm=3             
 fw4: strict=[4, 2]       default=[4, 2]       sasm=[4, 2]        
 fw5: strict=4            default=4            sasm=4             
@@ -823,3 +823,37 @@ sr23: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
 sr24: strict=[d: \a, e: 4] default=[d: \a, e: 4] sasm=[d: \a, e: 4] 
 sr25: strict=[d: \a, e: \b] default=[d: \a, e: \b] sasm=[d: \a, e: \b]
 sr26: strict=[d: `a`, e: 4] default=[d: `a`, e: 4] sasm=[d: `a`, e: 4]
+dv1: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 関数 gd を値として使う形(部分適用・関数値)はまだ出せません   <<<
+dv2: strict=!_           default=!_           sasm=!_            
+dv3: strict=5            default=5            sasm=5             
+dv4: strict=5            default=5            sasm=5             
+dv5: strict=!_           default=!_           sasm=!_            
+dv6: strict=5            default=5            sasm=5             
+dv7: strict=5            default=5            sasm=5             
+dv8: strict=5            default=5            sasm=5             
+dv9: strict=5            default=5            sasm=5             
+dv10: strict=!_           default=!_           sasm=!_            
+dv11: strict=!_           default=!_           sasm=!_            
+dv12: strict=[105, 100]   default=[105, 100]   sasm=[105, 100]    
+dv13: strict=!_           default=!_           sasm=!_            
+dv14: strict=[3, 3, 4]    default=[3, 3, 4]    sasm=[3, 3, 4]     
+dv15: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+dv16: strict=3            default=3            sasm=3             
+dv17: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
+dv18: strict=3            default=3            sasm=3             
+dv19: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dv20: strict=[93, 100]    default=[93, 100]    sasm=[93, 100]     
+dv21: strict=5            default=5            sasm=5             
+dv22: strict=5            default=5            sasm=5             
+dv23: strict=9            default=9            sasm=9             
+dv24: strict=100          default=100          sasm=100           
+dv25: strict=5            default=5            sasm=5             
+dv26: strict=5            default=5            sasm=5             
+dv27: strict=5            default=5            sasm=5             
+dv28: strict=5            default=5            sasm=5             
+dv29: strict=9            default=9            sasm=9             
+dv30: strict=9            default=9            sasm=9             
+dv31: strict=5            default=5            sasm=5             
+dv32: strict=5            default=5            sasm=5             
+dv33: strict=-2           default=-2           sasm=-2            
+dv34: strict=5            default=5            sasm=5             

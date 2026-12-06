@@ -4507,7 +4507,7 @@ class FnGen:
 
     def gen_cond(self, c, false_label):
         """条件 c が成り立たなければ false_label へ飛ぶ(成り立てば下へ流れる)。成り立つ = `__` でない。"""
-        while c[0] == "block": c = c[1]
+        while c[0] == "block" and not (len(c) > 3 and c[2] == "secfold"): c = c[1]      # 比べの点なし(`[>] 3 100` は max、R31)は中置の連鎖比較でないので、値を求めて `__` かを見る
         if c[0] == "bin" and c[1] in ("==", "!=="): c = ("cmp", [c[2], c[3]], [c[1]])
         if c[0] == "cmp": return self.gen_cmp(c, false_label)
         if c[0] == "not" and len(c) == 2 and c[1] != ("hole",):
@@ -9282,6 +9282,10 @@ class Program:
 
     def cond_ranges(self, c, truth):
         """--strict: 枝の条件 c が成り立った(truth)/外れた時に分かる、仮引数の範囲の絞り。`x > 0`・`0 < x`・`x <= n - 1` の類だけ"""
+        c0_ = c
+        while c0_[0] == "block":
+            if len(c0_) > 3 and c0_[2] == "secfold": return {}       # 比べの点なし(min・max、R31)は中置の比べでない
+            c0_ = c0_[1]
         c = self.strip(c)
         if c[0] != "cmp" or len(c[1]) != 2 or len(c[2]) != 1: return {}
         a, b, op = self.strip(c[1][0]), self.strip(c[1][1]), c[2][0]
@@ -16194,7 +16198,7 @@ def strict_lower(nodes, comp_only=False):
         """値の所に丸ごと立つ関数(名前・関数だけの鎖・字面の実引数だけで口が残る適用)。恒等射は除く"""
         y = unb(x)
         if not isinstance(y, tuple) or not y or is_id(y): return False
-        if y[0] == "id": return y[1] in arity
+        if y[0] == "id": return y[1] in arity or (y[1] in dfl_ps and any(len(sp) < 3 or sp[2] is None for sp in dfl_ps[y[1]]))      # 既定値の口の関数も、既定値の無い口があれば関数(`gd (3 < 2)` の実引数が消えた形)
         if y[0] == "seq" and y[1] and unb(y[1][0])[0] == "id" and unb(y[1][0])[1] in arity:
             return 0 < len(y[1]) - 1 < arity[unb(y[1][0])[1]] and all(lit_only(a) for a in y[1][1:])
         if y[0] in ("prod", "bin") and fn_chain(y) is not None: return True
@@ -16320,6 +16324,10 @@ def strict_lower(nodes, comp_only=False):
             if items and items[0][0] == "id" and items[0][1] in arity and isinstance(arity[items[0][1]], int) and len(items) - 1 > arity[items[0][1]] > 0 \
                     and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]):         # 穴 `_` のある呼び(`inc _ 5`)は別の読み
                 k_ = arity[items[0][1]]                     # 口より多い実引数: 呼んだ答えの後ろに余りを積む(V3・R142。`f (5 + f) 20` は `[(f (5 + f)) 20]`)
+                items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
+            elif items and items[0][0] == "id" and items[0][1] in dfl_ps and len(items) - 1 > len(dfl_ps[items[0][1]]) \
+                    and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]):
+                k_ = len(dfl_ps[items[0][1]])               # 既定値の口の関数も、口(既定値の口も数える)より多い実引数は答えの後ろに積む(R142)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
             if items and items[0][0] == "id" and items[0][1] in arity:
