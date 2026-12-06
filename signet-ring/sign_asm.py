@@ -14254,6 +14254,7 @@ def pure_stack_fold(nodes):
         x = unb(x)
         if has_chr(x): return True
         if isinstance(x, tuple) and x[:1] in (("seq",), ("prod",)): return True
+        if isinstance(x, tuple) and x[:2] == ("bin", "~") and len(x) == 4: return True      # 範囲 `[1 ~ 5]`(長さ 1 でも器)
         if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return abs_nonnum_(vdefs[x[1]][0][2])
         return False
     def has_split(a):
@@ -14358,6 +14359,9 @@ def pure_stack_fold(nodes):
         return False
     def fold(x, sh):
         y = unb(x)
+        if isinstance(y, tuple) and y[:1] == ("abs",) and len(y) == 2 and "[=]" not in ovs and "[~]" not in ovs:      # 字面の Int の端の範囲の絶対値は、長さによらず `!_`(範囲は器。長い範囲も解かずに置く)
+            r_ = unb(y[1]); il_ = lambda z: isinstance(unb(z), tuple) and (unb(z)[:1] == ("lit",) and type(unb(z)[1]) is int and len(unb(z)) == 2 or unb(z)[:1] == ("neg",) and il_(unb(z)[1]))
+            if isinstance(r_, tuple) and r_[:2] == ("bin", "~") and len(r_) == 4 and il_(r_[2]) and il_(r_[3]): changed[0] = True; return ("cmp", [("lit", 1), ("lit", 2)], ["="])
         if isinstance(y, tuple) and y[:1] == ("abs",) and len(y) == 2 and (abs_nonnum_(y[1]) or has_float(y[1])) and pure(y, sh) and "[=]" not in ovs:      # 器・文字・文字列・Float の絶対値: 処理系で解いた値(`__`・数)を置く
             try: l_ = flit_of(solve(y))
             except _NoLit: l_ = None

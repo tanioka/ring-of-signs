@@ -743,3 +743,12 @@ av17: strict=3.75         default=3.75         sasm=3.75
 av18: strict=4            default=4            sasm=4             
 av19: strict=!_           default=!_           sasm=!_            
 av20: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
+aw1: strict=!_           default=!_           sasm=!_            
+aw2: strict=1000000      default=1000000      sasm=ASMERR t.sn: 出せません: 範囲が 1000000 個あり、大きすぎます(.rodata に広げるので 131072 個ま  <<<
+aw3: strict=!_           default=!_           sasm=!_            
+aw4: strict=!_           default=!_           sasm=!_            
+aw5: strict=!_           default=!_           sasm=!_            
+aw6: strict=!_           default=!_           sasm=!_            
+aw7: strict=2            default=2            sasm=2             
+aw8: strict=!_           default=!_           sasm=!_            
+aw9: strict=8            default=8            sasm=8             
