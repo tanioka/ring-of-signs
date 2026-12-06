@@ -12108,10 +12108,35 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         if not (isinstance(v, tuple) and v and v[0] == "cmp" and all(isinstance(unb(z), tuple) and unb(z)[:1] == ("lit",) and type(unb(z)[1]) is int and len(unb(z)) == 2 for z in v[1])): return False
         try: return isinstance(sign_interp.quiet_ev(v, sign_interp.Env()), sign_interp._Unit)
         except Exception: return False
-    targets = {}
+    def kinds_(z, acc):
+        if isinstance(z, tuple) and z and isinstance(z[0], str):
+            acc.add(z[0])
+            for w in z[1:]:
+                if isinstance(w, (tuple, list)): kinds_(w, acc)
+        elif isinstance(z, list):
+            for w in z: kinds_(w, acc)
+        return acc
+    def lits_(z, acc):
+        if isinstance(z, tuple) and z:
+            if z[0] == "lit" and len(z) >= 2: acc.append(z[1])
+            for w in z[1:]:
+                if isinstance(w, (tuple, list)): lits_(w, acc)
+        elif isinstance(z, list):
+            for w in z: lits_(w, acc)
+        return acc
+    def mixed_(fs):
+        """List に並べると読みが変わる欄の組(文字列の欄、文字と数、Float と Int の混ざり)"""
+        ls_ = [lits_(v, []) for _, v in fs]
+        st_ = [any(isinstance(z, str) and not isinstance(z, sign_interp.Char) for z in l) for l in ls_]
+        ch_ = [any(isinstance(z, sign_interp.Char) for z in l) for l in ls_]
+        fl_ = [any(type(z) is float for z in l) for l in ls_]
+        return any(st_) or (any(ch_) and not all(ch_)) or (any(fl_) and not all(fl_))
+    targets, inline_ = {}, set()
     for nm, r in defs.items():
         fs = fields_of(r)
-        if fs is not None and any(is_unit(v) for _, v in fs) and nm not in fnames: targets[nm] = fs
+        if fs is None or nm in fnames: continue
+        if any(is_unit(v) for _, v in fs): targets[nm] = fs
+        if mixed_(fs): targets[nm] = fs; inline_.add(nm)
     if not targets: return nodes
     UNIT = ("cmp", [("lit", 1), ("lit", 2)], ["="])
     def litonly_(z):
@@ -12164,6 +12189,30 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         chk(nd)
     tg = {nm: fs for nm, fs in targets.items() if ok[nm]}
     if not tg: return nodes
+    # 引く所に欄の値の式を置く構造体(List に並べると読みが変わる欄の組): 欄の値の中の欄の名前は、その欄の値に置く(巡回・ほかの形は置かない)
+    ALLOWED_ = {"lit", "id", "bin", "cmp", "neg", "block", "abs", "seq", "post", "norm"}
+    resolved_ = {}
+    for nm in [n_ for n_ in tg if n_ in inline_]:
+        fs = dict(tg[nm]); memo_ = {}
+        def res_(f, stack):
+            if f in memo_: return memo_[f]
+            if f in stack: raise ValueError("cycle")
+            v = fs[f]
+            if not kinds_(v, set()) <= ALLOWED_: raise ValueError("kind")
+            def sub(z):
+                if isinstance(z, list): return [sub(w) for w in z]
+                if not isinstance(z, tuple) or not z: return z
+                if z[:1] == ("id",) and len(z) == 2:
+                    if z[1] in fs: return ("block", res_(z[1], stack | {f}))
+                    if z[1] in fnames or z[1] in targets or z[1] not in defs and z[1] != "__": raise ValueError("id")
+                    return z
+                if z[0] == "seq" and isinstance(z[1], list) and z[1] and isinstance(z[1][0], tuple) and z[1][0][:1] == ("id",) and z[1][0][1] in fnames: raise ValueError("call")
+                return tuple(sub(w) if isinstance(w, (tuple, list)) else w for w in z)
+            memo_[f] = sub(v); return memo_[f]
+        try: resolved_[nm] = {f: res_(f, set()) for f in fs}
+        except ValueError: pass
+    tg = {nm: fs for nm, fs in tg.items() if nm not in inline_ or nm in resolved_}
+    if not tg: return nodes
     def subu_(z, uf_):                                 # 欄の値の中の `!_` の欄の名前は `!_`
         if isinstance(z, list): return [subu_(w, uf_) for w in z]
         if not isinstance(z, tuple) or not z: return z
@@ -12190,11 +12239,16 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
             fs_ = tg[unb(x[2])[1]]; k_ = unb(x[3])
             nm_ = key_of(k_, fs_)
             if nm_ == "!_" or nm_ in final_[unb(x[2])[1]][1]: return UNIT
+            if unb(x[2])[1] in resolved_:                    # 欄の値の式をそのまま置く(`p ' b` は \`xy\`)
+                v_ = resolved_[unb(x[2])[1]][nm_]
+                c_ = cval(v_)
+                return UNIT if c_ == "!_" else ("block", v_)
             return ("bin", "'", x[2], ("id", nm_))
         return tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
     out = []
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and d[1] in resolved_ and d[1] in tg: continue      # 引く所に全部欄の値を置いたので、定義は要らない
         if d[0] == "def" and d[1] in tg:
             fv_, uf_ = final_[d[1]]
             keep_ = [(f, v) for f, v in fv_ if f not in uf_]

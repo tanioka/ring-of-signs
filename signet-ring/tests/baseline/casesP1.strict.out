@@ -662,17 +662,17 @@ fw2: strict=10           default=10           sasm=ASMERR 警告: name-undefined
 fw3: strict=3            default=3            sasm=3             
 fw4: strict=[4, 2]       default=[4, 2]       sasm=[4, 2]        
 fw5: strict=4            default=4            sasm=4             
-fw6: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
-fw7: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
-fw8: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
-fw9: strict=`xy`         default=`xy`         sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+fw6: strict=9            default=9            sasm=9             
+fw7: strict=9            default=9            sasm=9             
+fw8: strict=9            default=9            sasm=9             
+fw9: strict=`xy`         default=`xy`         sasm=`xy`          
 fw10: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
-fw11: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+fw11: strict=9            default=9            sasm=9             
 fw12: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
 fw13: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
-fw14: strict=`cd`         default=`cd`         sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+fw14: strict=`cd`         default=`cd`         sasm=`cd`          
 fw15: strict=\b           default=\b           sasm=\b            
-fw16: strict=2            default=2            sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fw16: strict=2            default=2            sasm=2             
 fw17: strict=3            default=3            sasm=3             
 fw18: strict=3            default=3            sasm=3             
 fw19: strict=!_           default=!_           sasm=!_            
@@ -697,3 +697,9 @@ fw37: strict=1            default=1            sasm=END trap        <<<
 fw38: strict=2            default=2            sasm=ASMERR t.sn: 出せません: `Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保す  <<<
 fv1: strict=5            default=5            sasm=5             
 fv2: strict=5            default=5            sasm=5             
+fu1: strict=`xy`         default=`xy`         sasm=`xy`          
+fu2: strict=4            default=4            sasm=4             
+fu3: strict=2            default=2            sasm=2             
+fu4: strict=!_           default=!_           sasm=!_            
+fu5: strict=8            default=8            sasm=8             
+fu6: strict=\q           default=\q           sasm=\q            
