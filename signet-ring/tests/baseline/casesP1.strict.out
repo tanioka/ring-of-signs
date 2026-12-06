@@ -711,7 +711,15 @@ sq5: strict=3            default=3            sasm=3
 sq6: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
 sq7: strict=!_           default=!_           sasm=!_            
 sq8: strict=9            default=9            sasm=9             
-sq9: strict=10           default=10           sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+sq9: strict=10           default=10           sasm=10            
 sq10: strict=10           default=10           sasm=10            
 sq11: strict=18           default=18           sasm=18            
-sq12: strict=9            default=9            sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+sq12: strict=9            default=9            sasm=9             
+sq13: strict=14           default=14           sasm=14            
+sq14: strict=36           default=36           sasm=36            
+sq15: strict=[d: 9, e: 4] default=[d: 9, e: 4] sasm=[d: 9, e: 4]  
+sq16: strict=10           default=10           sasm=10            
+sq17: strict=18           default=18           sasm=18            
+sq18: strict=28           default=28           sasm=28            
+sq19: strict=1            default=1            sasm=1             
+sq20: strict=13           default=13           sasm=13            

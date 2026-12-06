@@ -715,3 +715,11 @@ sq9§p :⏎	d : 9⏎	e : `ab`⏎⏎g : x ? x + 1⏎f : s ? g (s ' d)⏎f p
 sq10§p :⏎	d : 9⏎	e : `ab`⏎⏎g : x ? x + 1⏎f : s y ? g (s ' d)⏎f p 2
 sq11§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s ? s ' d⏎(f p) + (f p)
 sq12§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s ? s ' d⏎h : t ? f t⏎h p
+sq13§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s y ? (s ' d) + y⏎h : t ? f t 5⏎h p
+sq14§p :⏎	d : 9⏎	e : 4⏎⏎f : s ? s ' d⏎g : s ? s ' e⏎h : t ? (f t) * (g t)⏎h p
+sq15§p :⏎	d : 9⏎	e : 4⏎⏎f : s ? s⏎h : t ? f t⏎h p
+sq16§p :⏎	d : 9⏎	e : 4⏎⏎f : s ? s ' d⏎k : t ? f t⏎h : u ? k u⏎(h p) + 1
+sq17§p :⏎	d : 9⏎	e : 4⏎⏎f : s ? s ' d⏎h : t ? f t⏎(h p) + (f p)
+sq18§p :⏎	d : 9⏎	e : 4⏎⏎q :⏎	d : 2⏎	e : 7⏎⏎f : s ? s ' e⏎h : t ? f t⏎(h p) * (h q)
+sq19§p :⏎	d : 9⏎	e : 4⏎⏎f : s ? s ' 1⏎h : t y ? (f t) - y⏎h p 3
+sq20§p :⏎	d : 9⏎	e : 4⏎⏎f : s t ? (s ' d) + (t ' e)⏎h : u ? f u u⏎h p

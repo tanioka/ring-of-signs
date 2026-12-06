@@ -12118,15 +12118,25 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
         elif isinstance(x, list):
             for z in x: ids(z, acc)
         return acc
-    def only_access(b, nm):
-        """本体 b で名前 nm が `nm ' 鍵`・`||nm||` だけに使われるか(内側の関数で隠されないか)"""
-        if isinstance(b, list): return all(only_access(z, nm) for z in b)
+    def only_access(b, nm, dp=4):
+        """本体 b で名前 nm が `nm ' 鍵`・`||nm||` だけに使われるか(内側の関数で隠されないか)。
+        nm をそのまま別の関数 g の実引数に渡す所は、g の側の仮引数が同じ条件を満たせば良い(g の写しを作る。深さ 4 まで)"""
+        if isinstance(b, list): return all(only_access(z, nm, dp) for z in b)
         if not isinstance(b, tuple) or not b: return True
         if b[0] == "lam": return nm not in ids(b, set())          # 内側の関数には持ち込まない
-        if b[0] == "bin" and len(b) == 4 and b[1] == "'" and unb(b[2]) == ("id", nm): return only_access(b[3], nm)
+        if b[0] == "bin" and len(b) == 4 and b[1] == "'" and unb(b[2]) == ("id", nm): return only_access(b[3], nm, dp)
         if b[0] == "norm" and len(b) == 2 and unb(b[1]) == ("id", nm): return True
+        if b[0] == "seq" and len(b) == 2 and isinstance(b[1], list) and b[1] and b[1][0][:1] == ("id",) and b[1][0][1] in lams and dp > 0:
+            g_ = b[1][0][1]; lg_ = lams[g_]; as_ = b[1][1:]
+            if len(as_) == len(lg_[1]) and g_ not in ids(lg_[2], set()):
+                for j_, z in enumerate(as_):
+                    if unb(z) == ("id", nm):
+                        pj_ = lg_[1][j_][1]
+                        if any(unb(w) == ("id", nm) for k_, w in enumerate(as_) if k_ != j_) or not only_access(lg_[2], pj_, dp - 1): return False
+                    elif not only_access(z, nm, dp): return False
+                return True
         if b[:2] == ("id", nm): return False
-        return all(only_access(z, nm) for z in b[1:] if isinstance(z, (tuple, list)))
+        return all(only_access(z, nm, dp) for z in b[1:] if isinstance(z, (tuple, list)))
     def sub(x, nm, to):
         if isinstance(x, list): return [sub(z, nm, to) for z in x]
         if not isinstance(x, tuple) or not x: return x
@@ -12142,7 +12152,7 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
         if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in lams:
             f = x[1][0][1]; l_ = lams[f]; ps_ = [q[1] for q in l_[1]]; args = x[1][1:]
             if len(args) != len(ps_) or f in ids(l_[2], set()): return x
-            if len(ps_) == 1 and (ids(l_[2], set()) & fnames or ids(l_[2], set()) - set(ps_) - snames - set(defs) - fnm_ - {"__"}): return x      # 値の定義にする写しは、関数を呼ばない本体だけ(評価の順が変わらないように)
+            keep_ = len(ps_) == 1 and bool(ids(l_[2], set()) & fnames or ids(l_[2], set()) - set(ps_) - snames - set(defs) - fnm_ - {"__"})      # 関数を呼ぶ・外の名前を使う本体は値の定義にせず、使わない口を一つ残す(評価の順が変わらないように)
             for i_, a_ in enumerate(args):
                 a2_ = unb(a_)
                 if a2_[:1] == ("id",) and a2_[1] in snames and ps_[i_] not in snames and only_access(l_[2], ps_[i_]):
@@ -12150,18 +12160,21 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
                     if key_ not in made:
                         nm_ = "%s$sp%d" % (f, len(extra))
                         made[key_] = nm_
-                        rest_ = [q for j_, q in enumerate(l_[1]) if j_ != i_]
-                        b_ = sub(l_[2], ps_[i_], a2_[1])
+                        rest_ = [q for j_, q in enumerate(l_[1]) if j_ != i_] or ([l_[1][i_]] if keep_ else [])
+                        b_ = rw(sub(l_[2], ps_[i_], a2_[1]))      # 本体で他の関数に渡した所もここで写しへ向ける
                         extra.append(("def", nm_, ("lam", rest_, b_) if rest_ else b_))      # 口が残らなければ値の定義(本体は副作用の無い引く形)
+                    if keep_: return ("seq", [("id", made[key_]), ("lit", 0)])       # 残した口には 0 を渡す(本体は使わない)
                     if len(args) == 1: return ("id", made[key_])
                     return ("seq", [("id", made[key_])] + [a for j_, a in enumerate(args) if j_ != i_])
         return x
     out = [nd if ((nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] in lams) else rw(nd) for nd in nodes]
     if not extra: return nodes
-    live = extra + out
-    used = set()
-    for m in live: ids(m, used)
-    out = [nd for nd in out if not (nd[0] == "def" and nd[1] in lams and nd[1] not in used)]
+    isl_ = lambda nd: nd[0] == "def" and nd[1] in lams
+    used, todo = set(), [m for m in extra + out if not isl_(m)]          # 元の関数は、呼ばれる所から辿れるものだけ残す
+    while todo:
+        m = todo.pop(); new_ = ids(m, set()) - used; used |= new_
+        todo += [nd for nd in out if isl_(nd) and nd[1] in new_]
+    out = [nd for nd in out if not (isl_(nd) and nd[1] not in used)]
     return extra + out
 
 def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
