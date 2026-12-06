@@ -703,3 +703,15 @@ fu3§p :⏎	a : `xy`⏎	b : 7⏎⏎||p||
 fu4§p :⏎	a : `xy`⏎	b : 7⏎⏎p ' 9
 fu5§p :⏎	a : `xy`⏎	b : 7⏎⏎(p ' b) + 1
 fu6§p :⏎	a : \q⏎	b : 7⏎⏎p ' -2
+sq1§p :⏎	c : 2⏎	d : `xy`⏎⏎f : s ? s ' c⏎f p
+sq2§p :⏎	d : (4 + 5)⏎	b : \q⏎	c : 1⏎⏎f : s x ? (s ' d) + x⏎f p 3
+sq3§p :⏎	d : 9⏎	e : 3⏎⏎f : s ? (s ' d) * (s ' e)⏎f p
+sq4§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s ? ||s||⏎f p
+sq5§p :⏎	d : (3 < 2)⏎	e : 3⏎⏎f : s ? s ' e⏎f p
+sq6§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s ? s⏎f p
+sq7§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s x ? (s ' d) + x⏎f p (3 < 2)
+sq8§p :⏎	d : 9⏎	e : 2.5⏎⏎f : s ? s ' d⏎f p
+sq9§p :⏎	d : 9⏎	e : `ab`⏎⏎g : x ? x + 1⏎f : s ? g (s ' d)⏎f p
+sq10§p :⏎	d : 9⏎	e : `ab`⏎⏎g : x ? x + 1⏎f : s y ? g (s ' d)⏎f p 2
+sq11§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s ? s ' d⏎(f p) + (f p)
+sq12§p :⏎	d : 9⏎	e : `ab`⏎⏎f : s ? s ' d⏎h : t ? f t⏎h p

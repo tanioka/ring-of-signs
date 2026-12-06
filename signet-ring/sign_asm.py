@@ -12098,6 +12098,72 @@ def key_lower(nodes):
     return out_
 
 
+def struct_param_clone(nodes, defs, fnames, unb, fields_of):
+    """構造体の定義の名前を関数に渡す呼び(`f : s x ? (s ' d) + x` ⏎ `f p 1`)で、その仮引数が本体で `s ' 鍵`・`||s||` だけに使われ、
+    関数が自分を呼ばない時は、その仮引数を外して本体の `s` を構造体の名前に置いた写し(`f$sp<n>`)を作り、呼びを写しへ向ける
+    (`p ' d` の形になり、struct_unit_fields・struct_lower がそのまま扱える)。呼ばれなくなった元の関数は落とす"""
+    snames = {nm for nm, r in defs.items() if fields_of(r) is not None and nm not in fnames}
+    if not snames: return nodes
+    lams = {}
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",) and len(d[2]) == 3 \
+                and all(isinstance(q, tuple) and q[:1] == ("name",) and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) for q in d[2][1]):
+            lams[d[1]] = d[2]
+    def ids(x, acc):
+        if isinstance(x, tuple):
+            if x[:1] == ("id",) and len(x) >= 2 and isinstance(x[1], str): acc.add(x[1])
+            for z in x[1:]:
+                if isinstance(z, (tuple, list)): ids(z, acc)
+        elif isinstance(x, list):
+            for z in x: ids(z, acc)
+        return acc
+    def only_access(b, nm):
+        """本体 b で名前 nm が `nm ' 鍵`・`||nm||` だけに使われるか(内側の関数で隠されないか)"""
+        if isinstance(b, list): return all(only_access(z, nm) for z in b)
+        if not isinstance(b, tuple) or not b: return True
+        if b[0] == "lam": return nm not in ids(b, set())          # 内側の関数には持ち込まない
+        if b[0] == "bin" and len(b) == 4 and b[1] == "'" and unb(b[2]) == ("id", nm): return only_access(b[3], nm)
+        if b[0] == "norm" and len(b) == 2 and unb(b[1]) == ("id", nm): return True
+        if b[:2] == ("id", nm): return False
+        return all(only_access(z, nm) for z in b[1:] if isinstance(z, (tuple, list)))
+    def sub(x, nm, to):
+        if isinstance(x, list): return [sub(z, nm, to) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[:2] == ("id", nm) and len(x) == 2: return ("id", to)
+        if x[0] == "lam": return x
+        return tuple(sub(z, nm, to) if isinstance(z, (tuple, list)) else z for z in x)
+    fnm_ = {f for nm in snames for f, _ in fields_of(defs[nm])}      # 欄の名前(鍵の綴り)
+    extra, made = [], {}
+    def rw(x):
+        if isinstance(x, list): return [rw(z) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        x = tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+        if x[0] == "seq" and len(x) == 2 and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in lams:
+            f = x[1][0][1]; l_ = lams[f]; ps_ = [q[1] for q in l_[1]]; args = x[1][1:]
+            if len(args) != len(ps_) or f in ids(l_[2], set()): return x
+            if len(ps_) == 1 and (ids(l_[2], set()) & fnames or ids(l_[2], set()) - set(ps_) - snames - set(defs) - fnm_ - {"__"}): return x      # 値の定義にする写しは、関数を呼ばない本体だけ(評価の順が変わらないように)
+            for i_, a_ in enumerate(args):
+                a2_ = unb(a_)
+                if a2_[:1] == ("id",) and a2_[1] in snames and ps_[i_] not in snames and only_access(l_[2], ps_[i_]):
+                    key_ = (f, i_, a2_[1])
+                    if key_ not in made:
+                        nm_ = "%s$sp%d" % (f, len(extra))
+                        made[key_] = nm_
+                        rest_ = [q for j_, q in enumerate(l_[1]) if j_ != i_]
+                        b_ = sub(l_[2], ps_[i_], a2_[1])
+                        extra.append(("def", nm_, ("lam", rest_, b_) if rest_ else b_))      # 口が残らなければ値の定義(本体は副作用の無い引く形)
+                    if len(args) == 1: return ("id", made[key_])
+                    return ("seq", [("id", made[key_])] + [a for j_, a in enumerate(args) if j_ != i_])
+        return x
+    out = [nd if ((nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] in lams) else rw(nd) for nd in nodes]
+    if not extra: return nodes
+    live = extra + out
+    used = set()
+    for m in live: ids(m, used)
+    out = [nd for nd in out if not (nd[0] == "def" and nd[1] in lams and nd[1] not in used)]
+    return extra + out
+
 def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
     """値が字面で `!_` と決まる欄(`d : (3 < 2)`。巡回で `!_` に置いた欄も)のある構造体の定義で、その名前を使う所が全部
     `s ' 欄の名前` か `s ' 字面の位置` なら、`!_` の欄を引く所を `!_`(`1 = 2`)に、位置で引く所を欄の名前で引く形に直して、`!_` の欄を定義から外す
@@ -12273,6 +12339,13 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         if isinstance(x, tuple) and x and x[0] == "struct" and isinstance(x[1], list) and all(isinstance(f, tuple) and len(f) == 2 and isinstance(f[0], str) for f in x[1]): return x[1]
         if strict and isinstance(x, tuple) and x and x[0] == "block" and isinstance(x[1], tuple) and x[1] and x[1][0] == "def" and len(x[1]) == 3: return [(x[1][1], x[1][2])]
         return None
+    defs, fnames = {}, set()
+    for nd in nodes:
+        d = nd[1] if nd[0] == "export" else nd
+        if d[0] == "def":
+            defs.setdefault(d[1], d[2])
+            if d[2][0] == "lam": fnames.add(d[1])
+    nodes = struct_param_clone(nodes, defs, fnames, unb, fields_of)
     defs, fnames = {}, set()
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
