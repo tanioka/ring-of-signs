@@ -10202,8 +10202,17 @@ class Program:
             out.append(n)
         if not changed: return False
         rf_ = unit_arg_ret_fold(out) if FLOAT_ON[0] or True else None      # 返す所の呼びの実引数が畳んで `!_` になった: 呼びは `!_`(V3・R125)
-        self.nodes = self.lift_returns(rf_ if rf_ is not None else out)
+        self.nodes = [self.stack_lift_(n) for n in self.lift_returns(rf_ if rf_ is not None else out)]
         return True
+
+    def stack_lift_(self, n2):
+        """撒いた余りの積み(key_lower の印 "stack" の並び)の答えが畳まれて `!_` で消え、字面の余りが 1 つ残れば、長さ 1 の器(処理系は `[x]`。書いた並びなら値)"""
+        u2_ = self.strip(n2) if isinstance(n2, tuple) and n2 else n2
+        if not (isinstance(u2_, tuple) and u2_[:1] == ("seq",) and u2_[2:3] == ("stack",)): return n2
+        rest_ = None
+        if u2_[1] and self.strip(u2_[1][0]) in (("id", "__"), FOLDED_UNIT): rest_ = u2_[1][1:]
+        if rest_ is not None and len(rest_) == 1 and (self.strip(rest_[0])[:1] == ("lit",) and type(self.strip(rest_[0])[1]) is int or self.strip(rest_[0])[:1] == ("neg",)): return ("lift1", self.strip(rest_[0]))
+        return n2
 
     def lift_returns(self, nodes):
         """lift1(数を長さ 1 の器に持ち上げた物)は関数の置き場に作るので、関数から返せない。返す所の lift1 は数のまま返し(`[x] ≅ x` の表し方)、
@@ -10637,7 +10646,7 @@ class Program:
         self.check_dyn()
         self.sp = self.single_possible()
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
-        if ex0 and self.kind(ex0[-1], {}) == "L" and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):
+        if ex0 and self.kind(ex0[-1], {}) == "L" and self.strip(ex0[-1])[2:3] != ("stack",) and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(旗を付けない)
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
         self.deep_check = set()
         if target in ("linux", "bare") and DEPTH_CHECK[0] and PAR[0] is None:
@@ -11794,23 +11803,6 @@ def key_lower(nodes):
         def lastd(q):
             sp = ps_[q]
             return isinstance(sp, tuple) and sp[0] == "destr" and q == n_ - 1 and not (len(sp) > 3 and bool(sp[3]))
-        def one_(its_):                                                      # 処理系で解いて長さ 1 の器になる(解けない時も)なら True。関数と字面の値の定義だけで解く(1 秒で打ち切る)
-            import signal, threading
-            class _Late(BaseException): pass
-            def late(*_): raise _Late()
-            main_ = threading.current_thread() is threading.main_thread()
-            if main_: old_ = signal.signal(signal.SIGALRM, late); signal.setitimer(signal.ITIMER_REAL, 1.0)
-            try:
-                env_ = sign_interp.Env()
-                for d_ in nodes:
-                    if d_[0] == "def" and isinstance(d_[2], tuple) and (d_[2][:1] == ("lam",) or d_[1] in ldefs and litv(d_[2], set()) is not None): sign_interp.quiet_ev(d_, env_)
-                v_ = sign_interp.quiet_ev(("seq", list(its_)), env_)
-            except (Exception, _Late): return True
-            finally:
-                if main_: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old_)
-            return not (isinstance(v_, list) and len(v_) != 1 or type(v_) is int or isinstance(v_, sign_interp._Unit))
-        def two_(xs):                                                        # 撒いた余りの積みの要素のうち `!_` にならない字面が 2 つ以上か。処理系は撒いた余りの積みを
-            return sum(1 for z in xs if scal(z)) >= 2                        # 長さ 1 でも器のまま持つ(`gf [1 1 -5] (1 < 0)` は [-5])が、開くと書いた並び(1 つなら値)になるので、そうでなければ開かない
         out = [its[0]]; q = 0; opened = False
         for ai_, a in enumerate(its[1:]):
             if opened and q >= n_:                                           # 器を開いて口が埋まった後の実引数は、答えの後ろに積む(`h x y 2` の y 2。R142)
@@ -11870,8 +11862,7 @@ def key_lower(nodes):
                     sx_ = ("lit", "".join(extra))      # 余りは文字列の切り出しで、長さ1でも文字列のまま(list_model.md §2.5。処理系も `` `b` ``)
                     if any(isinstance(litv(b_, bound), list) for b_ in later_): return ("__stack__", [("block", ("seq", out)), sx_], later_)
                     return ("__stack__", out, [sx_] + later_)
-                if not two_([tonode(e) for e in extra] + later_) and one_(its): return its
-                return ("__stack__", out, [tonode(e) for e in extra] + later_)
+                return ("__stack__", out, [tonode(e) for e in extra] + later_, "stack", ("seq", list(its)))      # 撒いた余りの積み: 長さ 1 でも器(印を付けて、答えが畳まれた時に器として残す)
         return out
     def selfcyc_(g, bound):
         u = unb(g)
@@ -12034,7 +12025,7 @@ def key_lower(nodes):
                     nid_ = len(SPREAD_SITES) + 1; SPREAD_SITES[nid_] = (f_, k_, t_)
                     its = its[:j_] + [("block", a_, "spid", nid_)] + its[j_ + 1:]
             if isinstance(its, tuple) and its[0] == "__stack__":
-                x = ("seq", [("block", ("seq", its[1]))] + its[2]) + tuple(x[2:])     # 答えと余りを空白で積む
+                x = ("seq", [("block", ("seq", its[1]))] + its[2]) + (tuple(its[3:]) if len(its) > 3 else tuple(x[2:]))     # 答えと余りを空白で積む(撒いた余りの積みは印 "stack")
             else:
                 x = ("seq", its) + tuple(x[2:])
         if x[0] == "bin" and len(x) == 4 and x[1] == "'":
@@ -12113,6 +12104,36 @@ def key_lower(nodes):
     if rowsfn_(out_): raise AsmError("行に割った括りの要素に関数を置いた形(関数を要素に持つ器)はまだ出せません")
     used_ = refs_([nd if nd[0] != "def" else nd[2] for nd in out_], set())
     out_ = [nd for nd in out_ if not (nd[0] == "def" and nd[1] not in used_ and isinstance(nd[2], tuple) and nd[2][:1] != ("lam",) and lit_unit(nd[2]))]      # 使わない、字面で `!_` の値の定義は出さない
+    def one_(its_):
+        """並び its_ を処理系で解いて長さ 1 の器になる(解けない時も)なら True。関数と字面の値の定義だけで解く(1 秒で打ち切る)"""
+        import signal, threading
+        class _Late(BaseException): pass
+        def late(*_): raise _Late()
+        main_ = threading.current_thread() is threading.main_thread()
+        if main_: old_ = signal.signal(signal.SIGALRM, late); signal.setitimer(signal.ITIMER_REAL, 1.0)
+        try:
+            env_ = sign_interp.Env()
+            for d_ in out_:
+                if d_[0] == "def" and isinstance(d_[2], tuple) and (d_[2][:1] == ("lam",) or litv(d_[2], set()) is not None): sign_interp.quiet_ev(d_, env_)
+            v_ = sign_interp.quiet_ev(("seq", list(its_)), env_)
+        except (Exception, _Late): return True
+        finally:
+            if main_: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old_)
+        return not (isinstance(v_, list) and len(v_) != 1 or type(v_) is int or isinstance(v_, sign_interp._Unit))
+    def stk_(x, top):
+        """撒いた余りの積み(印 "stack")は、最上位の式の行そのものの時だけ印を残す(出す側が長さ 1 の器として扱う)。
+        ほかの所(値の定義・関数の返す所・式の項)で、`!_` にならない字面の要素が 2 つ未満(長さ 1 の器になりうる)なら断る(書いた並びと読みが変わる)"""
+        if isinstance(x, list): return [stk_(y, False) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "seq" and x[2:3] == ("stack",):
+            if not one_(x[3][1] if len(x) > 3 else x[1]): return ("seq", [stk_(y, False) for y in x[1]])      # 処理系で解いて長さ 1 の器にならない: 印は要らない(書いた並びと同じ読み)
+            if top: return ("seq", [stk_(y, False) for y in x[1]], "stack")
+            if sum(1 for z in x[1][1:] if scal(z)) < 2:
+                raise AsmError("器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せません(R142)")
+            return ("seq", [stk_(y, False) for y in x[1]])
+        if x[0] == "block" and len(x) == 2 and top: return ("block", stk_(x[1], True))
+        return tuple(stk_(y, False) if isinstance(y, (tuple, list)) else y for y in x)
+    out_ = [stk_(nd, nd[0] not in ("def", "export", "import", "opdef")) for nd in out_]
     return out_
 
 

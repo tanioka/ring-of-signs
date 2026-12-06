@@ -172,7 +172,7 @@ k171: strict=[10, 20, 30, 2] default=[10, 20, 30, 2] sasm=[10, 20, 30, 2]
 k172: strict=[6, 1]       default=[6, 1]       sasm=[6, 1]        
 k173: strict=[3, 4, 5, 6, 7, 8, 9, 10, 0, 0] default=[3, 4, 5, 6, 7, 8, 9, 10, 0, 0] sasm=[3, 4, 5, 6, 7, 8, 9, 10, 0, 0]
 k174: strict=99           default=99           sasm=99            
-k175: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を g の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(lis  <<<
+k175: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
 k176: strict=!_           default=!_           sasm=!_            
 k177: strict=4            default=4            sasm=4             
 k178: strict=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 default=ERR 十進の字面 9223372036854775808 は Int の値域(-9223372036854 sasm=ASMERR t.sn: 読めません(SignError): 十進の字面 9223372036854775808 は Int の値域(  (両方断る)
