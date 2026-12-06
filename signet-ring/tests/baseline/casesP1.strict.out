@@ -760,3 +760,31 @@ rk5: strict=[z: 5, p: 1] default=[z: 5, p: 1] sasm=[z: 5, p: 1]
 rk6: strict=2            default=2            sasm=2             
 rk7: strict=9            default=9            sasm=9             
 rk8: strict=!_           default=!_           sasm=!_            
+uq1: strict=[1, 1, -5]   default=[1, 1, -5]   sasm=[1, 1, -5]    
+uq2: strict=1            default=1            sasm=1             
+uq3: strict=[-5, 0]      default=[-5, 0]      sasm=[-5, 0]       
+uq4: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq5: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq6: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq7: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq8: strict=-5           default=-5           sasm=-5            
+uq9: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq10: strict=[7, -5]      default=[7, -5]      sasm=[7, -5]       
+uq11: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq12: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq13: strict=[-5, -6]     default=[-5, -6]     sasm=[-5, -6]      
+uq14: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq15: strict=3            default=3            sasm=3             
+uq16: strict=[3, 5, 6]    default=[3, 5, 6]    sasm=[3, 5, 6]     
+uq17: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
+uq18: strict=[3]          default=[3]          sasm=[3]           
+uq19: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+uq20: strict=!_           default=!_           sasm=!_            
+uq21: strict=300          default=300          sasm=300           
+uq22: strict=300          default=300          sasm=300           
+uq23: strict=300          default=300          sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
+uq24: strict=9            default=9            sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
+uq25: strict=300          default=300          sasm=300           
+uq26: strict=!_           default=!_           sasm=!_            
+uq27: strict=12           default=12           sasm=12            
+uq28: strict=12           default=12           sasm=12            

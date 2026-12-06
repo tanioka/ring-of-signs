@@ -11794,6 +11794,23 @@ def key_lower(nodes):
         def lastd(q):
             sp = ps_[q]
             return isinstance(sp, tuple) and sp[0] == "destr" and q == n_ - 1 and not (len(sp) > 3 and bool(sp[3]))
+        def one_(its_):                                                      # 処理系で解いて長さ 1 の器になる(解けない時も)なら True。関数と字面の値の定義だけで解く(1 秒で打ち切る)
+            import signal, threading
+            class _Late(BaseException): pass
+            def late(*_): raise _Late()
+            main_ = threading.current_thread() is threading.main_thread()
+            if main_: old_ = signal.signal(signal.SIGALRM, late); signal.setitimer(signal.ITIMER_REAL, 1.0)
+            try:
+                env_ = sign_interp.Env()
+                for d_ in nodes:
+                    if d_[0] == "def" and isinstance(d_[2], tuple) and (d_[2][:1] == ("lam",) or d_[1] in ldefs and litv(d_[2], set()) is not None): sign_interp.quiet_ev(d_, env_)
+                v_ = sign_interp.quiet_ev(("seq", list(its_)), env_)
+            except (Exception, _Late): return True
+            finally:
+                if main_: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old_)
+            return not (isinstance(v_, list) and len(v_) != 1 or type(v_) is int or isinstance(v_, sign_interp._Unit))
+        def two_(xs):                                                        # 撒いた余りの積みの要素のうち `!_` にならない字面が 2 つ以上か。処理系は撒いた余りの積みを
+            return sum(1 for z in xs if scal(z)) >= 2                        # 長さ 1 でも器のまま持つ(`gf [1 1 -5] (1 < 0)` は [-5])が、開くと書いた並び(1 つなら値)になるので、そうでなければ開かない
         out = [its[0]]; q = 0; opened = False
         for ai_, a in enumerate(its[1:]):
             if opened and q >= n_:                                           # 器を開いて口が埋まった後の実引数は、答えの後ろに積む(`h x y 2` の y 2。R142)
@@ -11853,6 +11870,7 @@ def key_lower(nodes):
                     sx_ = ("lit", "".join(extra))      # 余りは文字列の切り出しで、長さ1でも文字列のまま(list_model.md §2.5。処理系も `` `b` ``)
                     if any(isinstance(litv(b_, bound), list) for b_ in later_): return ("__stack__", [("block", ("seq", out)), sx_], later_)
                     return ("__stack__", out, [sx_] + later_)
+                if not two_([tonode(e) for e in extra] + later_) and one_(its): return its
                 return ("__stack__", out, [tonode(e) for e in extra] + later_)
         return out
     def selfcyc_(g, bound):
@@ -15967,7 +15985,7 @@ def strict_lower(nodes, comp_only=False):
                 if z[0] == "lit": return len(z) == 2 and type(z[1]) in (int, float)
                 if z[:2] == ("id", "__"): return True
                 if z[0] == "block": return ok_(z[1])          # 括り(`spid` の印つきも)
-                if z[0] == "neg": return len(z) == 2 and ok_(z[1])
+                if z[0] in ("neg", "abs"): return len(z) == 2 and ok_(z[1])      # `|__|` も(処理系で解いて決める)
                 if z[0] == "bin": return len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "&", "|") and ok_(z[2]) and ok_(z[3])
                 if z[0] == "cmp": return all(ok_(w) for w in z[1])
             return False
@@ -16205,6 +16223,7 @@ def strict_lower(nodes, comp_only=False):
             if len(items) >= 2:
                 fc = fn_chain(items[0])                                  # `(inc | double) 5`・`(inc , _) 5`・`(inc , (3 < 2)) 5`
                 if fc is not None: items = ([fc[1]] if fc[0] == "f" else []) + items[1:]
+            def unit_arg_(x): return const_unit(x) or unb(x) == ("id", "__") or lit_unit_(x)      # 字面の `!_`(`__` も、`(__ / __)` のような字面と `__` だけの式も)
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and not _has_opdef(nodes):
                 # 既定値の口に、実行時に `!_` になりうる比べ(`(__ < 100 < __)`)を渡す呼びは、`(実引数) | (既定値)` に置く(`!_` なら既定値。Int の既定値の字面だけ)
                 ps_ = dfl_ps[items[0][1]]
@@ -16212,11 +16231,12 @@ def strict_lower(nodes, comp_only=False):
                     x_ = items[i_]
                     if i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and unb(x_) != ("id", "__") and maybe_unit_expr_(x_) \
                             and isinstance(unb(ps_[i_ - 1][2]), tuple) and (unb(ps_[i_ - 1][2])[:1] == ("lit",) and type(unb(ps_[i_ - 1][2])[1]) is int or unb(ps_[i_ - 1][2])[:1] == ("neg",)) \
-                            and not any(const_unit(y_) or unb(y_) == ("id", "__") for y_ in items[1:i_]):
+                            and not any(unit_arg_(y_) for y_ in items[1:i_]):      # 前に消える `!_` があれば口がずれる(`gd 3 ((__ = __ = 1)) (…)`)ので置かない
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", ps_[i_ - 1][2])))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and may_unit_call(x_):
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
-            def unit_arg_(x): return const_unit(x) or unb(x) == ("id", "__") or lit_unit_(x)      # 字面の `!_`(`__` も、`(__ / __)` のような字面と `__` だけの式も)
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_)) and i_ < len(items) - 1:
+                        raise AsmError("%s: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が続く形はまだ出せません(`!_` なら消えて後ろの実引数の口がずれるため)" % items[0][1])
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
                 # 既定値の口に来た `!_` は既定値で埋める(hole_desugaring.md: 実行時の `!_` は既定値)。値の口に来た `!_` は消えて口は開いたまま(V3)。
                 # `gd 2 (3 < 2) 5`(gd : x、p : -3、q : 100)は x = 2、p = -3、q = 5
