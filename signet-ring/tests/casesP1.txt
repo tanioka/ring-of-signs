@@ -657,3 +657,41 @@ fx117§f : x y ? x >= y⏎f 2 2.5
 fx118§f : x y ? [(x <= y) 7]⏎f 2 2.5
 fx119§(2 < 2.5)
 fx120§f : x y ? x < y⏎f (3 < 2) 2.5
+fw1§gd :⏎		x⏎		p : 7⏎	? ((p > 7) | (0 - x))⏎⏎gd 7 5 ((__ / __))
+fw2§gd :⏎		x⏎		p : 0⏎	? (0 = __ = 10)⏎⏎gd 10 (3 < 2) 10
+fw3§f : x y ? x + y⏎f 1 (__ / __) 2
+fw4§f : x y ? x + y⏎f 1 (__ * 3) 2
+fw5§f : x y ? x + y⏎f 1 (__ + 3)
+fw6§p :⏎	b : `xy`⏎	c : 9⏎⏎p ' c
+fw7§p :⏎	c : 9⏎	b : `xy`⏎⏎p ' c
+fw8§p :⏎	c : 9⏎	b : `xy`⏎⏎p ' 0
+fw9§p :⏎	c : 9⏎	b : `xy`⏎⏎p ' b
+fw10§p :⏎	c : 2⏎	d : `xy`⏎⏎f : s ? s ' c⏎f p
+fw11§p :⏎	c : 9⏎	b : \q⏎⏎p ' c
+fw12§p :⏎	a : [1 2]⏎	b : [3 4]⏎⏎p ' b
+fw13§p :⏎	a : [1 2]⏎	b : [3 4]⏎⏎p ' 1
+fw14§p :⏎	a : `ab`⏎	b : `cd`⏎⏎p ' b
+fw15§p :⏎	a : \a⏎	b : \b⏎⏎p ' b
+fw16§p :⏎	a : 1.5⏎	b : 2⏎⏎p ' b
+fw17§p :⏎	a : [1 2]⏎	b : 3⏎⏎p ' b
+fw18§p :⏎	a : 1⏎	b : 3⏎⏎p ' b
+fw19§p :⏎	d : (4 + 5)⏎⏎p + 1
+fw20§p :⏎	d : 9⏎	e : 3⏎⏎p * 2
+fw21§p :⏎	d : 9⏎⏎(p ' d) + 1
+fw22§p :⏎	d : 9⏎⏎-p
+fw23§p :⏎	d : 9⏎⏎f : p ? p + 1⏎f 4
+fw24§f : x y ? x + y⏎(f 1) * 10
+fw25§f : x y ? x + y⏎(f 1) + 10
+fw26§s : `ab`⏎(s ' 5) + 1
+fw27§s : `g`⏎(s ' 2) + 1
+fw28§(`ab` ' 5) + 1
+fw29§f : x y ? x + y⏎(f __ 2) * 10
+fw30§gd :⏎		x⏎		y⏎		p : 1⏎	? ((y * 100) | x)⏎⏎(gd 5) * 10
+fw31§gd :⏎		x⏎		y⏎		p : 1⏎	? ((y * 100) | x)⏎⏎(gd __ 5 __) * 10
+fw32§gd :⏎		x⏎		y⏎		p : 1⏎	? ((y * 100) | x)⏎⏎gd __ 5 __
+fw33§(`ab` ' 0) + 1
+fw34§(`ab` ' 5) + 1
+fw35§s : `ab`⏎(s ' 1) + 1
+fw36§(\a + 1)
+fw37§x : 3 < 2⏎(`ab` ' x) + 1
+fw38§(`ab` ' 5) * 2

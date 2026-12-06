@@ -278,8 +278,13 @@ def main():
     STRUCTS[0] = '--structs' in sys.argv
     FLOATS[0] = '--floats' in sys.argv
     tally, bad = {}, []
-    for _ in range(n):
-        t = fix(program(r)); b = obs_sir(t)
+    emit_ = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--emit-dt" and i + 1 < len(sys.argv)), None)
+    for k_ in range(n):
+        t = fix(program(r))
+        if emit_:                                       # 作ったプログラムを dt.py の試験の形で書き出すだけ(dt.py は Float・文字列・リストの答えも比べる)
+            with open(emit_, "a") as f_: f_.write("r%d§%s\n" % (k_ + 1, t.rstrip("\n").replace("\n", "⏎")))
+            continue
+        b = obs_sir(t)
         if b[0] == "unsup": tally["未対応"] = tally.get("未対応", 0) + 1; continue
         if b[0] == "crash": bad.append((t, "SIR が落ちた", b)); continue
         a = obs_strict(t)
