@@ -12137,6 +12137,35 @@ def key_lower(nodes):
     return out_
 
 
+def struct_str_key(nodes, defs, fnames, unb, fields_of):
+    """構造体の定義の名前を文字列・文字の字面で引く鍵(`p ' "a"` を文字列の字面で書いた物・文字の字面)を、欄の名前の鍵(`p ' a`)にする。欄に無い名前は `!_`。
+    処理系の観測(仕様の鍵の字面の表に文字列の字面は無い。実装だけの読み)。同じ綴りの名前がファイルのどこかにあれば触らない(既定のモードの鍵の読みが変わるため)"""
+    import sign_interp
+    snames = {nm for nm, r in defs.items() if fields_of(r) is not None and nm not in fnames}
+    if not snames: return nodes
+    used = set()
+    def ids(x):
+        if isinstance(x, tuple):
+            if x[:1] in (("id",), ("name",)) and len(x) >= 2 and isinstance(x[1], str): used.add(x[1])
+            if x[:1] == ("def",) and isinstance(x[1], str): used.add(x[1])
+            for z in x[1:]:
+                if isinstance(z, (tuple, list)): ids(z)
+        elif isinstance(x, list):
+            for z in x: ids(z)
+    ids(nodes)
+    UNIT = ("block", ("cmp", [("lit", 1), ("lit", 2)], ["="]))
+    def rw(x):
+        if isinstance(x, list): return [rw(z) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and unb(x[2])[:1] == ("id",) and unb(x[2])[1] in snames:
+            k_ = unb(x[3])
+            if k_[:1] == ("lit",) and len(k_) == 2 and isinstance(k_[1], str) and len(k_[1]) >= 1:
+                nm_ = str(k_[1]); fs_ = [f for f, _ in fields_of(defs[unb(x[2])[1]])]
+                if nm_ in fs_ and nm_ not in used - set(fs_) and nm_ not in defs: return ("bin", "'", x[2], ("id", nm_))
+                if nm_ not in fs_: return UNIT
+        return tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
+    return [rw(nd) for nd in nodes]
+
 def struct_param_clone(nodes, defs, fnames, unb, fields_of):
     """構造体の定義の名前を関数に渡す呼び(`f : s x ? (s ' d) + x` ⏎ `f p 1`)で、その仮引数が本体で `s ' 鍵`・`||s||` だけに使われ、
     関数が自分を呼ばない時は、その仮引数を外して本体の `s` を構造体の名前に置いた写し(`f$sp<n>`)を作り、呼びを写しへ向ける
@@ -12234,6 +12263,14 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         elif isinstance(z, list):
             for w in z: kinds_(w, acc)
         return acc
+    def ids_(z, acc):
+        if isinstance(z, tuple) and z:
+            if z[0] == "id" and len(z) == 2 and isinstance(z[1], str): acc.add(z[1])
+            for w in z[1:]:
+                if isinstance(w, (tuple, list)): ids_(w, acc)
+        elif isinstance(z, list):
+            for w in z: ids_(w, acc)
+        return acc
     def lits_(z, acc):
         if isinstance(z, tuple) and z:
             if z[0] == "lit" and len(z) >= 2: acc.append(z[1])
@@ -12256,6 +12293,12 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
         if any(is_unit(v) for _, v in fs): targets[nm] = fs
         if mixed_(fs): targets[nm] = fs; inline_.add(nm)
     if not targets: return nodes
+    if nodes and nodes[-1][0] not in ("def", "export") and unb(nodes[-1])[:1] == ("id",) and unb(nodes[-1])[1] in targets \
+            and kinds_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {"lit", "id", "bin", "cmp", "neg", "block", "abs", "norm"} \
+            and ids_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {f for f, _ in targets[unb(nodes[-1])[1]]} | {"__"}:
+        # 最上位の最後の行が、`!_` の欄・List に並べると読みが変わる欄を持つ構造体の名前だけ: 根の行の値は出さない(V9)ので、欄を評価せず 0 を置く
+        # (欄に関数の呼びが無いので、評価しなくても観測は変わらない。--target=bare の x0 は構造体の置き場ではない。実装の選択)
+        nodes = nodes[:-1] + [("lit", 0)]
     UNIT = ("cmp", [("lit", 1), ("lit", 2)], ["="])
     def litonly_(z):
         if isinstance(z, tuple) and z:
@@ -12401,6 +12444,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             defs.setdefault(d[1], d[2])
             if d[2][0] == "lam": fnames.add(d[1])
     nodes = struct_param_clone(nodes, defs, fnames, unb, fields_of)
+    nodes = struct_str_key(nodes, defs, fnames, unb, fields_of)
     defs, fnames = {}, set()
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
