@@ -4581,7 +4581,8 @@ class FnGen:
             self.gen(n[3]); t = self.tmp(); self.emit("str x0, [x29, #%d]" % self.off(t), "足す数")
             self.gen_char_value(n[2])
             self.emit("ldr x10, [x29, #%d]" % self.off(t))
-            self.emit("cbz x0, %s" % unit, "文字が __ なら __")
+            self.prog.kind_trap = True
+            self.emit("cbz x0, .Ltrap_kind", "文字が __ なら、処理系の答えは数(s ' 5 が範囲の外の時の (s ' 5) + 1 は 1)。種類が実行時に変わるので罠")
             self.niche(); self.emit("cmp x10, x13"); self.emit("b.eq %s" % unit, "数が __ なら __")
             if CW == 1: self.emit("add x11, x10, #128"); self.emit("cmp x11, #256"); self.emit("b.hi %s" % unit, "動きが ±128 を超えれば文字の範囲の外")
             else: emit_imm(self.lines, "x12", 0x110000); self.emit("add x11, x10, x12"); self.emit("lsl x12, x12, #1"); self.emit("cmp x11, x12"); self.emit("b.hi %s" % unit, "動きが ±U+110000 を超えれば文字の範囲の外")
@@ -9120,6 +9121,8 @@ class Program:
         if k in ("neg", "abs"): return self.maybe(n[1])
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
+        if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 < len(self.fns[n[1][0][1]]):
+            return True                                 # 口より少ない呼び(部分適用)の値は `!_`(R125)
         if k == "unwrap1": return True                  # 長さが1でなければ `!_`
         if k == "id":
             if n[1] == "__" or n[1] in self.maybe_ids: return True
@@ -12223,11 +12226,56 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             defs.setdefault(d[1], d[2])
             if d[2][0] == "lam": fnames.add(d[1])
     nodes = struct_unit_fields(nodes, defs, fnames, unb, fields_of)
+    snames_ = {nm for nm, r in defs.items() if fields_of(r) is not None}
+    def _shadow_(l_):                                  # 仮引数が構造体の名前を隠す関数
+        acc_ = set()
+        def nm_(z):
+            if isinstance(z, str): acc_.add(z)
+            elif isinstance(z, (tuple, list)):
+                for w in z: nm_(w)
+        nm_(l_[1]); return bool(acc_ & snames_)
+    def arith_use_(x):                                 # 構造体の名前を算術・比べの項に置く形(`p + 1` は `!_`)は、List に下ろすと値になって読みが違う
+        if isinstance(x, list): return any(arith_use_(z) for z in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lam" and _shadow_(x): return False
+        ops_ = []
+        if x[0] == "bin" and len(x) == 4 and x[1] != "'": ops_ = [x[2], x[3]]
+        elif x[0] == "cmp": ops_ = list(x[1])
+        elif x[0] in ("neg", "abs", "norm_not") and len(x) == 2: ops_ = [x[1]]
+        if any(unb(o_)[:1] == ("id",) and unb(o_)[1] in snames_ for o_ in ops_): return True
+        return any(arith_use_(z) for z in x[1:] if isinstance(z, (tuple, list)))
+    def arith_unit_(x):                                # 構造体を算術の項に置く形は `!_`(処理系も `p + 1`・`p * 2`・`-p` は `!_`)
+        if isinstance(x, list): return [arith_unit_(z) for z in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam" and _shadow_(x): return x
+        if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%") and any(unb(o_)[:1] == ("id",) and unb(o_)[1] in snames_ for o_ in (x[2], x[3]))) \
+                or (x[0] in ("neg", "abs") and len(x) == 2 and unb(x[1])[:1] == ("id",) and unb(x[1])[1] in snames_):
+            return ("cmp", [("lit", 1), ("lit", 2)], ["="])
+        return tuple(arith_unit_(z) if isinstance(z, (tuple, list)) else z for z in x)
+    if snames_ and arith_use_(nodes) and not _has_opdef(nodes):
+        nodes = [n if (n[0] == "def" and n[1] in snames_) else arith_unit_(n) for n in nodes]
+    if snames_ and arith_use_(nodes): return nodes
     defs = {}
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def": defs.setdefault(d[1], d[2])
     table, sdefs, found, bad = {}, {}, [False], [False]
+    import sign_interp as _si_
+    def has_str_(v):
+        if isinstance(v, list): return any(has_str_(z) for z in v)
+        if not isinstance(v, tuple) or not v: return False
+        if v[0] == "lit" and isinstance(v[1], str) and not isinstance(v[1], _si_.Char): return True
+        return any(has_str_(z) for z in v[1:] if isinstance(z, (tuple, list)))
+    def has_chr_(v):
+        if isinstance(v, list): return any(has_chr_(z) for z in v)
+        if not isinstance(v, tuple) or not v: return False
+        if v[0] == "lit" and isinstance(v[1], _si_.Char): return True
+        return any(has_chr_(z) for z in v[1:] if isinstance(z, (tuple, list)))
+    def has_flt_(v):
+        if isinstance(v, list): return any(has_flt_(z) for z in v)
+        if not isinstance(v, tuple) or not v: return False
+        if v[0] == "lit" and type(v[1]) is float: return True
+        return any(has_flt_(z) for z in v[1:] if isinstance(z, (tuple, list)))
     def may_unit_(v):
         if isinstance(v, list): return any(may_unit_(z) for z in v)
         if not isinstance(v, tuple) or not v: return False
@@ -12256,6 +12304,9 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
                 table.setdefault(nm, set()).add(i)
                 if unb(v)[0] == "id" and unb(v)[1] in fnames: bad[0] = True
                 if may_unit_(v): bad[0] = True      # `!_` になりうる欄の値(`d : (3 < 2)`)は、List に並べると消えて位置がずれるので下ろさない(出す所で断る)
+                if has_str_(v): bad[0] = True       # 文字列の欄は、List に並べると隣の欄と繋がって 1 つの文字列になる(`9 \`xy\`` は \`9xy\``)ので下ろさない
+            if any(has_flt_(v) for _, v in fs) and not all(has_flt_(v) for _, v in fs): bad[0] = True
+            if any(has_chr_(v) for _, v in fs) and not all(has_chr_(v) for _, v in fs): bad[0] = True      # 文字と数の欄が混ざると、List に並べると文字列になる(`9 \q` は \`9q\``)      # Float と Int の欄が混ざると、List で Int が Float に上がる(`b : 2` が 2.0)
             for _, v in fs: scan(v)
             return
         for y in x[1:]:
@@ -15750,6 +15801,20 @@ def strict_lower(nodes, comp_only=False):
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",): bodies_[d[1]] = d[2]
+    def lit_unit_(x):
+        """字面の数と `__` だけでできた式(`(__ / __)`・`(__ < 100 < __)`)を処理系で解いて `!_` なら True"""
+        def ok_(z):
+            if isinstance(z, tuple) and z:
+                if z[0] == "lit": return len(z) == 2 and type(z[1]) in (int, float)
+                if z[:2] == ("id", "__"): return True
+                if z[0] in ("block", "neg"): return len(z) == 2 and ok_(z[1])
+                if z[0] == "bin": return len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "&", "|") and ok_(z[2]) and ok_(z[3])
+                if z[0] == "cmp": return all(ok_(w) for w in z[1])
+            return False
+        if not ok_(x) or _has_opdef(nodes): return False
+        import sign_interp
+        try: return isinstance(sign_interp.quiet_ev(x, sign_interp.Env()), sign_interp._Unit)
+        except Exception: return False
     def maybe_unit_expr_(x):
         """実行時に `!_` になりうる式(比べ・穴・`__`・枝・割り算・余り・引き・`==`・`&`・`|`)"""
         if isinstance(x, list): return any(maybe_unit_expr_(z) for z in x)
@@ -15985,7 +16050,7 @@ def strict_lower(nodes, comp_only=False):
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", ps_[i_ - 1][2])))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and may_unit_call(x_):
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
-            def unit_arg_(x): return const_unit(x) or unb(x) == ("id", "__")      # 字面の `!_`(`__` も)
+            def unit_arg_(x): return const_unit(x) or unb(x) == ("id", "__") or lit_unit_(x)      # 字面の `!_`(`__` も、`(__ / __)` のような字面と `__` だけの式も)
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
                 # 既定値の口に来た `!_` は既定値で埋める(hole_desugaring.md: 実行時の `!_` は既定値)。値の口に来た `!_` は消えて口は開いたまま(V3)。
                 # `gd 2 (3 < 2) 5`(gd : x、p : -3、q : 100)は x = 2、p = -3、q = 5
