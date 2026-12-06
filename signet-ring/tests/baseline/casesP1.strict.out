@@ -695,3 +695,5 @@ fw35: strict=\c           default=\c           sasm=\c
 fw36: strict=\b           default=\b           sasm=\b            
 fw37: strict=1            default=1            sasm=END trap        <<<
 fw38: strict=2            default=2            sasm=ASMERR t.sn: 出せません: `Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保す  <<<
+fv1: strict=5            default=5            sasm=5             
+fv2: strict=5            default=5            sasm=5             
