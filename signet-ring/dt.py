@@ -167,8 +167,10 @@ def main_():                                                  # CLI と同じ大
             def val():
                 while i[0] < len(t) and t[i[0]] == ' ': i[0] += 1
                 if t.startswith('!_', i[0]): i[0] += 2; return ('u',)
-                ms_ = re.match(r'`[^`\\]*`', t[i[0]:])
+                ms_ = re.match(r'`[^`]*`', t[i[0]:])      # `\` を含む文字列も(葉は strchk がバイトで比べる)
                 if ms_: i[0] += len(ms_.group(0)); return ('s', ms_.group(0))
+                if t[i[0]:i[0] + 1] == '\\' and i[0] + 1 < len(t) and t[i[0] + 1] not in ' ,]':      # 文字の葉 `\a`
+                    i[0] += 2; return ('c', t[i[0] - 1])
                 m = re.match(r'-?(?:\d+\.\d*(?:e[-+]?\d+)?|inf|nan)', t[i[0]:])      # Float の葉(`[[1.0], [2.5, 3.5]]`)
                 if m: i[0] += len(m.group(0)); return ('f', m.group(0))
                 m = re.match(r'-?\d+', t[i[0]:])
@@ -199,7 +201,9 @@ def main_():                                                  # CLI と同じ大
             if not (iv.startswith('[') and ('[' in iv[1:] or ':' in iv or '`' in iv)): return False
             if sa.startswith(("ASMERR", "EMU", "END")): return False
             v = parse_show(iv)
-            if v is None: return False
+            if v is None:
+                if ':' in iv: DEEPERR[0] = "ASMERR 構造体の表示(文字の欄など)を dt が読めない"      # 欄を引いて比べられない: 答えは確かめられない(断りとして扱う)
+                return False
             ls = src.rstrip('\n').split('\n'); last = ls[-1]; n_ = [0]; err_ = []
             def ok_(r, want):                                   # 欄・要素を引く式を出す側が断った: 比べられない(印を残して先を見る)
                 if isinstance(r, str) and r.startswith("ASMERR"): err_.append(r); return True
@@ -212,7 +216,14 @@ def main_():                                                  # CLI と同じ大
                 if isinstance(v, tuple) and v[:1] == ('s',):           # 文字列の葉: 1 文字ずつ比べる(strchk)
                     n_[0] += 1
                     s1 = '\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n'
-                    return ok_(strchk(s1, v[1], strict), v[1])
+                    a1_ = asm(s1, strict)                       # 答えのバイト(S0)を先に読む
+                    if a1_.startswith("ASMERR"): return ok_(a1_, v[1])
+                    r1_ = strchk(s1, v[1], strict)
+                    if r1_ is None: err_.append("ASMERR 文字列の欄を 1 文字ずつ比べられない"); return True
+                    return ok_(r1_, v[1])
+                if isinstance(v, tuple) and v[:1] == ('c',):             # 文字の葉: 出す側は文字コード
+                    n_[0] += 1
+                    return ok_(asm('\n'.join(ls[:-1] + ['(%s)%s' % (last, path)]) + '\n', strict), str(ord(v[1])))
                 if isinstance(v, int) or v == ('u',) or (isinstance(v, tuple) and v[:1] == ('f',)):
                     n_[0] += 1
                     want = "!_" if v == ('u',) else (v[1] if isinstance(v, tuple) else str(v))      # Float の葉は処理系の綴りのまま比べる
@@ -249,7 +260,7 @@ def main_():                                                  # CLI と同じ大
             if di.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END")): sa = listchk(src, di, False) or sa
             DEEPERR[0] = None
             if uintok(di, sa) or deflast(src, di, sa) or str1ok(di, sa) or flist1ok(src, di, sa, False) or deepchk(src, di, sa, False) or collok(src, di, sa, False): sa = di
-            if DEEPERR[0] and sa != di: sa = "ASMERR 欄・要素を引く形を出せない: " + DEEPERR[0][7:]
+            if DEEPERR[0] and sa != di: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END")) and (charok(di, sa) or fnok(di, sa) or addrok(di, sa) or unitok(src, di, sa, False) or oneok(src, di, sa, False) or (di.startswith("`") and strchk(src, di, False) == di)): sa = di
             flag = "" if sa == di or (di.startswith("<fn") and sa.startswith("ASMERR")) else "  (両方断る)" if di.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if di.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"      # 両方断る形は食い違いでない(断りの文だけが違う)
@@ -258,7 +269,7 @@ def main_():                                                  # CLI と同じ大
             if si.startswith("[") and not sa.startswith(("ASMERR", "EMU", "END", "-")): sa = listchk(src, si, True) or sa
             DEEPERR[0] = None
             if uintok(si, sa) or deflast(src, si, sa) or str1ok(si, sa) or flist1ok(src, si, sa, True) or deepchk(src, si, sa, True) or collok(src, si, sa, True): sa = si
-            if DEEPERR[0] and sa != si: sa = "ASMERR 欄・要素を引く形を出せない: " + DEEPERR[0][7:]
+            if DEEPERR[0] and sa != si: sa = "ASMERR 確かめられない: " + DEEPERR[0][7:]
             if not sa.startswith(("ASMERR", "EMU", "END", "-")) and (charok(si, sa) or fnok(si, sa) or addrok(si, sa) or unitok(src, si, sa, True) or oneok(src, si, sa, True) or (si.startswith("`") and strchk(src, si, True) == si)): sa = si
             flag = "" if sa == si else "  (両方断る)" if si.startswith("ERR") and sa.startswith("ASMERR") \
                 else "  (処理系は解釈できない形。出す側は打ち切りで !_)" if si.startswith("ERR interpret-not-yet") and sa == "!_" else "  <<<"

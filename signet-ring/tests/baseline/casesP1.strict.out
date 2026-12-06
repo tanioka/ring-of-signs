@@ -580,7 +580,7 @@ fz36: strict=-3           default=-3           sasm=-3
 fz37: strict=1            default=1            sasm=1             
 fz38: strict=!_           default=!_           sasm=!_            
 fz39: strict=-3           default=-3           sasm=-3            
-fz40: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=ASMERR t.sn: 出せません: まだ出せない形です(struct) [関数 p の中]   <<<
+fz40: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=[d: !_, a: -3]
 fz41: strict=1            default=1            sasm=1             
 fz42: strict=1            default=1            sasm=1             
 fz43: strict=!_           default=!_           sasm=!_            
@@ -797,3 +797,29 @@ uq38: strict=1            default=1            sasm=ASMERR t.sn: 出せません
 uq39: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq40: strict=[-5, 7]      default=[-5, 7]      sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq41: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
+sr1: strict=5            default=5            sasm=5             
+sr2: strict=1            default=1            sasm=1             
+sr3: strict=5            default=5            sasm=5             
+sr4: strict=6            default=6            sasm=6             
+sr5: strict=`xy`         default=`xy`         sasm=`xy`          
+sr6: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 添字は Int だけです   <<<
+sr7: strict=5            default=5            sasm=5             
+sr8: strict=-3           default=-3           sasm=-3            
+sr9: strict=!_           default=!_           sasm=!_            
+sr10: strict=!_           default=!_           sasm=!_            
+sr11: strict=!_           default=!_           sasm=!_            
+sr12: strict=!_           default=!_           sasm=!_            
+sr13: strict=[d: `\1`, c: `\1`] default=[d: `\1`, c: `\1`] sasm=[d: `\1`, c: `\1`]
+sr14: strict=[c: !_, d: 7, b: 7, a: 1] default=[c: !_, d: 7, b: 7, a: 1] sasm=[c: !_, d: 7, b: 7, a: 1]
+sr15: strict=[b: `\1`, d: 9, c: 2] default=[b: `\1`, d: 9, c: 2] sasm=[b: `\1`, d: 9, c: 2]
+sr16: strict=[b: `\1`, c: !_, d: !_] default=[b: `\1`, c: !_, d: !_] sasm=[b: `\1`, c: !_, d: !_]
+sr17: strict=[a: 1, d: 1, c: !_] default=[a: 1, d: 1, c: !_] sasm=[a: 1, d: 1, c: !_]
+sr18: strict=[c: 7, a: !_, b: 9] default=[c: 7, a: !_, b: 9] sasm=[c: 7, a: !_, b: 9]
+sr19: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
+sr20: strict=[d: !_, a: -3] default=[d: !_, a: -3] sasm=[d: !_, a: -3]
+sr21: strict=[d: 9, e: 4.5] default=[d: 9, e: 4.5] sasm=[d: 9, e: 4.5]
+sr22: strict=[d: 3, e: `ab`] default=[d: 3, e: `ab`] sasm=[d: 3, e: `ab`]
+sr23: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
+sr24: strict=[d: \a, e: 4] default=[d: \a, e: 4] sasm=[d: \a, e: 4] 
+sr25: strict=[d: \a, e: \b] default=[d: \a, e: \b] sasm=[d: \a, e: \b]
+sr26: strict=[d: `a`, e: 4] default=[d: `a`, e: 4] sasm=[d: `a`, e: 4]
