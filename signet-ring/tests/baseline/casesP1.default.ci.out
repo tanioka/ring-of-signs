@@ -763,17 +763,17 @@ rk8: strict=!_           default=!_           sasm=!_
 uq1: strict=[1, 1, -5]   default=[1, 1, -5]   sasm=[1, 1, -5]    
 uq2: strict=1            default=1            sasm=1             
 uq3: strict=[-5, 0]      default=[-5, 0]      sasm=[-5, 0]       
-uq4: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
-uq5: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
-uq6: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
-uq7: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq4: strict=[-5]         default=[-5]         sasm=[-5]          
+uq5: strict=[-5]         default=[-5]         sasm=[-5]          
+uq6: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq7: strict=[-5]         default=[-5]         sasm=[-5]          
 uq8: strict=-5           default=-5           sasm=-5            
-uq9: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq9: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
 uq10: strict=[7, -5]      default=[7, -5]      sasm=[7, -5]       
-uq11: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
-uq12: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq11: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq12: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq13: strict=[-5, -6]     default=[-5, -6]     sasm=[-5, -6]      
-uq14: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+uq14: strict=[-5]         default=[-5]         sasm=[-5]          
 uq15: strict=3            default=3            sasm=3             
 uq16: strict=[3, 5, 6]    default=[3, 5, 6]    sasm=[3, 5, 6]     
 uq17: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]        
@@ -788,3 +788,12 @@ uq25: strict=300          default=300          sasm=300
 uq26: strict=!_           default=!_           sasm=!_            
 uq27: strict=12           default=12           sasm=12            
 uq28: strict=12           default=12           sasm=12            
+uq33: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
+uq34: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq35: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq36: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq37: strict=[-5]         default=[-5]         sasm=[-5]          
+uq38: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq39: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq40: strict=[-5, 7]      default=[-5, 7]      sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq41: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
