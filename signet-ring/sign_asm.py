@@ -14201,7 +14201,7 @@ def pure_stack_fold(nodes):
             if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 65536 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[:2] == ("id", "__") and len(a) == 2: return "__" not in sh and "__" not in loc      # 字面の `!_`
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
-            if a[0] in ("block", "neg", "norm"): return len(a) == 2 and pure(a[1], sh, loc)
+            if a[0] in ("block", "neg", "norm", "abs"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
                 ps_ = pfns[a[1][0][1]][0][2][1]; na_ = len(a[1]) - 1
                 if not (na_ == len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)
@@ -14250,12 +14250,19 @@ def pure_stack_fold(nodes):
     def unit_call(z):
         while isinstance(z, tuple) and z[:1] == ("block",) and len(z) == 2: z = z[1]
         return isinstance(z, tuple) and z[:1] == ("seq",) and isinstance(z[1], list) and z[1] and z[1][0][:1] == ("id",) and z[1][0][1] in pfns and can_unit(pfns[z[1][0][1]][0][2][2])
+    def abs_nonnum_(x):
+        x = unb(x)
+        if has_chr(x): return True
+        if isinstance(x, tuple) and x[:1] in (("seq",), ("prod",)): return True
+        if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return abs_nonnum_(vdefs[x[1]][0][2])
+        return False
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
             if a[0] == "lift" and len(a) == 2 and isinstance(unb(a[1]), tuple) and unb(a[1])[:1] == ("id",): return True      # 名前の器を 1 段上げる `~x`
             if a[0] == "bin" and len(a) == 4 and a[1] in ("|", "&") and has_float(a): return True      # Float を選ぶ `|`・`&`(`7 | 3.25`)
             if a[0] == "cmp" and has_float(a) and not any(isinstance(z, tuple) and z[:1] == ("lit",) and isinstance(z[1], str) for z in a[1]): return True      # Float の比べ(`1 <= 1.5 <= 0.0`)
+            if a[0] == "abs" and len(a) == 2 and (abs_nonnum_(a[1]) or has_float(a[1])): return True      # 器・文字・文字列の絶対値(数でないので `!_`)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
@@ -14351,6 +14358,11 @@ def pure_stack_fold(nodes):
         return False
     def fold(x, sh):
         y = unb(x)
+        if isinstance(y, tuple) and y[:1] == ("abs",) and len(y) == 2 and (abs_nonnum_(y[1]) or has_float(y[1])) and pure(y, sh) and "[=]" not in ovs:      # 器・文字・文字列・Float の絶対値: 処理系で解いた値(`__`・数)を置く
+            try: l_ = flit_of(solve(y))
+            except _NoLit: l_ = None
+            if l_ is not None and l_[:1] in (("cmp",), ("lit",), ("neg",)): changed[0] = True; return l_
+            return x
         chr_ = isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post") and has_chr(y) and not literal(y)
         if isinstance(y, tuple) and y and y[0] in ("seq", "bin", "post", "prod", "cmp") and (has_float(y) and has_split(y) and not (y[0] == "prod" and literal(y)) or chr_) and pure(y, sh):
             v = solve(y)

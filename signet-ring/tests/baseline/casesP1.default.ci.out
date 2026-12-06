@@ -603,11 +603,11 @@ fy5: strict=!_           default=!_           sasm=!_
 fy6: strict=0            default=0            sasm=0             
 fy7: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
 fy8: strict=5            default=5            sasm=5             
-fy9: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
-fy10: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 最後の式は `f 実引数…` の形だけです / Float の道: まだ出せない形  <<<
+fy9: strict=!_           default=!_           sasm=!_            
+fy10: strict=2.5          default=2.5          sasm=2.5           
 fy11: strict=3            default=3            sasm=3             
 fy12: strict=!_           default=!_           sasm=!_            
-fy13: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
+fy13: strict=!_           default=!_           sasm=!_            
 fy14: strict=!_           default=!_           sasm=!_            
 fy15: strict=!_           default=!_           sasm=!_            
 fy16: strict=!_           default=!_           sasm=!_            
@@ -723,3 +723,23 @@ sq17: strict=18           default=18           sasm=18
 sq18: strict=28           default=28           sasm=28            
 sq19: strict=1            default=1            sasm=1             
 sq20: strict=13           default=13           sasm=13            
+av1: strict=!_           default=!_           sasm=!_            
+av2: strict=!_           default=!_           sasm=!_            
+av3: strict=5            default=5            sasm=5             
+av4: strict=!_           default=!_           sasm=!_            
+av5: strict=!_           default=!_           sasm=!_            
+av6: strict=2.5          default=2.5          sasm=2.5           
+av7: strict=1            default=1            sasm=1             
+av8: strict=[3, -4]      default=[3, -4]      sasm=[3, -4]       
+av9: strict=!_           default=!_           sasm=!_            
+av10: strict=5            default=5            sasm=5             
+av11: strict=3            default=3            sasm=3             
+av12: strict=5            default=5            sasm=5             
+av13: strict=7            default=7            sasm=7             
+av14: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs) [関数 f の中]   <<<
+av15: strict=3.5          default=3.5          sasm=3.5           
+av16: strict=1.5          default=1.5          sasm=1.5           
+av17: strict=3.75         default=3.75         sasm=3.75          
+av18: strict=4            default=4            sasm=4             
+av19: strict=!_           default=!_           sasm=!_            
+av20: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
