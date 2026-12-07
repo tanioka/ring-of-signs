@@ -980,3 +980,21 @@ fm28§sb : a b ? a - b⏎sb __ 4 1
 fm29§h3 : a b c ? a * b - c⏎m : a b c ? a + b + c⏎(h3 4 (7 > 5)) (m (3 > 5) 4 2) 8
 fm30§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (k (7 > 5) (x > 5)) 100 (dv 100 3) (h3 4 __)⏎f 3
 fm31§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? 2 2 (m (7 > 5) 1 (7 > 5)) (h3 4 (x > 5)) x⏎f 9
+fn1§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎(m (3 > 5)) (k 4 (3 > 5)) (g 4)
+fn2§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (h3 4 __) (m (3 > 5)) (g __) (sb (3 > 5) __) (h3 4 __) (sb 10 (7 > 5))⏎f 9
+fn3§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (m __ 1 2) x (g __) (k 4 (3 > 5)) (m (x > 5))⏎f 9
+fn4§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (k 4 __) 7 (m __) (k 4 (7 > 5))⏎f 9
+fn5§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? 100 (k 4 (3 > 5)) (m __) (g (7 > 5))⏎(dv 100 4) 7 7
+fn6§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (k 4 (x > 5)) (h3 4 (7 > 5))⏎f 3
+fn7§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (m (3 > 5) 1 2) 9223372036854775807 (m (x > 5)) (sb 10 (3 > 5))⏎f 3
+fn8§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎2 (m __ 1 4) (h3 4 (3 > 5)) 5 (g __) 5
+fn9§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (sb 10 __) (p x) (m (3 > 5) 1 (x > 5)) (m (7 > 5)) (dv 7 3) (k 4 __)⏎f 3
+fn10§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (m (x > 5) (x > 5) __) (g __) 1 __ (g (3 > 5))⏎(m __) (g (7 > 5)) 8 (sb 10 4) (sb 10 __) (sb 3 (3 > 5))
+fn11§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎(g 4) (m (3 > 5))
+fn12§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎(m (3 > 5) __ 2) (g 4) (h3 4 (7 > 5)) 8 (g 4) (m (3 > 5) (7 > 5) __)
+fn13§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (dv 7 3) (g (x > 5)) (m (3 > 5)) (k 4 __) 1 (m (x > 5) __ 2)⏎f 9
+fn14§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (g (3 > 5)) (k 4 (3 > 5)) (m (7 > 5) 1 2) (h3 (7 > 5) (7 > 5)) (k __ __) (g (3 > 5))⏎2
+fn15§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (g (x > 5)) (h3 4 (3 > 5)) 1 (m __) 1⏎f 9
+fn16§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (g (7 > 5)) (h3 4 (x > 5)) (m __) 7 8⏎f 9
+fn17§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (m __ __ __) x (m __) 1 2 2⏎f 3
+fn18§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (g (3 > 5)) (k 4 (x > 5)) (k (7 > 5) __) (m (x > 5)) (m (3 > 5) (7 > 5) __) (m __ 1 2)⏎f 3
