@@ -12121,7 +12121,11 @@ def key_lower(nodes):
     used_ = refs_([nd if nd[0] != "def" else nd[2] for nd in out_], set())
     out_ = [nd for nd in out_ if not (nd[0] == "def" and nd[1] not in used_ and isinstance(nd[2], tuple) and nd[2][:1] != ("lam",) and lit_unit(nd[2]))]      # 使わない、字面で `!_` の値の定義は出さない
     def one_(its_):
-        """並び its_ を処理系で解いて長さ 1 の器になる(解けない時も)なら True。関数と字面の値の定義だけで解く(1 秒で打ち切る)"""
+        ok_, v_ = val_(its_)
+        if not ok_: return True
+        return not (isinstance(v_, list) and len(v_) != 1 or type(v_) is int or isinstance(v_, sign_interp._Unit))
+    def val_(its_):
+        """並び its_ を処理系で解いた値 (True, 値)。解けなければ (False, None)。関数と字面の値の定義だけで解く(1 秒で打ち切る)"""
         import signal, threading
         class _Late(BaseException): pass
         def late(*_): raise _Late()
@@ -12132,10 +12136,17 @@ def key_lower(nodes):
             for d_ in out_:
                 if d_[0] == "def" and isinstance(d_[2], tuple) and (d_[2][:1] == ("lam",) or litv(d_[2], set()) is not None): sign_interp.quiet_ev(d_, env_)
             v_ = sign_interp.quiet_ev(("seq", list(its_)), env_)
-        except (Exception, _Late): return True
+        except (Exception, _Late): return (False, None)
         finally:
             if main_: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old_)
-        return not (isinstance(v_, list) and len(v_) != 1 or type(v_) is int or isinstance(v_, sign_interp._Unit))
+        return (True, v_)
+    def eff_(x):                                         # 外に何かを起こす形(読み・書き・取り込み・知らない名前は数えない)
+        if isinstance(x, list): return any(eff_(y) for y in x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] in ("input", "addr", "import", "importspread", "export", "faddr", "dyn", "asm", "volatile"): return True
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("#", "@"): return True
+        return any(eff_(y) for y in x[1:] if isinstance(y, (tuple, list)))
+    pure_prog_ = not eff_(out_)
     def stk_(x, top):
         """撒いた余りの積み(印 "stack")は、最上位の式の行そのものの時だけ印を残す(出す側が長さ 1 の器として扱う)。
         ほかの所(値の定義・関数の返す所・式の項)で、`!_` にならない字面の要素が 2 つ未満(長さ 1 の器になりうる)なら断る(書いた並びと読みが変わる)"""
@@ -12145,6 +12156,10 @@ def key_lower(nodes):
             if not one_(x[3][1] if len(x) > 3 else x[1]): return ("seq", [stk_(y, False) for y in x[1]])      # 処理系で解いて長さ 1 の器にならない: 印は要らない(書いた並びと同じ読み)
             if top: return ("seq", [stk_(y, False) for y in x[1]], "stack")
             if sum(1 for z in x[1][1:] if scal(z)) < 2:
+                if pure_prog_ and len(x) > 3:                # 外に何も起こさないファイルで、元の呼びが字面で解ける: 長さ 1 の Int の器の字面(`lift1`)に置く
+                    ok_, v_ = val_(x[3][1])
+                    if ok_ and isinstance(v_, list) and len(v_) == 1 and type(v_[0]) is int:
+                        return ("lift1", ("lit", v_[0]) if v_[0] >= 0 else ("neg", ("lit", -v_[0])))
                 raise AsmError("器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せません(R142)")
             return ("seq", [stk_(y, False) for y in x[1]])
         if x[0] == "block" and len(x) == 2 and top: return ("block", stk_(x[1], True))

@@ -765,13 +765,13 @@ uq2: strict=1            default=1            sasm=1
 uq3: strict=[-5, 0]      default=[-5, 0]      sasm=[-5, 0]       
 uq4: strict=[-5]         default=[-5]         sasm=[-5]          
 uq5: strict=[-5]         default=[-5]         sasm=[-5]          
-uq6: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq6: strict=!_           default=!_           sasm=!_            
 uq7: strict=[-5]         default=[-5]         sasm=[-5]          
 uq8: strict=-5           default=-5           sasm=-5            
 uq9: strict=[-5]         default=[-5]         sasm=[-5]          
 uq10: strict=[7, -5]      default=[7, -5]      sasm=[7, -5]       
-uq11: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
-uq12: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq11: strict=!_           default=!_           sasm=!_            
+uq12: strict=!_           default=!_           sasm=!_            
 uq13: strict=[-5, -6]     default=[-5, -6]     sasm=[-5, -6]      
 uq14: strict=[-5]         default=[-5]         sasm=[-5]          
 uq15: strict=3            default=3            sasm=3             
@@ -789,13 +789,13 @@ uq26: strict=!_           default=!_           sasm=!_
 uq27: strict=12           default=12           sasm=12            
 uq28: strict=12           default=12           sasm=12            
 uq33: strict=[-5]         default=[-5]         sasm=[-5]          
-uq34: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
-uq35: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
-uq36: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq34: strict=1            default=1            sasm=1             
+uq35: strict=-5           default=-5           sasm=-5            
+uq36: strict=[-5]         default=[-5]         sasm=[-5]          
 uq37: strict=[-5]         default=[-5]         sasm=[-5]          
-uq38: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
-uq39: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
-uq40: strict=[-5, 7]      default=[-5, 7]      sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
+uq38: strict=1            default=1            sasm=1             
+uq39: strict=-5           default=-5           sasm=-5            
+uq40: strict=[-5, 7]      default=[-5, 7]      sasm=[-5, 7]       
 uq41: strict=[6]          default=[6]          sasm=[6]           
 sr1: strict=5            default=5            sasm=5             
 sr2: strict=1            default=1            sasm=1             
