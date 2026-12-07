@@ -12056,8 +12056,8 @@ def key_lower(nodes):
                 if not (isinstance(u, tuple) and u[:1] == ("seq",) and u[1] and unb(u[1][0])[:1] == ("id",)): return False
                 h = unb(u[1][0])[1]
                 return h in fparams and h not in bound and 1 <= len(u[1]) - 1 <= len(fparams[h]) and all(lit_unit(z) or unb(z) == ("id", "__") for z in u[1][1:])
-            if not gone_(x[1][0]) and any(gone_(y) for y in x[1][1:]):
-                x = ("seq", [x[1][0]] + [y for y in x[1][1:] if not gone_(y)]) + tuple(x[2:])
+            if not gone_(x[1][0]) and gone_(x[1][-1]):                     # 後ろに項が続く物は口が後ろの項を取る(alpha1 R83。strict_lower の absorb_)ので、最後の項だけ
+                x = ("seq", list(x[1][:-1])) + tuple(x[2:])
                 if len(x[1]) == 1: return x[1][0]
         if x[0] == "seq" and len(x[1]) >= 2:                      # 字面の文字と数だけの並置は、連結した文字列の字面(処理系の join: `0 \b` は `0b`。文字が1つ以上)
             us_ = [unb(y) for y in x[1] if not lit_unit(y)]                # 字面の `!_` の要素は消える(V3)
@@ -14375,6 +14375,10 @@ def pure_stack_fold(nodes):
         if isinstance(x, tuple) and x[:2] == ("bin", "~") and len(x) == 4: return True      # 範囲 `[1 ~ 5]`(長さ 1 でも器)
         if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return abs_nonnum_(vdefs[x[1]][0][2])
         return False
+    def pcall_u_(z):                                    # 副作用の無い関数の呼びで、実引数に `__`・字面の比べがある物
+        z = unb(z)
+        return isinstance(z, tuple) and z[:1] == ("seq",) and isinstance(z[1], list) and z[1] and unb(z[1][0])[:1] == ("id",) and unb(z[1][0])[1] in pfns \
+            and any(unb(w) == ("id", "__") or isinstance(unb(w), tuple) and unb(w)[:1] == ("cmp",) for w in z[1][1:])
     def strv_(x):                                       # 2 文字以上の文字列の字面・それの値の定義・その要素の取り出し
         x = unb(x)
         if not isinstance(x, tuple) or not x: return False
@@ -14410,6 +14414,7 @@ def pure_stack_fold(nodes):
             if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "'") and (listv_(a[2]) and (a[1] != "'" or unb(a[2])[:1] == ("bin",)) or a[1] != "'" and listv_(a[3])): return True      # 名前の字面の器の算術(`la * 2`・`la * la`・`(lb * la) ' 0`。処理系で解く)      # 文字列(と、その要素)を算術・選びに置く形(`s * -1`・`3 & (s ' 9)`。処理系で解く)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True
+            if a[0] == "seq" and isinstance(a[1], list) and len(a[1]) >= 2 and any(pcall_u_(z) for z in a[1]): return True      # 値の並びの項に、`__`・字面の比べを実引数に持つ呼び(口が残り後ろの項を取る、alpha1 R83)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(q[0] == "name" and len(q) > 2 and q[2] is not None for q in pfns[a[1][0][1]][0][2][1]): return True      # 既定値のある関数の呼び(口の数え方・既定値の埋め方は処理系に任せる)      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
             if a[0] == "prod" and has_float(a): return True                  # Float を含む積(`[1.5 2.5] , [3.5]`)
@@ -16155,6 +16160,52 @@ def strict_lower(nodes, comp_only=False):
         try: v_ = sign_interp.quiet_ev(x, sign_interp.Env())
         except Exception: return False
         return True if known else sign_interp.is_unit(v_)
+    def dstack_(y):                                      # 既定値のある関数の答えの後ろに余りを積んだ並び(`(gd 1 2) 3`)
+        u = unb(y)
+        return isinstance(u, tuple) and u[:1] == ("seq",) and len(u[1]) >= 2 and unb(u[1][0])[:1] == ("seq",) and unb(u[1][0])[1] \
+            and unb(unb(u[1][0])[1][0])[:1] == ("id",) and unb(unb(u[1][0])[1][0])[1] in dfl_ps
+    def absorb_(items):
+        """値の並びの途中に立つ口の残る適用(`8 (k 4 __) 1`・`8 (k 4) 1`・`8 (g __) 5`)は、後ろの項を口に取る(alpha1 R83・R89。処理系も同じ)。
+        字面の `!_` の実引数は先に消して数える。取る項が `!_` で消えうると数え方が実行で決まるので断る。口が埋まらなければ残った関数は `!_` で消える(R125)"""
+        def ua_(x): return const_unit(x) or unb(x) == ("id", "__") or lit_unit_(x)
+        if len(items) >= 2 and not (unb(items[0])[0] == "id" and (unb(items[0])[1] in arity or unb(items[0])[1] in dfl_ps)):
+            # 値の並びの途中に立つ口の残る適用(`8 (k 4 __) 1`・`8 (k 4) 1`)は、後ろの項を口に取る(alpha1 R83・R89。処理系も同じ)。
+            # 取る項が `!_` で消えうると数え方が実行で決まるので断る。口が埋まらなければ残った関数は `!_` で消える(R125)
+            j_ = 0 if items[0][:1] == ("block",) else 1      # 括った頭(`(h3 4 (7 > 5)) …`)も
+            def part_(y):                                  # 口の残る適用(字面の `!_` を消した後)
+                u = unb(y)
+                if u[0] == "id": return u[1] in arity and isinstance(arity[u[1]], int) and arity[u[1]] > 0
+                if u[0] == "seq" and u[1] and unb(u[1][0])[0] == "id" and unb(u[1][0])[1] in arity and isinstance(arity[unb(u[1][0])[1]], int):
+                    return len([z for z in u[1][1:] if not ua_(z)]) < arity[unb(u[1][0])[1]]
+                return False
+            while j_ < len(items):
+                h_ = unb(items[j_])
+                hadu_ = False
+                if h_[0] == "seq" and len(h_[1]) >= 1 and unb(h_[1][0])[0] == "id" and unb(h_[1][0])[1] in arity:
+                    hadu_ = any(ua_(z_) for z_ in h_[1][1:])
+                    h_ = ("seq", [h_[1][0]] + [z_ for z_ in h_[1][1:] if not ua_(z_)])      # 字面の `!_` の実引数は消えて口は開く
+                if h_[0] == "seq" and len(h_[1]) >= 1 and unb(h_[1][0])[0] == "id" and unb(h_[1][0])[1] in arity and j_ + 1 < len(items) \
+                        and any(not lit_known_(z_) and ("cmp" in _node_kinds(z_) or "__" in _ids_of(z_)) for z_ in h_[1][1:]):
+                    raise AsmError("値の並びの項の呼びに、実行時に `!_` になりうる比べ・`__` を実引数に渡し、後ろに項が続く形はまだ出せません(`!_` なら口が残り、後ろの項を取る。alpha1 R83)")
+                if j_ == 0 and not hadu_: j_ += 1; continue     # 頭に書いた口の残る適用(`(add 1) dbl 3`・`(add 1) (add 10) 3`)は前からの読み(合成)に任せる
+                if hadu_ and j_ >= 1 and part_(items[0]) and part_(items[j_]):
+                    raise AsmError("頭に口の残る適用があり、後ろの項にも字面の `!_` で口の残った適用がある並びはまだ出せません(読みが合成と揃わない)")
+                if hadu_ and j_ + 1 < len(items) and any((maybe_unit_expr_(z_) or may_unit_call(z_)) and not lit_known_(z_) for z_ in h_[1][1:]):
+                    raise AsmError("値の並びの項の呼びに、字面の `!_` と実行時に `!_` になりうる実引数を一緒に渡し、後ろに項が続く形はまだ出せません(口の残り方が実行で決まる。alpha1 R83)")
+                if h_[0] == "seq" and len(h_[1]) >= 1 and unb(h_[1][0])[0] == "id" and unb(h_[1][0])[1] in arity and isinstance(arity[unb(h_[1][0])[1]], int) \
+                        and len(h_[1]) - 1 < arity[unb(h_[1][0])[1]] and j_ + 1 < len(items) \
+                        and not any((maybe_unit_expr_(z_) or may_unit_call(z_)) and not lit_known_(z_) for z_ in h_[1][1:]):
+                    need_ = arity[unb(h_[1][0])[1]] - (len(h_[1]) - 1); got_ = []; k_ = j_ + 1
+                    while k_ < len(items) and len(got_) < need_:
+                        y_ = items[k_]
+                        if ua_(y_): k_ += 1; continue                    # 字面の `!_` は消える
+                        if (maybe_unit_expr_(y_) or may_unit_call(y_)) and not lit_known_(y_) or fnish(y_) or part_(y_):
+                            raise AsmError("値の並びの途中の口の残る適用が、`!_` になりうる項・関数を口に取る形はまだ出せません(取る項の数が実行で決まる)")
+                        got_.append(y_); k_ += 1
+                    if len(got_) == need_: items = items[:j_] + [("block", ("seq", list(h_[1]) + got_))] + items[k_:]
+                    else: items = items[:j_] + items[k_:]                    # 口が埋まらない: 残った関数は `!_` で消える(取った項も一緒に)
+                j_ += 1
+        return items
     def maybe_unit_expr_(x):
         """実行時に `!_` になりうる式(比べ・穴・`__`・枝・割り算・余り・引き・`==`・`&`・`|`)"""
         if isinstance(x, list): return any(maybe_unit_expr_(z) for z in x)
@@ -16355,6 +16406,11 @@ def strict_lower(nodes, comp_only=False):
                 raise AsmError("--strict: 裸の名前 %s を鍵にした `'`・`@` は欄の名前の鍵です(R26)。器が式の形はまだ出せません(位置の鍵なら `(%s)` と括ります)" % (key[1], key[1]))
         if n[0] in ("prod", "bin") and not head:
             m = tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
+            def smalll_(y):
+                u = unb(y)
+                return isinstance(u, tuple) and u[:1] == ("lit",) and type(u[1]) is int and abs(u[1]) <= 4096
+            if m[0] == "bin" and len(m) == 4 and m[1] in ("*", "/", "^") and (dstack_(m[2]) and not smalll_(m[3]) or dstack_(m[3]) and not smalll_(m[2])):
+                raise AsmError("既定値のある関数に口より多い実引数を渡した答え(答えの後ろに余りを積んだ器)を、大きさの分からない数で繰り返す・分ける形はまだ出せません")
             if m[0] == "bin" and len(m) == 4 and m[1] not in ("|", ";"):           # 演算・`&` の項に立つ丸ごとの関数は `!_`(値の所の関数)
                 m = (m[0], m[1], unitize(m[2]), unitize(m[3]))
             return vchain(m)
@@ -16367,6 +16423,7 @@ def strict_lower(nodes, comp_only=False):
         if n[0] == "cases":
             return (n[0], [(None if c is None else unitize(low(c)), unitize(low(v))) for c, v in n[1]]) + tuple(n[2:])
         if n[0] == "seq":
+            n = ("seq", absorb_(list(n[1]))) + tuple(n[2:])
             items = [low(x, i == 0) for i, x in enumerate(n[1])]
             while len(items) >= 2 and const_unit(items[0]): items = items[1:]      # V3: 頭の `!_` は消える(`(3 < 2) 3` は 3)
             cp = compose(items)
