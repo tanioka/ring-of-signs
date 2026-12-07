@@ -16355,7 +16355,7 @@ def strict_lower(nodes, comp_only=False):
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", ps_[i_ - 1][2])))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and may_unit_call(x_):
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
-                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_)) and i_ < len(items) - 1:
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_)) and i_ < len(items) - 1:
                         raise AsmError("%s: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が続く形はまだ出せません(`!_` なら消えて後ろの実引数の口がずれるため)" % items[0][1])
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
                 # 既定値の口に来た `!_` は既定値で埋める(hole_desugaring.md: 実行時の `!_` は既定値)。値の口に来た `!_` は消えて口は開いたまま(V3)。
@@ -16378,7 +16378,7 @@ def strict_lower(nodes, comp_only=False):
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             elif items and items[0][0] == "id" and items[0][1] in dfl_ps and len(items) - 1 > len(dfl_ps[items[0][1]]) \
                     and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]) \
-                    and not any(unit_arg_(y) or maybe_unit_expr_(y) or may_unit_call(y) or "__" in _ids_of(y) for y in items[1:]):      # 実引数が `!_` で消えうると口の数え方が変わる(消えてから数える)
+                    and not any(unit_arg_(y) or not lit_known_(y) and (maybe_unit_expr_(y) or may_unit_call(y) or "__" in _ids_of(y)) for y in items[1:]):      # 実引数が `!_` で消えうると口の数え方が変わる(消えてから数える)
                 k_ = len(dfl_ps[items[0][1]])               # 既定値の口の関数も、口(既定値の口も数える)より多い実引数は答えの後ろに積む(R142)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す

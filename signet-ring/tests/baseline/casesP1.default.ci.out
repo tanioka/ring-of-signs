@@ -917,3 +917,16 @@ lq39: strict=7            default=7            sasm=7
 lq40: strict=700          default=700          sasm=700           
 lq41: strict=700          default=700          sasm=700           
 lq42: strict=[105, 100]   default=[105, 100]   sasm=[105, 100]    
+dx1: strict=[0, 100]     default=[0, 100]     sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx2: strict=2            default=2            sasm=2             
+dx3: strict=1            default=1            sasm=1             
+dx4: strict=-102         default=-102         sasm=-102          
+dx5: strict=0            default=0            sasm=0             
+dx6: strict=-3           default=-3           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx7: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx8: strict=3            default=3            sasm=3             
+dx9: strict=0            default=0            sasm=0             
+dx10: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx11: strict=0            default=0            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx12: strict=0            default=0            sasm=0             
+dx13: strict=0            default=0            sasm=0             
