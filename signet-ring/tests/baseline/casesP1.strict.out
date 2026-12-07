@@ -959,7 +959,7 @@ fm7: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]
 fm8: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
 fm9: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
 fm10: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
-fm11: strict=!_           default=!_           sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
+fm11: strict=!_           default=!_           sasm=!_            
 fm12: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 fm13: strict=[[3], [3]]   default=[[3], [3]]   sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 fm14: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
@@ -970,13 +970,31 @@ fm18: strict=[8, 10]      default=[8, 10]      sasm=[8, 10]
 fm19: strict=[19, 9, 14]  default=[19, 9, 14]  sasm=[19, 9, 14]   
 fm20: strict=28           default=28           sasm=28            
 fm21: strict=[27, 5]      default=[27, 5]      sasm=[27, 5]       
-fm22: strict=16           default=16           sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
-fm23: strict=26           default=26           sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
+fm22: strict=16           default=16           sasm=16            
+fm23: strict=26           default=26           sasm=26            
 fm24: strict=!_           default=!_           sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
 fm25: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]        
 fm26: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]        
 fm27: strict=3            default=3            sasm=3             
 fm28: strict=3            default=3            sasm=3             
-fm29: strict=26           default=26           sasm=ASMERR t.sn: 出せません: 頭に口の残る適用があり、後ろの項にも字面の `!_` で口の残った適用がある並びはまだ出せませ  <<<
-fm30: strict=[107, 33]    default=[107, 33]    sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
-fm31: strict=[2, 2, 15, 27] default=[2, 2, 15, 27] sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びに、実行時に `!_` になりうる比べ・`__` を実引数に渡し、後ろに項が  <<<
+fm29: strict=26           default=26           sasm=26            
+fm30: strict=[107, 33]    default=[107, 33]    sasm=[107, 33]     
+fm31: strict=[2, 2, 15, 27] default=[2, 2, 15, 27] sasm=[2, 2, 15, 27]
+fn1: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの途中の口の残る適用が、`!_` になりうる項・関数を口に取る形はまだ出せません(取る  <<<
+fn2: strict=!_           default=!_           sasm=!_            
+fn3: strict=12           default=12           sasm=12            
+fn4: strict=11           default=11           sasm=11            
+fn5: strict=[25, 7, 7]   default=[25, 7, 7]   sasm=[25, 7, 7]    
+fn6: strict=!_           default=!_           sasm=!_            
+fn7: strict=!_           default=9223372036854775810 sasm=!_            
+fn8: strict=[2, 36]      default=[2, 36]      sasm=[2, 36]       
+fn9: strict=!_           default=!_           sasm=!_            
+fn10: strict=22           default=22           sasm=22            
+fn11: strict=5            default=5            sasm=5             
+fn12: strict=[13, 5]      default=[13, 5]      sasm=[13, 5]       
+fn13: strict=[2, 10]      default=[2, 10]      sasm=[2, 10]       
+fn14: strict=2            default=2            sasm=2             
+fn15: strict=10           default=10           sasm=10            
+fn16: strict=8            default=8            sasm=8             
+fn17: strict=!_           default=!_           sasm=!_            
+fn18: strict=!_           default=!_           sasm=!_            

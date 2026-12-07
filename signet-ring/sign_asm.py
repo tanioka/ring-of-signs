@@ -14321,7 +14321,7 @@ def pure_stack_fold(nodes):
             if a[0] in ("block", "neg", "norm", "abs"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
                 ps_ = pfns[a[1][0][1]][0][2][1]; na_ = len(a[1]) - 1
-                if not (na_ == len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)
+                if not (na_ == len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1) and not any(unb(z) == ("id", "__") or isinstance(unb(z), tuple) and unb(z)[:1] == ("cmp",) for z in a[1][1:]): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)。`__`・字面の比べを渡す呼びは口が残り後ろの項を取りうる(alpha1 R83)ので、並びごと処理系で解く(答えが関数なら置かない)
                 return all(pure(z, sh, loc) for z in a[1][1:])      # 副作用の無い関数の呼び(本体は仮引数と字面の値だけ)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and isinstance(a[1][0], tuple) and a[1][0][:1] == ("sec",):      # 写像の点なし `[* 2,] 5 6`
                 h_ = a[1][0]
