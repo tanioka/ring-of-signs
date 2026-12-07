@@ -14330,7 +14330,8 @@ def pure_stack_fold(nodes):
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
             if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and (a[2] in ("+", "-", "*", "/", "%") or a[1] == "fold" and a[2] in ("<", "<=", ">", ">=", "=", "==")) and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
-            if a[0] == "bin" and len(a) == 4 and a[1] in ("^", "*") and any(isinstance(q, tuple) and q[:1] == ("lit",) and type(q[1]) is int and abs(q[1]) > 4096 for q in (unb(a[2]), unb(a[3]))): return False      # 多い繰り返しは前もって解かない
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("^", "*") and any(isinstance(q, tuple) and q[:1] == ("lit",) and type(q[1]) is int and abs(q[1]) > 4096 for q in (unb(a[2]), unb(a[3]))) \
+                    and not (unb(a[2]) == ("id", "__") or a[1] == "*" and unb(a[3]) == ("id", "__") or a[1] == "*" and all(isinstance(unb(q), tuple) and unb(q)[:1] == ("lit",) and type(unb(q)[1]) is int for q in (a[2], a[3]))): return False      # 多い繰り返しは前もって解かない(`!_` の掛け・冪と、整数どうしの掛けは繰り返しでない)
             if a[0] == "bin" and len(a) == 4 and a[1] == "~" and any(isinstance(q, tuple) and q[:1] in (("lit",), ("neg",)) and not (type(unb(q[1] if q[0] == "neg" else q)[1]) is int and abs(unb(q[1] if q[0] == "neg" else q)[1]) <= 65536) for q in (unb(a[2]), unb(a[3])) if unb(q if q[0] != "neg" else q[1])[:1] == ("lit",)): return False      # 長い範囲は前もって解かない(大きな数の字面は、範囲の端でなければ解く)
             if a[0] == "lift": return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==", "&", "|") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
@@ -15901,7 +15902,15 @@ def inline_struct_fields(nodes):
                 and any(unb(v)[:1] == ("seq",) for _, v in n[2][1]):
             cands[n[1]] = dict(n[2][1])
     if not cands: return nodes
-    bad = set()
+    def ids_(x, acc):
+        if isinstance(x, list):
+            for y in x: ids_(y, acc)
+        elif isinstance(x, tuple) and x:
+            if x[0] == "id" and len(x) == 2: acc.add(x[1])
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): ids_(y, acc)
+        return acc
+    bad = {k for k, fs in cands.items() if any(ids_(v, set()) & set(fs) for v in fs.values())}      # 欄の式が同じ構造体のほかの欄を引く(`c : b`)なら置かない(置いた所に欄の名前が残る)
     def scan(x, parent_ok):
         if isinstance(x, list):
             for y in x: scan(y, False)
