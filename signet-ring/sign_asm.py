@@ -14380,7 +14380,17 @@ def pure_stack_fold(nodes):
         if not isinstance(x, tuple) or not x: return False
         if x[0] == "lit" and isinstance(x[1], str) and not isinstance(x[1], sign_interp.Char) and len(x[1]) != 1: return True
         if x[0] == "id" and x[1] in vdefs: return strv_(vdefs[x[1]][0][2])
-        if x[0] == "bin" and len(x) == 4 and x[1] == "'": return strv_(x[2])
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'": return strv_(x[2]) or str1_(x[2])
+        return False
+    def str1_(x):                                       # 1 文字の文字列の字面(`s : \`g\``)・それの値の定義。取り出しの器としてだけ見る
+        x = unb(x)
+        if isinstance(x, tuple) and x[:1] == ("lit",) and isinstance(x[1], str) and not isinstance(x[1], sign_interp.Char) and len(x[1]) == 1: return True
+        if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return str1_(vdefs[x[1]][0][2])
+        return False
+    def charv_(x):                                      # 文字・文字列の字面(1 文字も)・その値の定義
+        x = unb(x)
+        if isinstance(x, tuple) and x[:1] == ("lit",) and isinstance(x[1], str): return True
+        if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return charv_(vdefs[x[1]][0][2])
         return False
     def listv_(x, d=0):                                 # 字面の Int の器(2 要素以上)の値の定義・それの算術(`la * 2`・`lb * la`)
         x = unb(x)
@@ -14396,10 +14406,11 @@ def pure_stack_fold(nodes):
             if a[0] == "bin" and len(a) == 4 and a[1] in ("|", "&") and has_float(a): return True      # Float を選ぶ `|`・`&`(`7 | 3.25`)
             if a[0] == "cmp" and has_float(a) and not any(isinstance(z, tuple) and z[:1] == ("lit",) and isinstance(z[1], str) for z in a[1]): return True      # Float の比べ(`1 <= 1.5 <= 0.0`)
             if a[0] == "abs" and len(a) == 2 and (abs_nonnum_(a[1]) or has_float(a[1])): return True      # 器・文字・文字列の絶対値(数でないので `!_`)
-            if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "&", "|") and (strv_(a[2]) or strv_(a[3])): return True
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "&", "|") and (strv_(a[2]) or strv_(a[3]) or charv_(a[2]) and charv_(a[3]) or a[1] in ("*", "/", "%") and (charv_(a[2]) or charv_(a[3]))): return True
             if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "'") and (listv_(a[2]) and (a[1] != "'" or unb(a[2])[:1] == ("bin",)) or a[1] != "'" and listv_(a[3])): return True      # 名前の字面の器の算術(`la * 2`・`la * la`・`(lb * la) ' 0`。処理系で解く)      # 文字列(と、その要素)を算術・選びに置く形(`s * -1`・`3 & (s ' 9)`。処理系で解く)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
-            if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
+            if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True
+            if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(q[0] == "name" and len(q) > 2 and q[2] is not None for q in pfns[a[1][0][1]][0][2][1]): return True      # 既定値のある関数の呼び(口の数え方・既定値の埋め方は処理系に任せる)      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
             if a[0] == "prod" and has_float(a): return True                  # Float を含む積(`[1.5 2.5] , [3.5]`)
             if a[0] == "seq" and isinstance(a[1], list) and has_float(a) and any(has_num(z) for z in a[1]) and any(has_chr(z) for z in a[1]): return True      # 数と文字を並べた並び(`(1 (f \b)) 9`)
@@ -14424,8 +14435,9 @@ def pure_stack_fold(nodes):
       for d_ in nodes:                                   # 副作用の無い関数: 仮引数は名前か括り(既定値なし)、本体は仮引数・字面の値・字面だけの式・副作用の無い関数の呼び(枝なし)
         if isinstance(d_, tuple) and d_[0] == "def" and len(d_) == 3 and d_[1] not in pfns and cnt_[d_[1]] == 1 and isinstance(d_[2], tuple) and d_[2][:1] == ("lam",) and len(d_[2]) == 3:
             ps_ = d_[2][1]
-            if not all(isinstance(q, tuple) and (q[:1] == ("name",) and len(q) >= 2 and isinstance(q[1], str) and (len(q) < 3 or q[2] is None) or q[:1] == ("destr",) and not (len(q) > 3 and q[3]) and not (len(q) > 4 and q[4])) for q in ps_): continue
+            if not all(isinstance(q, tuple) and (q[:1] == ("name",) and len(q) >= 2 and isinstance(q[1], str) or q[:1] == ("destr",) and not (len(q) > 3 and q[3]) and not (len(q) > 4 and q[4])) for q in ps_): continue
             loc_ = frozenset(n_ for q in ps_ for n_ in ([q[1]] if q[0] == "name" else list(q[1]) + ([q[2]] if q[2] else [])))
+            if not all(q[0] != "name" or len(q) < 3 or q[2] is None or pure(q[2], set(), loc_) for q in ps_): continue      # 既定値は副作用の無い字面の式(前の仮引数を使ってよい)
             if pure(d_[2][2], set(), loc_): pfns[d_[1]] = (d_, has_split(d_[2][2])); grew_ = True
     if not any(v_[1] for v_ in vdefs.values()) and not any(v_[1] for v_ in pfns.values()) and not has_split(nodes) and not has_chr(nodes): return None
     for o_ in ops_:                                    # 定義し直した演算子の本体も副作用の無い字面の式(仮引数は名前だけ)
@@ -14507,6 +14519,16 @@ def pure_stack_fold(nodes):
             try: l_ = flit_of(v)
             except _NoLit: l_ = None
             if chr_ and not (has_float(y) and has_split(y)) and not (isinstance(v, str) or isinstance(v, list) and any(type(r) is str for r in v)): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
+            if l_ is not None: changed[0] = True; return l_
+            return x
+        if isinstance(y, tuple) and y[:1] == ("norm",) and len(y) == 2 and isinstance(unb(y[1]), tuple) and unb(y[1])[:1] == ("id",) and unb(y[1])[1] in vdefs \
+                and isinstance(unb(vdefs[unb(y[1])[1]][0][2]), tuple) and unb(vdefs[unb(y[1])[1]][0][2])[:1] == ("lit",) and isinstance(unb(vdefs[unb(y[1])[1]][0][2])[1], str) \
+                and unb(y[1])[1] not in sh and "[||]" not in ovs:
+            changed[0] = True; return ("lit", len(unb(vdefs[unb(y[1])[1]][0][2])[1]))      # 文字列・文字の字面の値の定義の長さ(`||s||`。関数の本体の中でも)
+        if isinstance(y, tuple) and y[:1] == ("bin",) and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%") and (charv_(y[2]) and charv_(y[3]) or y[1] in ("*", "/", "%") and (charv_(y[2]) or charv_(y[3]))) and pure(y, sh):
+            v = solve(y)                                 # 文字・文字列どうしの算術(`c * d`・`s * t`)と、文字の掛け・割り: 処理系で解いた答え
+            try: l_ = flit_of(v)
+            except _NoLit: l_ = None
             if l_ is not None: changed[0] = True; return l_
             return x
         if isinstance(y, tuple) and y[:1] == ("bin",) and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "'") and (listv_(y[2]) and (y[1] != "'" or unb(y[2])[:1] == ("bin",)) or y[1] != "'" and listv_(y[3])) and pure(y, sh):

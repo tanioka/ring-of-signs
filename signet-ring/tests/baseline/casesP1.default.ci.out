@@ -560,13 +560,13 @@ fz16: strict=-9           default=-9           sasm=-9
 fz17: strict=99           default=99           sasm=99            
 fz18: strict=107          default=107          sasm=107           
 fz19: strict=107          default=107          sasm=107           
-fz20: strict=10           default=10           sasm=ASMERR t.sn: 出せません: gd: 既定値の口に `!_` を渡す呼びで、既定値が名前・呼びを使う形はまだ出せません   <<<
+fz20: strict=10           default=10           sasm=10            
 fz21: strict=8            default=8            sasm=8             
 fz22: strict=12           default=12           sasm=12            
 fz23: strict=13           default=13           sasm=13            
 fz24: strict=12           default=12           sasm=12            
-fz25: strict=12           default=12           sasm=ASMERR t.sn: 出せません: gd: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_  <<<
-fz26: strict=13           default=13           sasm=ASMERR t.sn: 出せません: gd: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_  <<<
+fz25: strict=12           default=12           sasm=12            
+fz26: strict=13           default=13           sasm=13            
 fz27: strict=!_           default=!_           sasm=!_            
 fz28: strict=12           default=12           sasm=12            
 fz29: strict=!_           default=!_           sasm=!_            
@@ -683,7 +683,7 @@ fw23: strict=5            default=5            sasm=5
 fw24: strict=10           default=10           sasm=10            
 fw25: strict=10           default=10           sasm=10            
 fw26: strict=1            default=1            sasm=1             
-fw27: strict=1            default=1            sasm=END trap        <<<
+fw27: strict=1            default=1            sasm=1             
 fw28: strict=1            default=1            sasm=1             
 fw29: strict=10           default=10           sasm=10            
 fw30: strict=10           default=10           sasm=10            
@@ -782,8 +782,8 @@ uq19: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]
 uq20: strict=!_           default=!_           sasm=!_            
 uq21: strict=300          default=300          sasm=300           
 uq22: strict=300          default=300          sasm=300           
-uq23: strict=300          default=300          sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
-uq24: strict=9            default=9            sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
+uq23: strict=300          default=300          sasm=300           
+uq24: strict=9            default=9            sasm=9             
 uq25: strict=300          default=300          sasm=300           
 uq26: strict=!_           default=!_           sasm=!_            
 uq27: strict=12           default=12           sasm=12            
@@ -841,7 +841,7 @@ dv15: strict=[3, 3]       default=[3, 3]       sasm=[3, 3]
 dv16: strict=3            default=3            sasm=3             
 dv17: strict=[2, 3]       default=[2, 3]       sasm=[2, 3]        
 dv18: strict=3            default=3            sasm=3             
-dv19: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dv19: strict=!_           default=!_           sasm=!_            
 dv20: strict=[93, 100]    default=[93, 100]    sasm=[93, 100]     
 dv21: strict=5            default=5            sasm=5             
 dv22: strict=5            default=5            sasm=5             
@@ -917,19 +917,35 @@ lq39: strict=7            default=7            sasm=7
 lq40: strict=700          default=700          sasm=700           
 lq41: strict=700          default=700          sasm=700           
 lq42: strict=[105, 100]   default=[105, 100]   sasm=[105, 100]    
-dx1: strict=[0, 100]     default=[0, 100]     sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx1: strict=[0, 100]     default=[0, 100]     sasm=[0, 100]      
 dx2: strict=2            default=2            sasm=2             
 dx3: strict=1            default=1            sasm=1             
 dx4: strict=-102         default=-102         sasm=-102          
 dx5: strict=0            default=0            sasm=0             
-dx6: strict=-3           default=-3           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
-dx7: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx6: strict=-3           default=-3           sasm=-3            
+dx7: strict=6            default=6            sasm=6             
 dx8: strict=3            default=3            sasm=3             
 dx9: strict=0            default=0            sasm=0             
-dx10: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx10: strict=!_           default=!_           sasm=!_            
 dx11: strict=0            default=0            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 dx12: strict=0            default=0            sasm=0             
 dx13: strict=0            default=0            sasm=0             
 sz1: strict=[2, -5]      default=[2, -5]      sasm=[2, -5]       
 sz2: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
 sz3: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
+cy1: strict=\h           default=\h           sasm=\h            
+cy2: strict=6            default=6            sasm=6             
+cy3: strict=!_           default=!_           sasm=!_            
+cy4: strict=5            default=5            sasm=5             
+cy5: strict=15           default=15           sasm=15            
+cy6: strict=1            default=1            sasm=1             
+cy7: strict=9223372036854775807 default=9223372036854775807 sasm=9223372036854775807
+cy8: strict=3            default=3            sasm=3             
+cy9: strict=!_           default=!_           sasm=!_            
+cy10: strict=!_           default=!_           sasm=!_            
+cy11: strict=4            default=4            sasm=4             
+cy12: strict=!_           default=!_           sasm=!_            
+cy13: strict=1            default=1            sasm=1             
+cy14: strict=`hhh`        default=`hhh`        sasm=`hhh`         
+cy15: strict=3            default=3            sasm=3             
+cy16: strict=[1, 2, 3]    default=[1, 2, 3]    sasm=[1, 2, 3]     

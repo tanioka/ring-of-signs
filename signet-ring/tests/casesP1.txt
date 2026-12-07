@@ -933,3 +933,19 @@ dx13§gd :⏎		x⏎		y⏎		p : -3⏎		q : 100⏎	? (0 * (9223372036854775807 / 0
 sz1§la : 1 1 -5⏎gf : xs i ? 2⏎gf la
 sz2§la : 4 5 6⏎g : xs i ? xs ' i⏎g la 7
 sz3§la : 4 5 6⏎g : xs i ? xs ' 0⏎g la
+cy1§s : `g`⏎(s ' 0) + 1
+cy2§s : `g`⏎(s ' 0) - \a
+cy3§s : `adbc`⏎t : `dh`⏎c : \h⏎d : \d⏎k : 1⏎(c * d)
+cy4§s : `gcdch`⏎t : `c`⏎c : \f⏎d : \e⏎k : 1⏎f : x ?⏎	(||s|| - ||t||) > x : ||`gcdch`||⏎	(||s|| / 2)⏎⏎f 1
+cy5§s : `ecabd`⏎t : `aach`⏎c : \f⏎d : \c⏎k : 1⏎f : x ?⏎	||t|| > x : (||s|| * 3)⏎	(||s|| / 2)⏎⏎f 3
+cy6§s : `gha`⏎t : `cfc`⏎c : \f⏎d : \b⏎k : 1⏎f : x ?⏎	(||s|| - ||t||) > x : (||s|| * 3)⏎	(||s|| / 2)⏎⏎f 9
+cy7§s : `haa`⏎t : `bh`⏎c : \e⏎d : \b⏎k : 1⏎f : x ?⏎	(||s|| - ||t||) > x : (||s|| / 2)⏎	9223372036854775807⏎⏎f 1
+cy8§s : `d`⏎t : `ege`⏎c : \a⏎d : \c⏎k : 1⏎f : x ?⏎	(||s|| * 3) > x : (||s|| / 2)⏎	3⏎⏎f 9
+cy9§s : `g`⏎t : `h`⏎c : \e⏎d : \e⏎k : 1⏎(s * t)
+cy10§s : `defhc`⏎t : `ee`⏎c : \c⏎d : \c⏎k : 1⏎(c * d)
+cy11§s : `fa`⏎t : `chdd`⏎c : \h⏎d : \g⏎k : 1⏎f : x ?⏎	||c|| > x : (||s|| / 2)⏎	||t||⏎⏎f 3
+cy12§s : `g`⏎t : `ch`⏎c : \a⏎d : \h⏎k : 1⏎(s * -1)
+cy13§s : `efa`⏎t : `bb`⏎c : \g⏎d : \g⏎k : 1⏎f : x ?⏎	(||s|| - ||t||) > x : (||s|| * 3)⏎	(||s|| / 2)⏎⏎f 9
+cy14§c : \h⏎c * 3
+cy15§s : `ab`⏎f : x ? ||s|| + x⏎f 1
+cy16§s : `ab`⏎f : s ? ||s||⏎f [1 2 3]
