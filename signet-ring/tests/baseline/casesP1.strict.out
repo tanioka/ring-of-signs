@@ -682,19 +682,19 @@ fw22: strict=!_           default=!_           sasm=!_
 fw23: strict=5            default=5            sasm=5             
 fw24: strict=10           default=10           sasm=10            
 fw25: strict=10           default=10           sasm=10            
-fw26: strict=1            default=1            sasm=END trap        <<<
+fw26: strict=1            default=1            sasm=1             
 fw27: strict=1            default=1            sasm=END trap        <<<
-fw28: strict=1            default=1            sasm=END trap        <<<
+fw28: strict=1            default=1            sasm=1             
 fw29: strict=10           default=10           sasm=10            
 fw30: strict=10           default=10           sasm=10            
 fw31: strict=10           default=10           sasm=10            
 fw32: strict=!_           default=!_           sasm=!_            
 fw33: strict=\b           default=\b           sasm=\b            
-fw34: strict=1            default=1            sasm=END trap        <<<
+fw34: strict=1            default=1            sasm=1             
 fw35: strict=\c           default=\c           sasm=\c            
 fw36: strict=\b           default=\b           sasm=\b            
-fw37: strict=1            default=1            sasm=END trap        <<<
-fw38: strict=2            default=2            sasm=ASMERR t.sn: 出せません: `Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保す  <<<
+fw37: strict=1            default=1            sasm=1             
+fw38: strict=2            default=2            sasm=2             
 fv1: strict=5            default=5            sasm=5             
 fv2: strict=5            default=5            sasm=5             
 fu1: strict=`xy`         default=`xy`         sasm=`xy`          
@@ -857,3 +857,21 @@ dv31: strict=5            default=5            sasm=5
 dv32: strict=5            default=5            sasm=5             
 dv33: strict=-2           default=-2           sasm=-2            
 dv34: strict=5            default=5            sasm=5             
+cq1: strict=4            default=4            sasm=4             
+cq2: strict=-103         default=-103         sasm=-103          
+cq3: strict=105          default=105          sasm=105           
+cq4: strict=312          default=312          sasm=312           
+cq5: strict=105          default=105          sasm=105           
+cq6: strict=1            default=1            sasm=1             
+cq7: strict=-96          default=-96          sasm=-96           
+cq8: strict=0            default=0            sasm=0             
+cq9: strict=109          default=109          sasm=109           
+cq10: strict=98           default=98           sasm=98            
+cq11: strict=207          default=207          sasm=207           
+cq12: strict=!_           default=!_           sasm=!_            
+cq13: strict=!_           default=!_           sasm=!_            
+cq14: strict=!_           default=!_           sasm=!_            
+cq15: strict=`abab`       default=`abab`       sasm=`abab`        
+cq16: strict=5            default=5            sasm=5             
+cq17: strict=3            default=3            sasm=3             
+cq18: strict=!_           default=!_           sasm=!_            

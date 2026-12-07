@@ -1259,6 +1259,12 @@ class FnGen:
         if k == "cases":
             if self.prog.kind(n, self.kinds) not in ("I", "D"): raise AsmError("リスト・文字列・文字を値として使う形はまだ出せません(関数の返値と最後の式の印字、引数、要素の取り出しだけ)")
             return self.gen_cases(n, tail)
+        if k == "ordc":                                 # 文字の符号位置を Int に(U+0000 は文字の `!_` なので Int の `!_`)
+            self.gen_char_value(n[1]); done_ = self.prog.label()
+            self.emit("cbnz x0, %s" % done_); self.niche(); self.emit("mov x0, x13", "文字の `!_` は `!_`")
+            self.lines.append("%s:" % done_); return
+        if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%") and self.prog.kind(n[3], self.kinds) == "C" and self.prog.kind(n[2], self.kinds) == "I":
+            return self.gen(("bin", n[1], n[2], ("ordc", n[3])), tail)      # Int ⊕ Char: 右を符号位置の Int にして Int の算術へ
         if k == "norm": return self.gen_norm(n)
         if k == "neg" and self.itail0(n[1]):          # Int の 0 番目からの切り出しは長さ 1 の器: 符号を反すと `!_`
             self.gen(self.prog.strip(n[1])[2]); self.niche(); self.emit("mov x0, x13"); return
@@ -8528,6 +8534,9 @@ class Program:
         k = n[0]
         if k == "block": return self.kind(n[1], env)
         if k == "looptrap" or k == "unwrap1": return "I"
+        if k == "ordc": return "I"                     # 文字の符号位置を Int として読む(`n + c`。文字の `!_` は `!_`)
+        if k == "bin" and len(n) == 4 and n[1] in ("+", "-", "*", "/", "%") and self.kind(n[3], env) == "C" and self.kind(n[2], env) == "I":
+            return "I"                                 # Int ⊕ Char は Int(処理系: 数として読む `arith(op, n, ord(c))`、type_system.md §3.6 の文字の域)
         if k == "lift1": return "L"                    # 数を長さ 1 の器に持ち上げた物(load_list が置き場に 1 語書く)
         if k == "dyn": return self.kind(n[2], env)
         if k == "id":
@@ -9119,6 +9128,7 @@ class Program:
         if k == "lit": return False
         if k == "promo": return self.maybe(n[1])
         if k in ("neg", "abs"): return self.maybe(n[1])
+        if k == "ordc": return True                     # 文字の `!_`(U+0000)は `!_`
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
         if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 < len(self.fns[n[1][0][1]]):
@@ -14347,6 +14357,13 @@ def pure_stack_fold(nodes):
         if isinstance(x, tuple) and x[:2] == ("bin", "~") and len(x) == 4: return True      # 範囲 `[1 ~ 5]`(長さ 1 でも器)
         if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return abs_nonnum_(vdefs[x[1]][0][2])
         return False
+    def strv_(x):                                       # 2 文字以上の文字列の字面・それの値の定義・その要素の取り出し
+        x = unb(x)
+        if not isinstance(x, tuple) or not x: return False
+        if x[0] == "lit" and isinstance(x[1], str) and not isinstance(x[1], sign_interp.Char) and len(x[1]) != 1: return True
+        if x[0] == "id" and x[1] in vdefs: return strv_(vdefs[x[1]][0][2])
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'": return strv_(x[2])
+        return False
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
@@ -14354,6 +14371,7 @@ def pure_stack_fold(nodes):
             if a[0] == "bin" and len(a) == 4 and a[1] in ("|", "&") and has_float(a): return True      # Float を選ぶ `|`・`&`(`7 | 3.25`)
             if a[0] == "cmp" and has_float(a) and not any(isinstance(z, tuple) and z[:1] == ("lit",) and isinstance(z[1], str) for z in a[1]): return True      # Float の比べ(`1 <= 1.5 <= 0.0`)
             if a[0] == "abs" and len(a) == 2 and (abs_nonnum_(a[1]) or has_float(a[1])): return True      # 器・文字・文字列の絶対値(数でないので `!_`)
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "&", "|") and (strv_(a[2]) or strv_(a[3])): return True      # 文字列(と、その要素)を算術・選びに置く形(`s * -1`・`3 & (s ' 9)`。処理系で解く)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
