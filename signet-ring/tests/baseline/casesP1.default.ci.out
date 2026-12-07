@@ -768,7 +768,7 @@ uq5: strict=[-5]         default=[-5]         sasm=[-5]
 uq6: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq7: strict=[-5]         default=[-5]         sasm=[-5]          
 uq8: strict=-5           default=-5           sasm=-5            
-uq9: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
+uq9: strict=[-5]         default=[-5]         sasm=[-5]          
 uq10: strict=[7, -5]      default=[7, -5]      sasm=[7, -5]       
 uq11: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq12: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
@@ -788,7 +788,7 @@ uq25: strict=300          default=300          sasm=300
 uq26: strict=!_           default=!_           sasm=!_            
 uq27: strict=12           default=12           sasm=12            
 uq28: strict=12           default=12           sasm=12            
-uq33: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
+uq33: strict=[-5]         default=[-5]         sasm=[-5]          
 uq34: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq35: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq36: strict=[-5]         default=[-5]         sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
@@ -796,7 +796,7 @@ uq37: strict=[-5]         default=[-5]         sasm=[-5]
 uq38: strict=1            default=1            sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq39: strict=-5           default=-5           sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
 uq40: strict=[-5, 7]      default=[-5, 7]      sasm=ASMERR t.sn: 出せません: 器を口へ撒いた余りの積み(長さ 1 でも器のまま)を、最上位の式の行でない所に置く形はまだ出せ  <<<
-uq41: strict=[6]          default=[6]          sasm=ASMERR t.sn: 出せません: 最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形  <<<
+uq41: strict=[6]          default=[6]          sasm=[6]           
 sr1: strict=5            default=5            sasm=5             
 sr2: strict=1            default=1            sasm=1             
 sr3: strict=5            default=5            sasm=5             
@@ -930,3 +930,6 @@ dx10: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません
 dx11: strict=0            default=0            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
 dx12: strict=0            default=0            sasm=0             
 dx13: strict=0            default=0            sasm=0             
+sz1: strict=[2, -5]      default=[2, -5]      sasm=[2, -5]       
+sz2: strict=[6, 7]       default=[6, 7]       sasm=[6, 7]        
+sz3: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        

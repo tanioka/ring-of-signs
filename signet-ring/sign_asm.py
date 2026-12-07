@@ -10727,6 +10727,7 @@ class Program:
         if exprs and self.kind(exprs[-1], {}) == "L":
             bad = self.may_single(exprs[-1], self.sp, self.relay)
             if bad and self.flagged: bad = False
+            if bad and self.strip(exprs[-1])[2:3] == ("stack",): bad = False      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(処理系も `[5]`)なので、旗の無い器のまま出してよい
             if bad: raise AsmError("最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形です(処理系は `5`、1 個の器は `[5]` と書き分ける)。`__` にならない要素を 2 個以上足すか、展開(`~`)で他の並びに繋いでください")
         mb = None
         if exprs and self.kind(exprs[-1], {}) in ("L", "G") and self.builds(exprs[-1]) is not None:
