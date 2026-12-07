@@ -998,3 +998,9 @@ fn15: strict=10           default=10           sasm=10
 fn16: strict=8            default=8            sasm=8             
 fn17: strict=!_           default=!_           sasm=!_            
 fn18: strict=!_           default=!_           sasm=!_            
+fo1: strict=14           default=14           sasm=14            
+fo2: strict=11           default=11           sasm=11            
+fo3: strict=[16, 8, 13]  default=[16, 8, 13]  sasm=[16, 8, 13]   
+fo4: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 頭に口の残る適用があり、後ろの項にも字面の `!_` で口の残った適用がある並びはまだ出せませ  <<<
+fo5: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 頭に口の残る適用があり、後ろの項にも字面の `!_` で口の残った適用がある並びはまだ出せませ  <<<
+fo6: strict=[21, 2]      default=[21, 2]      sasm=[21, 2]       

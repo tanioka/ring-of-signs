@@ -14312,6 +14312,7 @@ def pure_stack_fold(nodes):
     for d_ in nodes:
         if isinstance(d_, tuple) and d_[0] == "def": cnt_[d_[1]] = cnt_.get(d_[1], 0) + 1
     vdefs, pfns = {}, {}
+    par_ok_ = [False]                                   # 並びごと解く時は、数の合わない呼び(口の残る適用)も副作用の無い式として読む
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
             if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
@@ -14321,7 +14322,7 @@ def pure_stack_fold(nodes):
             if a[0] in ("block", "neg", "norm", "abs"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
                 ps_ = pfns[a[1][0][1]][0][2][1]; na_ = len(a[1]) - 1
-                if not (na_ == len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1) and not any(unb(z) == ("id", "__") or isinstance(unb(z), tuple) and unb(z)[:1] == ("cmp",) for z in a[1][1:]): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)。`__`・字面の比べを渡す呼びは口が残り後ろの項を取りうる(alpha1 R83)ので、並びごと処理系で解く(答えが関数なら置かない)
+                if not (na_ == len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1)  and not par_ok_[0] and not any(unb(z) == ("id", "__") or isinstance(unb(z), tuple) and unb(z)[:1] == ("cmp",) for z in a[1][1:]): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)。`__`・字面の比べを渡す呼びは口が残り後ろの項を取りうる(alpha1 R83)ので、並びごと処理系で解く(答えが関数なら置かない)
                 return all(pure(z, sh, loc) for z in a[1][1:])      # 副作用の無い関数の呼び(本体は仮引数と字面の値だけ)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and isinstance(a[1][0], tuple) and a[1][0][:1] == ("sec",):      # 写像の点なし `[* 2,] 5 6`
                 h_ = a[1][0]
@@ -14508,6 +14509,11 @@ def pure_stack_fold(nodes):
             if a[0] in ("block", "neg"): return len(a) == 2 and literal(a[1])
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and all(literal(z) for z in a[1])
         return False
+    def pure_r83_(y, sh):                                # 値の並びの項に `__`・字面の比べを渡す呼びがあれば、口の残る適用も含めて並びごと解く(答えが関数なら置かない)
+        if not (isinstance(y, tuple) and y[:1] == ("seq",) and isinstance(y[1], list) and any(pcall_u_(z) for z in y[1])): return pure(y, sh)
+        par_ok_[0] = True
+        try: return pure(y, sh)
+        finally: par_ok_[0] = False
     def fold(x, sh):
         y = unb(x)
         if isinstance(y, tuple) and y[:1] == ("abs",) and len(y) == 2 and "[=]" not in ovs and "[~]" not in ovs:      # 字面の Int の端の範囲の絶対値は、長さによらず `!_`(範囲は器。長い範囲も解かずに置く)
@@ -14542,7 +14548,7 @@ def pure_stack_fold(nodes):
             except _NoLit: l_ = None
             if l_ is not None: changed[0] = True; return l_
             return x
-        if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y) or y[0] == "lift") and pure(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
+        if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y) or y[0] == "lift") and pure_r83_(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
             v = solve(y)
             if True:
                 try:
