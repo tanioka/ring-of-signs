@@ -1825,7 +1825,8 @@ class FnGen:
                 except AsmError: return False
             if rep_(l) and op != "*": kl_ = "S" if kl_ == "I" else kl_
             if rep_(r): kr_ = "S" if kr_ == "I" else kr_
-            if (kl_ in ("L", "N", "S", "R") or kr_ in ("L", "N", "S", "R")) and kl_ in ("I", "L", "N", "S", "R") and kr_ in ("I", "L", "N", "S", "R") and not (op == "*" and kl_ in ("L", "N", "S")):
+            if (kl_ in ("L", "N", "S", "R") or kr_ in ("L", "N", "S", "R")) and kl_ in ("I", "L", "N", "S", "R") and kr_ in ("I", "L", "N", "S", "R") and not (op == "*" and kl_ in ("L", "N", "S")) \
+                    and not (op in ("/", "^") and kl_ in ("L", "N", "S") and kr_ == "I"):      # 器の分け `l / n`・繰り返し `l ^ n` は算術でない(type_system.md §3.2)
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
                 def effect_(x_, k_):
@@ -14298,7 +14299,7 @@ def pure_stack_fold(nodes):
     def pure(a, sh, loc=frozenset()):
         if isinstance(a, tuple) and a:
             if a[0] == "lit" and len(a) != 2: return False                     # 型の付いた字面(番地 `0x…` ほか)は解かない
-            if a[0] == "lit": return type(a[1]) is int and abs(a[1]) <= 65536 or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
+            if a[0] == "lit": return type(a[1]) is int or type(a[1]) is float and abs(a[1]) <= 1e6 or isinstance(a[1], str) and len(a[1]) <= 256      # 大きな数(長い範囲・多い繰り返し)は前もって解かない
             if a[:2] == ("id", "__") and len(a) == 2: return "__" not in sh and "__" not in loc      # 字面の `!_`
             if a[0] == "id": return a[1] in loc or (a[1] in vdefs and a[1] not in sh)
             if a[0] in ("block", "neg", "norm", "abs"): return len(a) == 2 and pure(a[1], sh, loc)
@@ -14311,8 +14312,9 @@ def pure_stack_fold(nodes):
                 return pure(h_, sh, loc) and all(pure(z, sh, loc) for z in a[1][1:])
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
-            if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and a[2] in ("+", "-", "*", "/", "%") and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
+            if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and (a[2] in ("+", "-", "*", "/", "%") or a[1] == "fold" and a[2] in ("<", "<=", ">", ">=", "=", "==")) and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
             if a[0] == "bin" and len(a) == 4 and a[1] in ("^", "*") and any(isinstance(q, tuple) and q[:1] == ("lit",) and type(q[1]) is int and abs(q[1]) > 4096 for q in (unb(a[2]), unb(a[3]))): return False      # 多い繰り返しは前もって解かない
+            if a[0] == "bin" and len(a) == 4 and a[1] == "~" and any(isinstance(q, tuple) and q[:1] in (("lit",), ("neg",)) and not (type(unb(q[1] if q[0] == "neg" else q)[1]) is int and abs(unb(q[1] if q[0] == "neg" else q)[1]) <= 65536) for q in (unb(a[2]), unb(a[3])) if unb(q if q[0] != "neg" else q[1])[:1] == ("lit",)): return False      # 長い範囲は前もって解かない(大きな数の字面は、範囲の端でなければ解く)
             if a[0] == "lift": return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==", "&", "|") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
             if a[0] == "cmp": return len(a) == 3 and isinstance(a[1], list) and all(pure(z, sh, loc) for z in a[1]) and all(o_ in ("=", "!=", "<", "<=", ">", ">=") for o_ in a[2])
@@ -14364,6 +14366,13 @@ def pure_stack_fold(nodes):
         if x[0] == "id" and x[1] in vdefs: return strv_(vdefs[x[1]][0][2])
         if x[0] == "bin" and len(x) == 4 and x[1] == "'": return strv_(x[2])
         return False
+    def listv_(x, d=0):                                 # 字面の Int の器(2 要素以上)の値の定義・それの算術(`la * 2`・`lb * la`)
+        x = unb(x)
+        if not isinstance(x, tuple) or not x or d > 8: return False
+        if x[0] == "seq" and isinstance(x[1], list) and len(x[1]) >= 2 and all(isinstance(unb(z), tuple) and (unb(z)[:1] == ("lit",) and type(unb(z)[1]) is int or unb(z)[:1] == ("neg",)) for z in x[1]): return True
+        if x[0] == "id" and x[1] in vdefs: return listv_(vdefs[x[1]][0][2], d + 1)
+        if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%"): return listv_(x[2], d + 1) or listv_(x[3], d + 1)
+        return False
     def has_split(a):
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
@@ -14371,7 +14380,8 @@ def pure_stack_fold(nodes):
             if a[0] == "bin" and len(a) == 4 and a[1] in ("|", "&") and has_float(a): return True      # Float を選ぶ `|`・`&`(`7 | 3.25`)
             if a[0] == "cmp" and has_float(a) and not any(isinstance(z, tuple) and z[:1] == ("lit",) and isinstance(z[1], str) for z in a[1]): return True      # Float の比べ(`1 <= 1.5 <= 0.0`)
             if a[0] == "abs" and len(a) == 2 and (abs_nonnum_(a[1]) or has_float(a[1])): return True      # 器・文字・文字列の絶対値(数でないので `!_`)
-            if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "&", "|") and (strv_(a[2]) or strv_(a[3])): return True      # 文字列(と、その要素)を算術・選びに置く形(`s * -1`・`3 & (s ' 9)`。処理系で解く)
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "&", "|") and (strv_(a[2]) or strv_(a[3])): return True
+            if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "'") and (listv_(a[2]) and (a[1] != "'" or unb(a[2])[:1] == ("bin",)) or a[1] != "'" and listv_(a[3])): return True      # 名前の字面の器の算術(`la * 2`・`la * la`・`(lb * la) ' 0`。処理系で解く)      # 文字列(と、その要素)を算術・選びに置く形(`s * -1`・`3 & (s ' 9)`。処理系で解く)
             if a[0] == "sec": return True                                   # 点なしの節を値・関数として渡す形(合成や畳み込みの読みは処理系に任せる)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and any(unit_call(z) for z in a[1][1:]): return True      # `__` になりうる呼びを実引数に渡す呼び(`__` の口は開いたまま、後ろの項を取る。alpha1 R83)
             if a[0] == "bin" and len(a) == 4 and a[1] == "'" and isinstance(a[3], tuple) and a[3][:2] == ("post", "~"): return True      # 末尾の切り出し(尽きると `__`、始まりが負なら後ろから)
@@ -14483,6 +14493,12 @@ def pure_stack_fold(nodes):
             if chr_ and not (has_float(y) and has_split(y)) and not (isinstance(v, str) or isinstance(v, list) and any(type(r) is str for r in v)): l_ = None      # 文字を含むだけの式は、答えが文字・文字列の時だけ置く
             if l_ is not None: changed[0] = True; return l_
             return x
+        if isinstance(y, tuple) and y[:1] == ("bin",) and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "'") and (listv_(y[2]) and (y[1] != "'" or unb(y[2])[:1] == ("bin",)) or y[1] != "'" and listv_(y[3])) and pure(y, sh):
+            v = solve(y)                                 # 名前の字面の器の算術(`la * la` は `!_`、`la * 2` は繰り返し): 処理系で解いた答えの字面
+            try: l_ = flit_of(v) if not isinstance(v, list) or any(type(z) is float for z in v) else (lit_of(v) or flit_of(v))
+            except _NoLit: l_ = None
+            if l_ is not None: changed[0] = True; return l_
+            return x
         if isinstance(y, tuple) and y and (y[0] == "seq" and isinstance(y[1], list) and len(y[1]) >= 2 or y[0] in ("bin", "post") and "sec" in _node_kinds(y) or y[0] == "lift") and pure(y, sh) and has_split(y):      # 写像の点なしを含む二項・後置も
             v = solve(y)
             if True:
@@ -14533,8 +14549,8 @@ def pure_stack_fold(nodes):
         return False
     if changed[0]:                                     # 畳んで呼ばれなくなった関数は落とす
         out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in pfns and not any(m is not n and refs(m, n[1]) for m in out))]
-        if any(has_float(n[2]) for n in out if isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs):      # 畳んで使われなくなった Float の値の定義も落とす(Int の道で出せるように)
-            out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs and has_float(n[2]) and not any(m is not n and refs(m, n[1]) for m in out))]
+        if any(has_float(n[2]) or listv_(n[2]) for n in out if isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs):      # 畳んで使われなくなった Float の値の定義・器の算術の値の定義(`k : l + l`)も落とす(Int の道で出せるように)
+            out = [n for n in out if not (isinstance(n, tuple) and n[0] == "def" and n[1] in vdefs and (has_float(n[2]) or listv_(n[2]) and unb(n[2])[:1] == ("bin",)) and not any(m is not n and refs(m, n[1]) for m in out))]
     return out if changed[0] else None
 
 def short_split_fold(nodes):
@@ -14869,6 +14885,17 @@ def char_call_fold(nodes):
         return x
     out = [rw(n) for n in nodes]
     return out if hit[0] else None
+
+def _ids_of(x, acc=None):
+    """木 x の中の識別子の綴り"""
+    if acc is None: acc = set()
+    if isinstance(x, tuple):
+        if x[:1] == ("id",) and len(x) == 2 and isinstance(x[1], str): acc.add(x[1])
+        for z in x[1:]:
+            if isinstance(z, (tuple, list)): _ids_of(z, acc)
+    elif isinstance(x, list):
+        for z in x: _ids_of(z, acc)
+    return acc
 
 def unit_arg_ret_fold(nodes):
     """関数の返す所の呼びで、実引数に字面から `!_` と分かる物(畳んだ `__`)があれば、その呼びは `!_`。`!_` の実引数は消え(V3)、
@@ -16065,7 +16092,10 @@ def strict_lower(nodes, comp_only=False):
     for nd in nodes:
         d = nd[1] if nd[0] == "export" else nd
         if d[0] == "def" and isinstance(d[2], tuple) and d[2][:1] == ("lam",): bodies_[d[1]] = d[2]
-    def lit_unit_(x):
+    def lit_known_(x):
+        """字面の数と `__` だけでできた式で、処理系で解けるなら True(`!_` かどうかが字面で決まる)"""
+        return lit_unit_(x, known=True)
+    def lit_unit_(x, known=False):
         """字面の数と `__` だけでできた式(`(__ / __)`・`(__ < 100 < __)`)を処理系で解いて `!_` なら True"""
         def ok_(z):
             if isinstance(z, tuple) and z:
@@ -16073,7 +16103,7 @@ def strict_lower(nodes, comp_only=False):
                 if z[:2] == ("id", "__"): return True
                 if z[0] == "block": return ok_(z[1])          # 括り(`spid` の印つきも)
                 if z[0] in ("neg", "abs"): return len(z) == 2 and ok_(z[1])      # `|__|` も(処理系で解いて決める)
-                if z[0] == "bin": return len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "&", "|") and ok_(z[2]) and ok_(z[3])
+                if z[0] == "bin": return len(z) == 4 and z[1] in ("+", "-", "*", "/", "%", "&", "|", "==", "!==") and ok_(z[2]) and ok_(z[3])
                 if z[0] == "cmp": return all(ok_(w) for w in z[1])
             return False
         def strip_(z):
@@ -16084,8 +16114,9 @@ def strict_lower(nodes, comp_only=False):
         x = strip_(x)
         if not ok_(x) or _has_opdef(nodes): return False
         import sign_interp
-        try: return sign_interp.is_unit(sign_interp.quiet_ev(x, sign_interp.Env()))
+        try: v_ = sign_interp.quiet_ev(x, sign_interp.Env())
         except Exception: return False
+        return True if known else sign_interp.is_unit(v_)
     def maybe_unit_expr_(x):
         """実行時に `!_` になりうる式(比べ・穴・`__`・枝・割り算・余り・引き・`==`・`&`・`|`)"""
         if isinstance(x, list): return any(maybe_unit_expr_(z) for z in x)
@@ -16314,6 +16345,8 @@ def strict_lower(nodes, comp_only=False):
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and not _has_opdef(nodes):
                 # 既定値の口に、実行時に `!_` になりうる比べ(`(__ < 100 < __)`)を渡す呼びは、`(実引数) | (既定値)` に置く(`!_` なら既定値。Int の既定値の字面だけ)
                 ps_ = dfl_ps[items[0][1]]
+                if any(unit_arg_(y_) for y_ in items[1:]) and any(not unit_arg_(y_) and not lit_known_(y_) and (maybe_unit_expr_(y_) or may_unit_call(y_)) for y_ in items[1:]):
+                    raise AsmError("%s: 既定値のある関数に、字面の `!_` と、実行時に `!_` になりうる実引数を一緒に渡す形はまだ出せません(消える・既定値で埋める口の数え方が実行で決まる)" % items[0][1])
                 for i_ in range(1, len(items)):
                     x_ = items[i_]
                     if i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and unb(x_) != ("id", "__") and maybe_unit_expr_(x_) \
@@ -16344,7 +16377,8 @@ def strict_lower(nodes, comp_only=False):
                 k_ = arity[items[0][1]]                     # 口より多い実引数: 呼んだ答えの後ろに余りを積む(V3・R142。`f (5 + f) 20` は `[(f (5 + f)) 20]`)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             elif items and items[0][0] == "id" and items[0][1] in dfl_ps and len(items) - 1 > len(dfl_ps[items[0][1]]) \
-                    and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]):
+                    and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]) \
+                    and not any(unit_arg_(y) or maybe_unit_expr_(y) or may_unit_call(y) or "__" in _ids_of(y) for y in items[1:]):      # 実引数が `!_` で消えうると口の数え方が変わる(消えてから数える)
                 k_ = len(dfl_ps[items[0][1]])               # 既定値の口の関数も、口(既定値の口も数える)より多い実引数は答えの後ろに積む(R142)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
