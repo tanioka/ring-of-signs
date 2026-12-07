@@ -1014,3 +1014,16 @@ fr7: strict=!_           default=!_           sasm=!_
 fr8: strict=7            default=7            sasm=7             
 fr9: strict=3            default=3            sasm=3             
 fr10: strict=23           default=23           sasm=23            
+si1: strict=`\1`         default=`\1`         sasm=`\1`          
+si2: strict=`\1`         default=`\1`         sasm=`\1`          
+si3: strict=[b: `\1`, c: 2] default=[b: `\1`, c: 2] sasm=[b: `\1`, c: 2]
+si4: strict=[b: `a1`, c: 2] default=[b: `a1`, c: 2] sasm=[b: `a1`, c: 2]
+si5: strict=2            default=2            sasm=2             
+si6: strict=2            default=2            sasm=2             
+si7: strict=`\1`         default=`\1`         sasm=`\1`          
+si8: strict=`a1`         default=`a1`         sasm=`a1`          
+si9: strict=4            default=4            sasm=4             
+si10: strict=5            default=5            sasm=5             
+si11: strict=!_           default=!_           sasm=!_            
+si12: strict=!_           default=!_           sasm=!_            
+si13: strict=3999996      default=3999996      sasm=3999996       
