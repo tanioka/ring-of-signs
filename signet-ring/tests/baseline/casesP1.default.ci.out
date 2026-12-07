@@ -823,7 +823,7 @@ sr23: strict=[d: 9, e: `ab`] default=[d: 9, e: `ab`] sasm=[d: 9, e: `ab`]
 sr24: strict=[d: \a, e: 4] default=[d: \a, e: 4] sasm=[d: \a, e: 4] 
 sr25: strict=[d: \a, e: \b] default=[d: \a, e: \b] sasm=[d: \a, e: \b]
 sr26: strict=[d: `a`, e: 4] default=[d: `a`, e: 4] sasm=[d: `a`, e: 4]
-dv1: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 関数 gd を値として使う形(部分適用・関数値)はまだ出せません   <<<
+dv1: strict=!_           default=!_           sasm=!_            
 dv2: strict=!_           default=!_           sasm=!_            
 dv3: strict=5            default=5            sasm=5             
 dv4: strict=5            default=5            sasm=5             
@@ -972,7 +972,7 @@ fm20: strict=28           default=28           sasm=28
 fm21: strict=[27, 5]      default=[27, 5]      sasm=[27, 5]       
 fm22: strict=16           default=16           sasm=16            
 fm23: strict=26           default=26           sasm=26            
-fm24: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの途中の口の残る適用が、`!_` になりうる項・関数を口に取る形はまだ出せません(取る  <<<
+fm24: strict=!_           default=!_           sasm=!_            
 fm25: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]        
 fm26: strict=[8, 3]       default=[8, 3]       sasm=[8, 3]        
 fm27: strict=3            default=3            sasm=3             
@@ -980,7 +980,7 @@ fm28: strict=3            default=3            sasm=3
 fm29: strict=26           default=26           sasm=26            
 fm30: strict=[107, 33]    default=[107, 33]    sasm=[107, 33]     
 fm31: strict=[2, 2, 15, 27] default=[2, 2, 15, 27] sasm=[2, 2, 15, 27]
-fn1: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの途中の口の残る適用が、`!_` になりうる項・関数を口に取る形はまだ出せません(取る  <<<
+fn1: strict=!_           default=!_           sasm=!_            
 fn2: strict=!_           default=!_           sasm=!_            
 fn3: strict=12           default=12           sasm=12            
 fn4: strict=11           default=11           sasm=11            
@@ -1001,6 +1001,16 @@ fn18: strict=!_           default=!_           sasm=!_
 fo1: strict=14           default=14           sasm=14            
 fo2: strict=11           default=11           sasm=11            
 fo3: strict=[16, 8, 13]  default=[16, 8, 13]  sasm=[16, 8, 13]   
-fo4: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 頭に口の残る適用があり、後ろの項にも字面の `!_` で口の残った適用がある並びはまだ出せませ  <<<
-fo5: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 頭に口の残る適用があり、後ろの項にも字面の `!_` で口の残った適用がある並びはまだ出せませ  <<<
+fo4: strict=!_           default=!_           sasm=!_            
+fo5: strict=!_           default=!_           sasm=!_            
 fo6: strict=[21, 2]      default=[21, 2]      sasm=[21, 2]       
+fr1: strict=!_           default=!_           sasm=!_            
+fr2: strict=!_           default=!_           sasm=!_            
+fr3: strict=!_           default=!_           sasm=!_            
+fr4: strict=!_           default=!_           sasm=!_            
+fr5: strict=!_           default=!_           sasm=!_            
+fr6: strict=!_           default=!_           sasm=!_            
+fr7: strict=!_           default=!_           sasm=!_            
+fr8: strict=7            default=7            sasm=7             
+fr9: strict=3            default=3            sasm=3             
+fr10: strict=23           default=23           sasm=23            

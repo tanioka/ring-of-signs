@@ -14588,6 +14588,8 @@ def pure_stack_fold(nodes):
                 nm_ = "psf%d_q" % len(hoisted); hoisted.append(("def", nm_, y_)); changed[0] = True; out.append(("id", nm_)); continue
             if n is last_ and "sec" in _node_kinds(y_) and "[=]" not in ovs and pure(y_, set()) and isinstance(solve(y_), sign_interp.Closure):
                 changed[0] = True; out.append(("cmp", [("lit", 1), ("lit", 2)], ["="])); continue      # 答え(最後の式)が口の残る関数なら、処理系は `__` と刷る
+            if y_[:1] == ("seq",) and isinstance(y_[1], list) and len(y_[1]) >= 2 and any(pcall_u_(z) for z in y_[1]) and "[=]" not in ovs and pure_r83_(y_, set()) and isinstance(solve(y_), sign_interp.Closure):
+                changed[0] = True; out.append(("cmp", [("lit", 1), ("lit", 2)], ["="])); continue      # 口の残る適用を含む値の並びの答えが関数でも同じ(alpha1 R83 で取り切れず口が残る。最後でない行は刷らないので値を問わない)
             out.append(rec(n, set(), "top"))
     out = hoisted + out
     def refs(x, nm):
@@ -16121,6 +16123,31 @@ def merge_default_partials(nodes):
         return tuple(x[:1]) + tuple(walk(y) if isinstance(y, (tuple, list)) else y for y in x[1:])
     return [walk(nd) for nd in nodes]
 
+def dead_fn_defs_(nodes):
+    """最上位の式(定義でない行・値の定義・書き出す定義)から名前を辿って届かない、関数(`?` の右辺)の定義の名前。
+    名前の字面がどこかで届けば生きている(仮引数で隠れた名前も生きている側に数える)。"""
+    defs_ = {}
+    for nd in nodes:
+        if nd[0] == "def" and isinstance(nd[1], str): defs_.setdefault(nd[1], []).append(nd)
+    def is_fn(nd):
+        r = nd[2]
+        while isinstance(r, tuple) and r and r[0] == "block" and isinstance(r[1], tuple): r = r[1]
+        return isinstance(r, tuple) and r[:1] == ("lam",)
+    fn_ = {k for k, v in defs_.items() if all(is_fn(nd) for nd in v)}
+    live, work = set(), []
+    def visit(x):
+        if isinstance(x, tuple):
+            if len(x) == 2 and x[0] == "id" and isinstance(x[1], str) and x[1] in fn_ and x[1] not in live: live.add(x[1]); work.append(x[1])
+            for y in x: visit(y)
+        elif isinstance(x, list):
+            for y in x: visit(y)
+        elif isinstance(x, str) and x in fn_ and x not in live: live.add(x); work.append(x)      # 名前が裸の文字列で入る節(呼びの頭など)も届いたと数える
+    for nd in nodes:
+        if not (nd[0] == "def" and nd[1] in fn_): visit(nd)
+    while work:
+        for nd in defs_.get(work.pop(), []): visit(nd[2:])
+    return fn_ - live
+
 def strict_lower(nodes, comp_only=False):
     """--strict(V2・R44・R46): 恒等射の項を、値を変えない所で消す(`_ 5`・`i 5`・`_ (f x)` は受けた物そのもの。
     `inc _ 5`・`add 1 _ 5` は口が1つ残る所の恒等射で、合成しても関数は同じ。`f x _` は閉じた適用の後ろの恒等射)。
@@ -16493,7 +16520,14 @@ def strict_lower(nodes, comp_only=False):
             if len(items) == 1: return items[0]
             return ("seq", items) + tuple(n[2:])
         return tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
-    out = [low(nd) for nd in nodes]
+    dead_ = dead_fn_defs_(nodes)
+    out = []
+    for nd in nodes:                                   # 最上位から辿れない関数の定義は、出せない形があっても断らず落とす(出す物に入らない)
+        d_ = nd[1] if nd[0] == "export" else nd
+        if d_[0] == "def" and nd[0] != "export" and d_[1] in dead_:
+            try: out.append(low(nd))
+            except AsmError: pass
+        else: out.append(low(nd))
     if comp_only: return out
     def bare_fn(v, ps):
         """R125: 返す所に立つ裸の関数(関数の名前・`?` の括り・口の残る部分適用)か"""

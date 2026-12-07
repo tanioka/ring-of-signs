@@ -1004,3 +1004,13 @@ fo3§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)
 fo4§k : x y ? x + y⏎m : a b c ? a + b + c⏎(m 4) (k (3 > 5) __)
 fo5§k : x y ? x + y⏎m : a b c ? a + b + c⏎(m 4) (k (3 > 5) __) 7
 fo6§k : x y ? x + y⏎m : a b c ? a + b + c⏎(k __ (7 > 5)) (m 4 1) 9 2
+fr1§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎(m (3 > 5)) (k 4 (3 > 5)) (g 4)
+fr2§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎(m __) (k (3 > 5) __) 7
+fr3§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎(k (7 > 5) __) (g (3 > 5))
+fr4§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎(m __ (7 > 5) (3 > 5)) (m 4) (g __) 8 (k (3 > 5) 4) 8
+fr5§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (g __) (p x) x 100 (g __) (g (7 > 5))⏎(p 3)
+fr6§g : x ? x + 1⏎k : x y ? x + y⏎m : a b c ? a + b + c⏎p : x ? g (x > 5)⏎sb : a b ? a - b⏎dv : a b ? a / b⏎h3 : a b c ? a * b - c⏎f : x ? (p x) (k 4 (3 > 5)) (sb __ (7 > 5)) (k __ __) (k 4 (3 > 5)) (g (7 > 5))⏎(m __) (g 4) (g (7 > 5))
+fr7§k : x y ? x + y⏎m : a b c ? a + b + c⏎(m (3 > 5)) (k 4 (3 > 5)) 5
+fr8§k : x y ? x + y⏎m : a b c ? a + b + c⏎(m (3 > 5)) (k 4 (3 > 5)) 5⏎7
+fr9§k : x y ? x + y⏎bad : x ? (k __) (k 4 (x > 5)) [1 2] ~ 9⏎k 1 2
+fr10§k : x y ? x + y⏎m : a b c ? a + b + c⏎(m (7 > 5)) (k 4 (7 > 5)) 5
