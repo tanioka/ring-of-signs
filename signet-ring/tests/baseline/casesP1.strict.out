@@ -589,7 +589,7 @@ fz45: strict=5            default=5            sasm=5
 fz46: strict=2.5          default=2.5          sasm=2.5           
 fz47: strict=5            default=5            sasm=5             
 fz48: strict=2.5          default=2.5          sasm=2.5           
-fz49: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: NEON で出せない形です: ('bin', '|') / Float の道: F  <<<
+fz49: strict=2.5          default=2.5          sasm=2.5           
 fz50: strict=2.5          default=2.5          sasm=2.5           
 fz51: strict=3.5          default=3.5          sasm=3.5           
 fz52: strict=3            default=3            sasm=3             
@@ -736,13 +736,13 @@ av10: strict=5            default=5            sasm=5
 av11: strict=3            default=3            sasm=3             
 av12: strict=5            default=5            sasm=5             
 av13: strict=7            default=7            sasm=7             
-av14: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs) [関数 f の中]   <<<
+av14: strict=!_           default=!_           sasm=!_            
 av15: strict=3.5          default=3.5          sasm=3.5           
 av16: strict=1.5          default=1.5          sasm=1.5           
 av17: strict=3.75         default=3.75         sasm=3.75          
 av18: strict=4            default=4            sasm=4             
 av19: strict=!_           default=!_           sasm=!_            
-av20: strict=2.5          default=2.5          sasm=ASMERR t.sn: 出せません: NEON: 実引数は Vector か Float の字面か、Int の式だけです(Float  <<<
+av20: strict=2.5          default=2.5          sasm=2.5           
 aw1: strict=!_           default=!_           sasm=!_            
 aw2: strict=1000000      default=1000000      sasm=ASMERR t.sn: 出せません: 範囲が 1000000 個あり、大きすぎます(.rodata に広げるので 131072 個ま  <<<
 aw3: strict=!_           default=!_           sasm=!_            
@@ -802,7 +802,7 @@ sr2: strict=1            default=1            sasm=1
 sr3: strict=5            default=5            sasm=5             
 sr4: strict=6            default=6            sasm=6             
 sr5: strict=`xy`         default=`xy`         sasm=`xy`          
-sr6: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 添字は Int だけです   <<<
+sr6: strict=5            default=5            sasm=5             
 sr7: strict=5            default=5            sasm=5             
 sr8: strict=-3           default=-3           sasm=-3            
 sr9: strict=!_           default=!_           sasm=!_            
@@ -960,7 +960,7 @@ fm8: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]
 fm9: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
 fm10: strict=[8, 5]       default=[8, 5]       sasm=[8, 5]        
 fm11: strict=!_           default=!_           sasm=!_            
-fm12: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+fm12: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
 fm13: strict=[[3], [3]]   default=[[3], [3]]   sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
 fm14: strict=[3, 3, 3, 3] default=[3, 3, 3, 3] sasm=[3, 3, 3, 3]  
 fm15: strict=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) default=ERR 結果が大きすぎます(実装の上限は 50,000,000 要素) sasm=ASMERR t.sn: 出せません: 既定値のある関数に口より多い実引数を渡した答え(答えの後ろに余りを積んだ器)を、大きさの分から  (両方断る)
@@ -1059,3 +1059,12 @@ tf33: strict=1.5          default=1.5          sasm=1.5
 tf34: strict=!_           default=!_           sasm=!_            
 tf35: strict=2            default=2            sasm=2             
 tf36: strict=[8]          default=[8]          sasm=[8]           
+sx1: strict=1            default=1            sasm=1             
+sx2: strict=4            default=4            sasm=4             
+sx3: strict=5            default=5            sasm=5             
+sx4: strict=5            default=5            sasm=5             
+sx5: strict=!_           default=!_           sasm=!_            
+sx6: strict=4.0          default=4.0          sasm=4.0           
+sx7: strict=5.0          default=5.0          sasm=5.0           
+sx8: strict=3            default=3            sasm=3             
+sx9: strict=5            default=5            sasm=5             
