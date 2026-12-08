@@ -14365,7 +14365,22 @@ def struct_split_(nodes):
             if len(set(fs_)) == len(fs_) and not any(isinstance(f[1], tuple) and f[1][:1] == ("struct",) for f in n[2][1]) \
                     and not all(litf_(f[1]) for f in n[2][1]) and not any(cnt_.get(n[1] + "$" + f) for f in fs_):
                 st_.add(n[1])
-    if not st_: return None
+    fnn_ = {n[1] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
+    def rd_(e):                                         # メモリ・装置を読む(`@`)項
+        if isinstance(e, list): return any(rd_(z) for z in e)
+        if not isinstance(e, tuple) or not e: return False
+        if e[0] == "input": return True
+        return any(rd_(z) for z in e[1:] if isinstance(z, (tuple, list)))
+    sq_ = set()                                         # 頭が関数の名前でない並び(器)の値の定義で、メモリを読む項を持つ物(`vl : vq (@a)`)
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and n[1] not in st_:
+            r_ = n[2]
+            while isinstance(r_, tuple) and r_[:1] == ("block",) and len(r_) == 2: r_ = r_[1]
+            if isinstance(r_, tuple) and r_[:1] == ("seq",) and isinstance(r_[1], list) and len(r_[1]) >= 2 and len(r_) == 2 \
+                    and not (isinstance(r_[1][0], tuple) and r_[1][0][:1] == ("id",) and (r_[1][0][1] in fnn_ or r_[1][0][1] not in cnt_)) \
+                    and any(rd_(z) for z in r_[1]) and not any(cnt_.get(n[1] + "$" + str(i)) for i in range(len(r_[1]))):
+                sq_.add(n[1])
+    if not st_ and not sq_: return None
     def sub(x, sh, fmap):
         if isinstance(x, list): return [sub(y, sh, fmap) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -14382,6 +14397,15 @@ def struct_split_(nodes):
                 out_.append(("def", nm_, sub(e, frozenset(), {k: v for k, v in fmap_.items() if v})))
                 fmap_[f] = nm_; fl_.append((f, ("id", nm_)))
             out_.append(("def", n[1], ("struct", fl_)) + tuple(n[3:]))
+            continue
+        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in sq_:   # メモリを読む項を、項ごとの値の定義(`vl$1 : (@a)`)に分け、器は名前の並びにする(項は定義の行で左から一度評価する)
+            r_ = n[2]
+            while isinstance(r_, tuple) and r_[:1] == ("block",) and len(r_) == 2: r_ = r_[1]
+            its_ = []
+            for i, z in enumerate(r_[1]):
+                if rd_(z): out_.append(("def", n[1] + "$" + str(i), z)); its_.append(("id", n[1] + "$" + str(i)))
+                else: its_.append(z)
+            out_.append(("def", n[1], ("seq", its_)) + tuple(n[3:]))
             continue
         out_.append(n)
     return out_
