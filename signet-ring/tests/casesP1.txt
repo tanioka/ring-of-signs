@@ -1059,3 +1059,12 @@ tf33§p :⏎	d : 1.5⏎	a : 5⏎⏎(p ' d) % __
 tf34§s : `ab`⏎p :⏎	d : 1⏎	a : s⏎⏎-(p ' a)
 tf35§p :⏎	d : 1⏎	a : 5⏎⏎(p ' 1.0) + 2
 tf36§p :⏎	d : 1⏎	a : 5⏎⏎f : p ? p ' 1.0⏎f [7 8]
+sx1§a : 3⏎p :⏎	d : 1⏎	a : 5⏎⏎p ' `d`
+sx2§d : 3⏎p :⏎	d : 1⏎	a : 5⏎⏎(p ' `d`) + d
+sx3§a : 3⏎p :⏎	d : 1⏎	a : 5⏎⏎f : x ? p ' `a`⏎f 1
+sx4§a : 3⏎p :⏎	d : 1⏎	a : 5⏎⏎p ' \a
+sx5§add : a b ? a + b⏎pr : a b ? a b⏎t : pr 3 4⏎add t 9
+sx6§f : x ? |x|⏎(f -2.5) + (f 1.5)
+sx7§f : x ? x | 1⏎g : y ? y * 2⏎g (f 2.5)
+sx8§k : x y ? x + y⏎((k 1 2 3) * 2) ' 0
+sx9§f : x ? |x|⏎h : n ? n + 1⏎(f \a) (h 4)

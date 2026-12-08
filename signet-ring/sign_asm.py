@@ -12193,6 +12193,7 @@ def struct_str_key(nodes, defs, fnames, unb, fields_of):
             if k_[:1] == ("lit",) and len(k_) == 2 and isinstance(k_[1], str) and len(k_[1]) >= 1:
                 nm_ = str(k_[1]); fs_ = [f for f, _ in fields_of(defs[unb(x[2])[1]])]
                 if nm_ in fs_ and nm_ not in used - set(fs_) and nm_ not in defs: return ("bin", "'", x[2], ("id", nm_))
+                if nm_ in fs_ and fs_.count(nm_) == 1: return ("bin", "'", x[2], ("lit", fs_.index(nm_)))      # 同じ綴りの名前が外にあれば、欄の位置の鍵にする(R26: `' k` は位置)
                 if nm_ not in fs_: return UNIT
         return tuple(rw(z) if isinstance(z, (tuple, list)) else z for z in x)
     return [rw(nd) for nd in nodes]
@@ -14303,6 +14304,8 @@ def float_site_split(nodes):
     out = [rw(nd) if nd[0] != "def" else (("def", nd[1], rw(nd[2])) + tuple(nd[3:]) if isval(nd) else nd) for nd in nodes]
     return extra + out
 
+FOLD_ALL = [False]                                     # 断ったファイルを、読んだままの木の副作用の無い式を全部処理系で解いて出し直す時だけ True
+
 def pure_stack_fold(nodes):
     """器の分け・繰り返し(`l / c`・`l ^ c`)を含む並び(`(xs / 3) 9`・`m 9`)で、項が全部副作用の無い字面の式(字面・字面だけの値の名前・
     算術・範囲・切り出し・分け・繰り返し)なら、処理系で解いた値の字面(平らな Int のリスト、または Int の行の入れ子 `1 2 , 3 4 , 9`)に置く。
@@ -14336,12 +14339,12 @@ def pure_stack_fold(nodes):
             if a[0] in ("block", "neg", "norm", "abs"): return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and a[1][0][:1] == ("id",) and a[1][0][1] in pfns and a[1][0][1] not in sh and a[1][0][1] not in loc:
                 ps_ = pfns[a[1][0][1]][0][2][1]; na_ = len(a[1]) - 1
-                if not (na_ == len(ps_) or sum(1 for q in ps_ if not (q[0] == "name" and len(q) > 2 and q[2] is not None)) <= na_ <= len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1)  and not par_ok_[0] and not any(unb(z) == ("id", "__") or isinstance(unb(z), tuple) and unb(z)[:1] == ("cmp",) for z in a[1][1:]): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)。`__`・字面の比べを渡す呼びは口が残り後ろの項を取りうる(alpha1 R83)ので、並びごと処理系で解く(答えが関数なら置かない)
+                if not (na_ == len(ps_) or sum(1 for q in ps_ if not (q[0] == "name" and len(q) > 2 and q[2] is not None)) <= na_ <= len(ps_) or len(ps_) == 1 and ps_[0][0] == "destr" and na_ >= 1)  and not par_ok_[0] and not FOLD_ALL[0] and not any(unb(z) == ("id", "__") or isinstance(unb(z), tuple) and unb(z)[:1] == ("cmp",) for z in a[1][1:]): return False      # 引数の数が合う呼びだけ(足りない呼びは関数の値)。`__`・字面の比べを渡す呼びは口が残り後ろの項を取りうる(alpha1 R83)ので、並びごと処理系で解く(答えが関数なら置かない)
                 return all(pure(z, sh, loc) for z in a[1][1:])      # 副作用の無い関数の呼び(本体は仮引数と字面の値だけ)
             if a[0] == "seq" and isinstance(a[1], list) and a[1] and isinstance(a[1][0], tuple) and a[1][0][:1] == ("sec",):      # 写像の点なし `[* 2,] 5 6`
                 h_ = a[1][0]
                 return pure(h_, sh, loc) and all(pure(z, sh, loc) for z in a[1][1:])
-            if a[0] in ("seq", "prod") and isinstance(a[1], list) and not par_ok_[0] and any(short_dfl_(z) for z in a[1]): return False      # 既定値で口の足りる呼びも、並びの項では前の段の書き換えた木(`(gq 1) 5` は 2 項)と読みが違いうるので解かない
+            if a[0] in ("seq", "prod") and isinstance(a[1], list) and not par_ok_[0] and not FOLD_ALL[0] and any(short_dfl_(z) for z in a[1]): return False      # 既定値で口の足りる呼びも、並びの項では前の段の書き換えた木(`(gq 1) 5` は 2 項)と読みが違いうるので解かない
             if a[0] in ("seq", "prod"): return isinstance(a[1], list) and bool(a[1]) and all(pure(z, sh, loc) for z in a[1])
             if a[0] == "post": return len(a) == 3 and a[1] == "~" and pure(a[2], sh, loc)
             if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and (a[2] in ("+", "-", "*", "/", "%") or a[1] == "fold" and a[2] in ("<", "<=", ">", ">=", "=", "==")) and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
@@ -14400,6 +14403,7 @@ def pure_stack_fold(nodes):
         if isinstance(x, tuple) and x[:1] == ("id",) and x[1] in vdefs: return abs_nonnum_(vdefs[x[1]][0][2])
         return False
     def has_pcall_(z):
+        if FOLD_ALL[0]: return True
         if isinstance(z, list): return any(has_pcall_(w) for w in z)
         if not isinstance(z, tuple) or not z: return False
         return pcall_u_(z) or any(has_pcall_(w) for w in z[1:] if isinstance(w, (tuple, list)))
@@ -14432,6 +14436,7 @@ def pure_stack_fold(nodes):
         if x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "/", "%"): return listv_(x[2], d + 1) or listv_(x[3], d + 1)
         return False
     def has_split(a):
+        if FOLD_ALL[0]: return True
         if isinstance(a, tuple) and a:
             if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "^"): return True
             if a[0] == "lift" and len(a) == 2 and isinstance(unb(a[1]), tuple) and unb(a[1])[:1] == ("id",): return True      # 名前の器を 1 段上げる `~x`
@@ -14485,7 +14490,7 @@ def pure_stack_fold(nodes):
     try:
         for d_ in nodes:                               # 書いた順に(値の定義は、その時までの演算子で解く)
             if isinstance(d_, tuple) and (d_[:1] == ("opdef",) or d_[:1] == ("def",) and (d_[1] in vdefs or d_[1] in pfns)): sign_interp.quiet_ev(d_, env_)
-    except Exception: return None
+    except (Exception, sign_interp.WorkLimit): return None
     changed = [False]
     class _Late(BaseException): pass
     def solve(y):                                      # 前もって解く(2 秒で打ち切る)。答えの要素が 65536 を超えれば置かない
@@ -14497,11 +14502,11 @@ def pure_stack_fold(nodes):
         import signal, threading
         if threading.current_thread() is not threading.main_thread():
             try: return sign_interp.quiet_ev(y, env_)
-            except Exception: return None
+            except (Exception, sign_interp.WorkLimit): return None
         def late(*_): raise _Late()
         old = signal.signal(signal.SIGALRM, late); signal.setitimer(signal.ITIMER_REAL, 2.0)
         try: return sign_interp.quiet_ev(y, env_)
-        except (Exception, _Late): return None
+        except (Exception, _Late, sign_interp.WorkLimit): return None      # WorkLimit(V10 の量の上限)は BaseException
         finally: signal.setitimer(signal.ITIMER_REAL, 0); signal.signal(signal.SIGALRM, old)
     class _NoLit(Exception): pass
     def num(z): return type(z) in (int, float) and not (type(z) is float and (z != z or z in (float("inf"), float("-inf"))))
@@ -14547,6 +14552,10 @@ def pure_stack_fold(nodes):
         finally: par_ok_[0] = False
     def fold(x, sh):
         y = unb(x)
+        if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] == ("bin",) and len(y) == 4 and y[1] in ("^", "*") and any(isinstance(unb(q), tuple) and unb(q)[:1] == ("lit",) and type(unb(q)[1]) is int and abs(unb(q)[1]) > 4096 for q in (y[2], y[3])):
+            stop_.add(id(x)); return x                         # 全部解く時、多い繰り返しになりうる掛け・冪の項は解かない(器を置くと、処理系の上限の誤りが機械語では値になる)
+        if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] in (("seq",), ("bin",), ("cmp",), ("neg",), ("post",), ("prod",)) and pure(y, sh) and solve(y) is None:
+            stop_.add(id(x)); return x                         # 全部解く時、処理系が解けない(誤り・大きすぎ・時間切れ)式は、項だけ解いて置かない(処理系の誤りが値に化ける)
         if isinstance(y, tuple) and y[:1] == ("abs",) and len(y) == 2 and "[=]" not in ovs and "[~]" not in ovs:      # 字面の Int の端の範囲の絶対値は、長さによらず `!_`(範囲は器。長い範囲も解かずに置く)
             r_ = unb(y[1]); il_ = lambda z: isinstance(unb(z), tuple) and (unb(z)[:1] == ("lit",) and type(unb(z)[1]) is int and len(unb(z)) == 2 or unb(z)[:1] == ("neg",) and il_(unb(z)[1]))
             if isinstance(r_, tuple) and r_[:2] == ("bin", "~") and len(r_) == 4 and il_(r_[2]) and il_(r_[3]): changed[0] = True; return ("cmp", [("lit", 1), ("lit", 2)], ["="])
@@ -14581,7 +14590,7 @@ def pure_stack_fold(nodes):
             return x
         if isinstance(y, tuple) and y[:1] in (("bin",), ("cmp",), ("neg",)) and has_pcall_(y) and pure(y, sh):      # 算術・比べの項に `__`・字面の比べを渡す呼び(答えが関数でも、項の関数は算術で `!_` として読まれる): 数・`!_` の答えだけ置く
             v = solve(y)
-            if type(v) in (int, float) or isinstance(v, sign_interp._Unit):
+            if type(v) in (int, float) or isinstance(v, sign_interp._Unit) or FOLD_ALL[0] and v is not None and not isinstance(v, sign_interp.Closure):
                 try: l_ = flit_of(v)
                 except _NoLit: l_ = None
                 if l_ is not None: changed[0] = True; return l_
@@ -14596,11 +14605,13 @@ def pure_stack_fold(nodes):
                 if l_ is not None: changed[0] = True; return l_
         return x
     hoisted = []
+    stop_ = set()
     def rec(x, sh, par, top=False):
         if isinstance(x, list): return [rec(z, sh, par) for z in x]
         if not isinstance(x, tuple) or not x: return x
         if par not in ("seq", "prod", "post", "lift") and not (par in ("neg", "bin", "cmp") and "sec" in _node_kinds(x)):      # 写像の点なしの答え(器)を演算の項に置く形は、字面のリストと読みが違う(`-(map)` は `__`)ので置かない
             f_ = fold(x, sh)
+            if id(x) in stop_: return x                  # 全部解く時、項へ下りない(fold が止めた)
             if f_ is not x:
                 if f_[0] == "prod" and not top:          # 入れ子の字面は名前の付いた定数に出す(`m : 1 2 , 3 4` と同じ形)
                     nm_ = "psf%d_q" % len(hoisted); hoisted.append(("def", nm_, f_)); return ("id", nm_)
@@ -14618,7 +14629,11 @@ def pure_stack_fold(nodes):
     for n in nodes:
         if isinstance(n, tuple) and n[0] == "def":
             if n[1] in vdefs: out.append(n)
-            else: out.append(("def", n[1], rec(n[2], set(), "def", True)) + tuple(n[3:]))
+            else:
+                r_ = rec(n[2], set(), "def", True)
+                if FOLD_ALL[0] and r_ != n[2] and not (isinstance(unb(n[2]), tuple) and unb(n[2])[:1] == ("lam",)) and not (isinstance(unb(r_), tuple) and unb(r_)[:1] in (("lit",), ("cmp",), ("neg",))):
+                    r_ = n[2]                                  # 全部解く時、値の定義の右辺は数・`!_`・字面の時だけ置く(`t : pr 3 4` は積んだ値で、`t : (3 4)` と読みが違う)
+                out.append(("def", n[1], r_) + tuple(n[3:]))
         else:
             y_ = unb(n)
             if y_[:1] == ("prod",) and literal(y_) and has_chr(y_):      # 最上位の文字列を含む積の字面は名前の定義へ(`x : \`ab\` , [9]` ⏎ `x` と同じ形)
@@ -16757,6 +16772,12 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = sign_interp.parse_source(src)
+        if FOLD_ALL[0] or os.environ.get("SIGN_FOLD_ALL") == "1":      # SIGN_FOLD_ALL=1: 確かめ用(どのファイルも始めから全部解く)
+            fa0_ = FOLD_ALL[0]; FOLD_ALL[0] = True
+            try: f_ = pure_stack_fold(nodes_)
+            finally: FOLD_ALL[0] = fa0_
+            if not f_ and fa0_: raise AsmError("解ける式がありません")
+            nodes_ = f_ or nodes_
         DESTR_REST.clear(); USER_REST.clear()                 # 前に読んだプログラムの `[~xs]` の名前を持ち越さない
         USER_REST.update((n_[1], i_) for n_ in nodes_ if n_[0] == "def" and isinstance(n_[2], tuple) and n_[2][:1] == ("lam",)
                          for i_, p_ in enumerate(n_[2][1] or []) if isinstance(p_, tuple) and p_[:1] == ("destr",) and not p_[1] and p_[2] and not (len(p_) > 3 and p_[3]))
@@ -16819,6 +16840,17 @@ def main(argv):
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)
     except AsmError as e:
+        if not FOLD_ALL[0]:                                # 断ったら一度だけ、読んだままの木の副作用の無い式を全部処理系で解いて出し直す(答えは処理系の値そのもの)
+            import io, contextlib
+            buf_ = io.StringIO(); FOLD_ALL[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1                   # 出し直しの失敗は、元の断りを言う
+            finally: FOLD_ALL[0] = False
+            if r_ == 0:
+                print("information: %s: 断った形(%s)を、処理系で前もって解いて出しました" % (path, e), file=sys.stderr)
+                return 0
         print("%s: 出せません: %s" % (path, e), file=sys.stderr)
         if re.search(r"測れない|収束|上界|食わずに|食う器", str(e)):          # 上界まわりの断りは、仕様の禁止ではなく処理系の未対応/証明の不足
             if os.environ.get("SIGN_ESTIMATE") == "0":
@@ -16828,6 +16860,8 @@ def main(argv):
         return 1
     except RecursionError:
         print("%s: 式が深すぎて読めません" % path, file=sys.stderr); return 1
+    except sign_interp.WorkLimit as e:          # 前もって解く所で処理系の量の上限(V10)に当たった。落とさず断る
+        print("%s: 出せません: 前もって解く所で処理系が止まりました(%s)" % (path, e), file=sys.stderr); return 1
     except Exception as e:                      # 構文の誤りなど。落とさず理由を言って終わる
         if os.environ.get("SIGN_TB"): import traceback; traceback.print_exc()
         print("%s: 読めません(%s): %s" % (path, type(e).__name__, e), file=sys.stderr); return 1
