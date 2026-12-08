@@ -14329,6 +14329,70 @@ def float_site_split(nodes):
     out = [rw(nd) if nd[0] != "def" else (("def", nd[1], rw(nd[2])) + tuple(nd[3:]) if isval(nd) else nd) for nd in nodes]
     return extra + out
 
+STRUCT_SPLIT = [False]                                 # 値が字面でない定義で断った時だけ True: 欄で引くだけの構造体を、欄ごとの値の定義に分ける
+
+def struct_split_(nodes):
+    """最上位の構造体の定義(`p :` ⏎ `	a : (@0x10000)`)で、名前が字面の鍵で引く形(`p ' 文字列の鍵`・`p ' a`・`p ' 0`)にしか使われない物を、
+    欄ごとの値の定義(`p$a : (@0x10000)`)に分け、引く所をその名前に置く。欄の式は構造体の行で源の順に一度評価する(V9)ので、
+    欄ごとの定義を同じ所に同じ順で置いたのと同じ読み。欄の式がほかの欄を引く(`b : a + 1`)のは、分けた名前に置く。"""
+    import sign_interp as si_
+    cnt_, defs_ = {}, set()
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str): cnt_[n[1]] = cnt_.get(n[1], 0) + 1; defs_.add(n[1])
+    st_ = {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
+                and isinstance(n[2][1], list) and n[2][1] and all(isinstance(f, tuple) and len(f) == 2 and isinstance(f[0], str) for f in n[2][1]):
+            fs_ = [f[0] for f in n[2][1]]
+            if len(set(fs_)) == len(fs_) and not any(isinstance(f[1], tuple) and f[1][:1] == ("struct",) for f in n[2][1]): st_[n[1]] = fs_
+    if not st_: return None
+    def key_(sn, k):
+        k = k[1] if isinstance(k, tuple) and k[:1] == ("block",) and len(k) == 2 else k
+        fs_ = st_[sn]
+        if isinstance(k, tuple) and k[:1] == ("lit",) and len(k) == 2:
+            if isinstance(k[1], str) and k[1] in fs_: return k[1]
+            if type(k[1]) is int and 0 <= k[1] < len(fs_): return fs_[k[1]]
+        if isinstance(k, tuple) and k[:1] == ("id",) and k[1] in fs_ and k[1] not in defs_: return k[1]
+        return None
+    bad_ = set()
+    def scan(x, sh):
+        if isinstance(x, list):
+            for y in x: scan(y, sh)
+            return
+        if not isinstance(x, tuple) or not x: return
+        if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and x[2][:1] == ("id",) and x[2][1] in st_ and x[2][1] not in sh:
+            if key_(x[2][1], x[3]) is None: bad_.add(x[2][1])
+            scan(x[3], sh); return
+        if x[0] == "id" and len(x) == 2 and x[1] in st_ and x[1] not in sh: bad_.add(x[1]); return
+        for y in x[1:]:
+            if isinstance(y, (tuple, list)): scan(y, sh)
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in st_: scan(n[2], frozenset()); continue
+        scan(n, frozenset())
+    for k in list(st_):
+        if k in bad_: del st_[k]
+    if not st_: return None
+    def sub(x, sh, fmap):
+        if isinstance(x, list): return [sub(y, sh, fmap) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam":
+            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and x[2][:1] == ("id",) and x[2][1] in st_ and x[2][1] not in sh:
+            return ("id", x[2][1] + "$" + key_(x[2][1], x[3]))
+        if fmap and x[0] == "id" and len(x) == 2 and x[1] in fmap and x[1] not in sh: return ("id", fmap[x[1]])
+        return tuple(sub(y, sh, fmap) if isinstance(y, (tuple, list)) else y for y in x)
+    out_ = []
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in st_:
+            fmap_ = {}
+            for f, e in n[2][1]:
+                out_.append(("def", n[1] + "$" + f, sub(e, frozenset(), dict(fmap_))))
+                fmap_[f] = n[1] + "$" + f                       # 後ろの欄の式が、前の欄の名前で引く
+            continue
+        out_.append(sub(n, frozenset(), None))
+    return out_
+
 SPREAD_INLINE = [False]                                # 器の裸の口への渡しで断った時だけ True: 名前の付いた整数の字面の器を、呼びの実引数の所で要素に書き開く
 
 def spread_inline_(nodes):
@@ -16850,6 +16914,10 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = sign_interp.parse_source(src)
+        if STRUCT_SPLIT[0]:
+            f_ = struct_split_(nodes_)
+            if not f_: raise AsmError("分ける構造体がありません")
+            nodes_ = f_
         if SPREAD_INLINE[0]:
             f_ = spread_inline_(nodes_)
             if not f_: raise AsmError("書き開く器がありません")
@@ -16922,6 +16990,17 @@ def main(argv):
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)
     except AsmError as e:
+        if not STRUCT_SPLIT[0] and not SPREAD_INLINE[0] and not FOLD_ALL[0] and "値が字面でない定義" in str(e):      # 欄で引くだけの構造体を、欄ごとの値の定義に分けて出し直す
+            import io, contextlib
+            buf_ = io.StringIO(); STRUCT_SPLIT[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: STRUCT_SPLIT[0] = False
+            if r_ == 0:
+                print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=sys.stderr)
+                return 0
         if not SPREAD_INLINE[0] and not FOLD_ALL[0] and "器から前から要素を取る読み" in str(e):      # 器を裸の口へ渡す形で断ったら、名前の付いた字面の器を要素に書き開いて出し直す
             import io, contextlib
             buf_ = io.StringIO(); SPREAD_INLINE[0] = True
