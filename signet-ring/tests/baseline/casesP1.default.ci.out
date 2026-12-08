@@ -1071,3 +1071,11 @@ sx9: strict=5            default=5            sasm=5
 ax1: strict=1000001      default=1000001      sasm=1000001       
 ax2: strict=199997       default=199997       sasm=199997        
 ax3: strict=0            default=0            sasm=0             
+sy1: strict=[3, 3, 4]    default=[3, 3, 4]    sasm=[3, 3, 4]     
+sy2: strict=[9, 8, 4]    default=[9, 8, 4]    sasm=[9, 8, 4]     
+sy3: strict=3            default=3            sasm=3             
+sy4: strict=10           default=10           sasm=10            
+sy5: strict=!_           default=!_           sasm=!_            
+sy6: strict=2            default=2            sasm=2             
+sy7: strict=[3, 3, 0]    default=[3, 3, 0]    sasm=[3, 3, 0]     
+sy8: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
