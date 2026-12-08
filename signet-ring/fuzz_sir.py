@@ -14,13 +14,18 @@ STRUCTS = [False]                  # --structs: 欄ブロック・欄引き・�
 NAMES = [False]                    # --names: 定義の無い名前 zz を式に混ぜる(R21 で `!_`)
 FLOW_RATE = [0.0]
 NOVOID = [False]
+OPAQUE = [False]                   # --opaque: 数・`__` の字面の一部をメモリに書いて `@番地` で読む(コンパイラが前もって解けない値にし、機械語の道そのものを確かめる)
+PRE = []
+def opq(v):
+    if not OPAQUE[0] or random.random() >= .6: return v
+    a_ = 0x10000 + 8 * len(PRE); PRE.append("0x%x # %s" % (a_, v)); return "(@0x%x)" % a_
 def num(r):
-    return str(r.choice([0, 1, 2, 3, 5, 7, 10, 100, 9223372036854775807]))
+    return opq(str(r.choice([0, 1, 2, 3, 5, 7, 10, 100, 9223372036854775807])))
 def atom(r, ps):
     c = r.random()
     if ps and c < .4: return r.choice(ps)
     if NAMES[0] and c < .15: return "zz"
-    if c < .5 and not NOVOID[0]: return "__"
+    if c < .5 and not NOVOID[0]: return opq("__")
     return num(r)
 def expr(r, ps, d):
     if d <= 0 or r.random() < .25: return atom(r, ps)
@@ -277,10 +282,14 @@ def main():
     STRINGS[0] = '--strings' in sys.argv
     STRUCTS[0] = '--structs' in sys.argv
     FLOATS[0] = '--floats' in sys.argv
+    OPAQUE[0] = '--opaque' in sys.argv
+    if OPAQUE[0]: random.seed(int(av[1]) if len(av) > 1 else 1)
     tally, bad = {}, []
     emit_ = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--emit-dt" and i + 1 < len(sys.argv)), None)
     for k_ in range(n):
-        t = fix(program(r))
+        PRE.clear(); t = program(r)
+        if PRE: t = "\n".join(PRE) + "\n" + t
+        t = fix(t)
         if emit_:                                       # 作ったプログラムを dt.py の試験の形で書き出すだけ(dt.py は Float・文字列・リストの答えも比べる)
             with open(emit_, "a") as f_: f_.write("r%d§%s\n" % (k_ + 1, t.rstrip("\n").replace("\n", "⏎")))
             continue

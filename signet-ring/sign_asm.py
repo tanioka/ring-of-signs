@@ -14350,7 +14350,7 @@ def pure_stack_fold(nodes):
             if a[0] == "sec": return len(a) == 5 and a[1] in ("left", "right", "fold") and (a[2] in ("+", "-", "*", "/", "%") or a[1] == "fold" and a[2] in ("<", "<=", ">", ">=", "=", "==")) and (a[3] is None or pure(a[3], sh, loc)) and not ("[%s]" % a[2] in ovs)      # 点なしの節(`[+ 1]`・`[+]`・`[* 2,]`)
             if a[0] == "bin" and len(a) == 4 and a[1] in ("^", "*") and any(isinstance(q, tuple) and q[:1] == ("lit",) and type(q[1]) is int and abs(q[1]) > 4096 for q in (unb(a[2]), unb(a[3]))) \
                     and not (unb(a[2]) == ("id", "__") or a[1] == "*" and unb(a[3]) == ("id", "__") or a[1] == "*" and all(isinstance(unb(q), tuple) and unb(q)[:1] == ("lit",) and type(unb(q)[1]) is int for q in (a[2], a[3]))): return False      # 多い繰り返しは前もって解かない(`!_` の掛け・冪と、整数どうしの掛けは繰り返しでない)
-            if a[0] == "bin" and len(a) == 4 and a[1] == "~" and any(isinstance(q, tuple) and q[:1] in (("lit",), ("neg",)) and not (type(unb(q[1] if q[0] == "neg" else q)[1]) is int and abs(unb(q[1] if q[0] == "neg" else q)[1]) <= 65536) for q in (unb(a[2]), unb(a[3])) if unb(q if q[0] != "neg" else q[1])[:1] == ("lit",)): return False      # 長い範囲は前もって解かない(大きな数の字面は、範囲の端でなければ解く)
+            if a[0] == "bin" and len(a) == 4 and a[1] == "~" and any(isinstance(q, tuple) and q[:1] in (("lit",), ("neg",)) and not (type(unb(q[1] if q[0] == "neg" else q)[1]) is int and abs(unb(q[1] if q[0] == "neg" else q)[1]) <= (50000000 if FOLD_ALL[0] else 65536)) for q in (unb(a[2]), unb(a[3])) if unb(q if q[0] != "neg" else q[1])[:1] == ("lit",)): return False      # 長い範囲は前もって解かない(大きな数の字面は、範囲の端でなければ解く)
             if a[0] == "lift": return len(a) == 2 and pure(a[1], sh, loc)
             if a[0] == "bin": return len(a) == 4 and a[1] in ("+", "-", "*", "/", "%", "^", "~", "'", "==", "!==", "&", "|") and pure(a[2], sh, loc) and pure(a[3], sh, loc)
             if a[0] == "cmp": return len(a) == 3 and isinstance(a[1], list) and all(pure(z, sh, loc) for z in a[1]) and all(o_ in ("=", "!=", "<", "<=", ">", ">=") for o_ in a[2])
@@ -14556,6 +14556,12 @@ def pure_stack_fold(nodes):
             stop_.add(id(x)); return x                         # 全部解く時、多い繰り返しになりうる掛け・冪の項は解かない(器を置くと、処理系の上限の誤りが機械語では値になる)
         if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] in (("seq",), ("bin",), ("cmp",), ("neg",), ("post",), ("prod",)) and pure(y, sh) and solve(y) is None:
             stop_.add(id(x)); return x                         # 全部解く時、処理系が解けない(誤り・大きすぎ・時間切れ)式は、項だけ解いて置かない(処理系の誤りが値に化ける)
+        if FOLD_ALL[0] and isinstance(y, tuple) and y[:1] in (("norm",), ("abs",)) and pure(y, sh):      # 全部解く時は、長さ・絶対値の式も処理系で解く(数・`!_` の答えだけ置く)
+            v = solve(y)
+            if type(v) in (int, float) or isinstance(v, sign_interp._Unit):
+                try: l_ = flit_of(v)
+                except _NoLit: l_ = None
+                if l_ is not None: changed[0] = True; return l_
         if isinstance(y, tuple) and y[:1] == ("abs",) and len(y) == 2 and "[=]" not in ovs and "[~]" not in ovs:      # 字面の Int の端の範囲の絶対値は、長さによらず `!_`(範囲は器。長い範囲も解かずに置く)
             r_ = unb(y[1]); il_ = lambda z: isinstance(unb(z), tuple) and (unb(z)[:1] == ("lit",) and type(unb(z)[1]) is int and len(unb(z)) == 2 or unb(z)[:1] == ("neg",) and il_(unb(z)[1]))
             if isinstance(r_, tuple) and r_[:2] == ("bin", "~") and len(r_) == 4 and il_(r_[2]) and il_(r_[3]): changed[0] = True; return ("cmp", [("lit", 1), ("lit", 2)], ["="])

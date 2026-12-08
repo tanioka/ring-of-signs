@@ -744,7 +744,7 @@ av18: strict=4            default=4            sasm=4
 av19: strict=!_           default=!_           sasm=!_            
 av20: strict=2.5          default=2.5          sasm=2.5           
 aw1: strict=!_           default=!_           sasm=!_            
-aw2: strict=1000000      default=1000000      sasm=ASMERR t.sn: 出せません: 範囲が 1000000 個あり、大きすぎます(.rodata に広げるので 131072 個ま  <<<
+aw2: strict=1000000      default=1000000      sasm=1000000       
 aw3: strict=!_           default=!_           sasm=!_            
 aw4: strict=!_           default=!_           sasm=!_            
 aw5: strict=!_           default=!_           sasm=!_            
@@ -1068,3 +1068,6 @@ sx6: strict=4.0          default=4.0          sasm=4.0
 sx7: strict=5.0          default=5.0          sasm=5.0           
 sx8: strict=3            default=3            sasm=3             
 sx9: strict=5            default=5            sasm=5             
+ax1: strict=1000001      default=1000001      sasm=1000001       
+ax2: strict=199997       default=199997       sasm=199997        
+ax3: strict=0            default=0            sasm=0             
