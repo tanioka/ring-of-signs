@@ -293,7 +293,19 @@ def main():
     emit_ = next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == "--emit-dt" and i + 1 < len(sys.argv)), None)
     for k_ in range(n):
         PRE.clear(); t = program(r)
-        if PRE: t = "\n".join(PRE) + "\n" + t
+        if PRE:
+            ls_ = t.rstrip("\n").split("\n")
+            last_ = ls_[-1]
+            if OPAQUE[0] and len(ls_) >= 1 and last_ and not last_[0].isspace() and " : " not in last_ and not last_.startswith("#"):
+                ex_ = random.random()
+                if ex_ < .35:                        # 値の定義がメモリを読み、器の定義がその名前とメモリの読みを項に持ち、後でメモリを書き直す(定義の評価の位置・器の書き込みの読み直しを確かめる)
+                    a_, b_ = random.choice(PRE).split(" # ")[0], random.choice(PRE).split(" # ")[0]
+                    ls_ = ["vq : (@%s)" % a_, "vl : vq (@%s)" % b_] + ls_[:-1] + ["%s # %d" % (a_, random.choice([0, 1, 9, -2])), "(%s) + (vl ' %d)" % (last_, random.choice([0, 1]))]
+                elif ex_ < .6:                       # 最後の式の前で、読んだ番地を書き直す
+                    a_ = random.choice(PRE).split(" # ")[0]
+                    ls_ = ls_[:-1] + ["%s # %d" % (a_, random.choice([0, 1, 9, -2])), last_]
+                t = "\n".join(ls_) + "\n"
+            t = "\n".join(PRE) + "\n" + t
         t = fix(t)
         if emit_:                                       # 作ったプログラムを dt.py の試験の形で書き出すだけ(dt.py は Float・文字列・リストの答えも比べる)
             with open(emit_, "a") as f_: f_.write("r%d§%s\n" % (k_ + 1, t.rstrip("\n").replace("\n", "⏎")))
