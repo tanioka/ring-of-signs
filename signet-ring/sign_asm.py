@@ -9587,13 +9587,17 @@ class Program:
         if k == "lit": return type(r[1]) is int
         if k == "id": return True
         if k in ("block", "neg"): return self.dyn_shape(r[1])
+        if k == "input": return isinstance(r[1], tuple) and r[1][:1] == ("lit",) and type(r[1][1]) is int      # メモリの読み `@番地`(字面の番地)。源の位置で評価する
         if k == "bin": return r[1] in ("+", "-", "*", "/", "%", "&&", "||", ";;", "<<", ">>") and self.dyn_shape(r[2]) and self.dyn_shape(r[3])
         if k == "seq": return len(r[1]) >= 2 and r[1][0][0] == "id" and all(self.dyn_shape(a) or self.str_value(self.strip(a)) is not None for a in r[1][1:])       # 実引数は Int の式か、文字列の字面(`h : println `x``)
         return False
 
     def collect(self):
         dynn = []
+        if not hasattr(self, "dyn_pos"): self.dyn_pos = {}
+        ne_ = 0                                                # 源で前にある最上位の式の数(値が計算で決まる定義は、その式の直前で評価する)
         for n in self.nodes:
+            if n[0] not in ("def", "dyn"): ne_ += 1; continue
             if n[0] == "dyn":                                  # 一度 collect を通した節(補助関数を切り出したあとの作り直し)
                 if n[1] not in self.dyn: self.dyn[n[1]] = n[2]
                 dynn.append(n); continue
@@ -9647,9 +9651,11 @@ class Program:
                 elif r[0] == "bin" and r[1] in ("~+", "~*") and self.const_int(r[2]) is not None and self.const_int(r[3]) is not None:
                     self.orules[name] = r; self.open_used = True          # 終端の無い規則の名前(実装の選択): 使う所で式を置き直す
                 elif self.dyn_shape(r):
-                    self.dyn[name] = r; dynn.append(("dyn", name, r))          # 値が計算で決まる定義(`a : fib 30`): 起動のとき一度だけ評価してセルに置く(generate が確かめる)
+                    self.dyn[name] = r; dynn.append(("dyn", name, r)); self.dyn_pos.setdefault(name, ne_)          # 値が計算で決まる定義(`a : fib 30`): 起動のとき一度だけ評価してセルに置く(generate が確かめる)
                 else:
                     raise AsmError("%s: 値が字面でない定義はまだ出せません" % name)
+        if dynn and ne_ > 0 and self.nodes[-1][0] == "def" and self.nodes[-1][1] in self.dyn:
+            self.nodes = self.nodes + [("id", self.nodes[-1][1])]      # 最後の行が値が計算で決まる定義なら、その値が答え(V9: 定義の行の値)。定義の行で評価してセルを読む
         if dynn: self.nodes = dynn + [m for m in self.nodes if m[0] != "dyn"]          # 値が計算で決まる定義は、式より先に(源の順で)評価する。定義の節は残る(同じ名前の後の定義は無視される)
 
     flagged = False
@@ -9860,6 +9866,7 @@ class Program:
             if k == "lit": return type(r[1]) is int
             if k == "id": return isinstance(self.consts.get(r[1]), int) or r[1] in known
             if k in ("block", "neg"): return pure(r[1])
+            if k == "input": return isinstance(r[1], tuple) and r[1][:1] == ("lit",) and type(r[1][1]) is int
             if k == "bin": return r[1] in ("+", "-", "*", "/", "%", "&&", "||", ";;", "<<", ">>") and pure(r[2]) and pure(r[3])
             if k == "seq":
                 h = r[1][0]
@@ -10756,10 +10763,28 @@ class Program:
         g = FnGen(self, "_.main", [], force_sret=mb is not None or mbn is not None or mbs is not None, force_nest=mbn is not None)
         top = "I"
         g.reserve_shared(exprs)                              # 最上位の式の共通部分式(写像の点なしの実引数を預ける所も)
-        g.gen_dyn_init(dynn)
+        dpos_ = getattr(self, "dyn_pos", {})
+        def at_(i):                                            # 源で i 番目の最上位の式の直前に評価する定義(最後の式より後に書いた定義は最後の式の前)
+            return [d for d in dynn if min(dpos_.get(d[1], 0), max(len(exprs) - 1, 0)) == i]
+        def rd_(x, acc):
+            if isinstance(x, tuple) and x:
+                if x[0] == "id" and len(x) == 2:
+                    if x[1] in self.dyn: acc.add(x[1])
+                    elif x[1] in self.fns: acc.update(self.fn_dyn_refs(x[1]))
+                else:
+                    for y in x[1:]: rd_(y, acc)
+            elif isinstance(x, list):
+                for y in x: rd_(y, acc)
+            return acc
+        for i, e in enumerate(exprs):
+            late_ = [nm for nm in rd_(e, set()) if min(dpos_.get(nm, 0), max(len(exprs) - 1, 0)) > i]
+            if late_: raise AsmError("%s: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行の時にはまだ定義されていません)" % late_[0])
+        if exprs: g.gen_dyn_init(at_(0))
+        else: g.gen_dyn_init(dynn)
         cut_ = bool(getattr(self, "count_est", None)) or bool(self.deep_check)          # 行の打ち切り(V10)を受ける所を、行ごとに置く(見積もりの外れと、深さの上限)
         if self.deep_check: self.row_cut = True
         for i, e in enumerate(exprs):
+            if i > 0 and at_(i): g.gen_dyn_init(at_(i))          # 源の順: 前の行の副作用(メモリの書き・印字)のあとで評価する
             tk = self.kind(e, {})
             if i < len(exprs) - 1 and tk != "I" and self.effect_free(e): continue      # 捨てる行(V9)で外に何も起こさない器の行は走らせない(止まらない計算も、次の行は走る、V10)
             if cut_:
@@ -16346,7 +16371,20 @@ def strict_lower(nodes, comp_only=False):
         if x[0] in ("cmp", "hole", "cases"): return True
         if x[:2] == ("id", "__"): return True
         if x[0] == "bin" and len(x) == 4 and x[1] in ("/", "%", "'", "==", "!==", "&", "|"): return True
+        if x[0] == "sec" and len(x) >= 3 and x[1] == "fold" and x[2] in ("=", "==", "!=", "!==", "&", "|"): return True      # 点なしの等しさ・`[&]`・`[|]` の畳み(`[=] a b` は等しくなければ `!_`)
         return any(maybe_unit_expr_(z) for z in x[1:] if isinstance(z, (tuple, list)))
+    def arith_rt_(x):
+        """字面だけでない Int の算術(`+ - * ^`・符号)を含む: 64 ビットの桁あふれで実行時に `!_` になりうる(V8。コンパイラはどのモードでも 64 ビット)"""
+        if isinstance(x, list): return any(arith_rt_(z) for z in x)
+        if not isinstance(x, tuple) or not x: return False
+        if (x[0] == "bin" and len(x) == 4 and x[1] in ("+", "-", "*", "^") or x[0] == "neg") and not all_lit_(x): return True
+        return any(arith_rt_(z) for z in x[1:] if isinstance(z, (tuple, list)))
+    def all_lit_(x):
+        if isinstance(x, list): return all(all_lit_(z) for z in x)
+        if not isinstance(x, tuple) or not x: return True
+        if x[0] == "lit": return True
+        if x[0] in ("id", "input", "seq", "sec", "hole"): return False
+        return all(all_lit_(z) for z in x[1:] if isinstance(z, (tuple, list)))
     def may_unit_call(x):
         """関数の呼びを含み、呼ぶ関数の本体が `!_` になりうる(比べ・穴・枝・割り算・余り・引き・ほかの呼び)なら True"""
         if isinstance(x, list): return any(may_unit_call(z) for z in x)
@@ -16583,7 +16621,7 @@ def strict_lower(nodes, comp_only=False):
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", ps_[i_ - 1][2])))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and may_unit_call(x_):
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
-                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_)) and i_ < len(items) - 1:
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1:
                         raise AsmError("%s: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が続く形はまだ出せません(`!_` なら消えて後ろの実引数の口がずれるため)" % items[0][1])
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
                 # 既定値の口に来た `!_` は既定値で埋める(hole_desugaring.md: 実行時の `!_` は既定値)。値の口に来た `!_` は消えて口は開いたまま(V3)。

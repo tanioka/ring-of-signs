@@ -196,7 +196,7 @@ def program(r):
         fs.append((f"f{i}", k))
     t = expr(r, [], 3)
     if r.random() < .15:
-        o_ = OPAQUE[0]; OPAQUE[0] = False; v_ = num(r); OPAQUE[0] = o_      # 値の定義の右辺は字面のまま(`v0 : (@番地)` は「値が字面でない定義」でまだ出せない)
+        v_ = num(r)                                                         # `--opaque` では `v0 : (@番地)`(値が実行時に決まる定義。源の位置で評価する)
         out.insert(0, "v0 : " + v_); t = expr(r, ["v0"], 2)
     if fs and r.random() < .12: t = r.choice([num(r), "v0" if out and out[0].startswith("v0") else num(r)]) + " " + r.choice(fs)[0]
     elif fs and r.random() < .7:

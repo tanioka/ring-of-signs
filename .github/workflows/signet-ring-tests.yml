@@ -126,6 +126,7 @@ jobs:
           - { seed: 913, opts: "--names --partial" }
           - { seed: 914, opts: "--opaque" }
           - { seed: 915, opts: "--opaque --flows --lists" }
+          - { seed: 916, opts: "--opaque --defaults" }
     defaults:
       run:
         working-directory: signet-ring
