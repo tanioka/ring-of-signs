@@ -1071,3 +1071,11 @@ sx9§f : x ? |x|⏎h : n ? n + 1⏎(f \a) (h 4)
 ax1§||[1 ~ 1000000]|| + 1
 ax2§x : 3⏎(||[1 ~ 200000]||) - x
 ax3§||[1 ~ 2 ~ 1000001]||
+sy1§0x10000 # 4⏎la : 1 2 3⏎gf : xs i ? xs + i⏎gf la (@0x10000)
+sy2§0x10000 # 4⏎la : 1 2⏎lb : 7 8⏎gf : a b c ? a * b + c⏎gf la lb (@0x10000)
+sy3§0x10000 # 4⏎la : 1 2 3⏎gf : a b ? a - b⏎h : la ? gf la 1⏎h (@0x10000)
+sy4§0x10000 # 4⏎la : 1 2 3⏎gf : a b c d ? a + b + c + d⏎gf la (@0x10000)
+sy5§0x10000 # 4⏎la : 1 2 3⏎gf : a b c d e ? a + b + c + d + e⏎gf la (@0x10000)
+sy6§0x10000 # 4⏎la : 5 -2⏎gf : a b ? a / b⏎(gf la) + (@0x10000)
+sy7§0x10000 # __⏎la : 1 2 3⏎gf : a b ? a + b⏎gf la (@0x10000)
+sy8§0x10000 # 4⏎la : 1 2 3⏎gf : a b ? a + b⏎||la|| + (gf la (@0x10000))

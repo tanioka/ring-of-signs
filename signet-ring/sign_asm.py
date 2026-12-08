@@ -14304,6 +14304,40 @@ def float_site_split(nodes):
     out = [rw(nd) if nd[0] != "def" else (("def", nd[1], rw(nd[2])) + tuple(nd[3:]) if isval(nd) else nd) for nd in nodes]
     return extra + out
 
+SPREAD_INLINE = [False]                                # 器の裸の口への渡しで断った時だけ True: 名前の付いた整数の字面の器を、呼びの実引数の所で要素に書き開く
+
+def spread_inline_(nodes):
+    """呼びの実引数にある、名前の付いた整数の字面の器(`la : 100 7 -5`)を要素に書き開く(`gf la z` → `gf 100 7 -5 z`)。
+    受ける関数は仮引数が全部裸の名前の利用者の関数で、器は前から要素を取って口を埋める(list_cheat_sheet 2026-11-21)ので、
+    要素を並べて書いたのと同じ読み。名前が仮引数・別の定義で隠れていれば開かない。"""
+    lits_, cnt_, fns_ = {}, {}, {}
+    for n in nodes:
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str):
+            cnt_[n[1]] = cnt_.get(n[1], 0) + 1
+            r_ = n[2]
+            if isinstance(r_, tuple) and r_[:1] == ("seq",) and isinstance(r_[1], list) and len(r_[1]) >= 2 and all(isinstance(z, tuple) and (z[:1] == ("lit",) and len(z) == 2 and type(z[1]) is int or z[:1] == ("neg",) and isinstance(z[1], tuple) and z[1][:1] == ("lit",) and len(z[1]) == 2 and type(z[1][1]) is int) for z in r_[1]):
+                lits_[n[1]] = r_[1]
+            if isinstance(r_, tuple) and r_[:1] == ("lam",) and all(isinstance(q, tuple) and q[:1] == ("name",) and len(q) > 2 and q[2] is None for q in r_[1]):
+                fns_[n[1]] = len(r_[1])
+    lits_ = {k: v for k, v in lits_.items() if cnt_[k] == 1}; fns_ = {k: v for k, v in fns_.items() if cnt_[k] == 1}
+    if not lits_ or not fns_: return None
+    ch_ = [False]
+    def w(x, sh):
+        if isinstance(x, list): return [w(y, sh) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "lam":
+            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+            return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in fns_ and x[1][0][1] not in sh:
+            its_ = [x[1][0]]
+            for z in x[1][1:]:
+                if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in lits_ and z[1] not in sh: its_.extend(lits_[z[1]]); ch_[0] = True
+                else: its_.append(w(z, sh))
+            return ("seq", its_) + tuple(x[2:])
+        return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
+    out_ = [n if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in lits_ else w(n, frozenset()) for n in nodes]
+    return out_ if ch_[0] else None
+
 FOLD_ALL = [False]                                     # 断ったファイルを、読んだままの木の副作用の無い式を全部処理系で解いて出し直す時だけ True
 
 def pure_stack_fold(nodes):
@@ -16778,6 +16812,10 @@ def main(argv):
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = sign_interp.parse_source(src)
+        if SPREAD_INLINE[0]:
+            f_ = spread_inline_(nodes_)
+            if not f_: raise AsmError("書き開く器がありません")
+            nodes_ = f_
         if FOLD_ALL[0] or os.environ.get("SIGN_FOLD_ALL") == "1":      # SIGN_FOLD_ALL=1: 確かめ用(どのファイルも始めから全部解く)
             fa0_ = FOLD_ALL[0]; FOLD_ALL[0] = True
             try: f_ = pure_stack_fold(nodes_)
@@ -16846,6 +16884,17 @@ def main(argv):
             print("%s: 警告(lint %s): %s の %d 行目: %s" % (path, rule, fn, ln, msg), file=sys.stderr)
         if len(LAST_LINT) > 10: print("  ほか %d 件" % (len(LAST_LINT) - 10), file=sys.stderr)
     except AsmError as e:
+        if not SPREAD_INLINE[0] and not FOLD_ALL[0] and "器から前から要素を取る読み" in str(e):      # 器を裸の口へ渡す形で断ったら、名前の付いた字面の器を要素に書き開いて出し直す
+            import io, contextlib
+            buf_ = io.StringIO(); SPREAD_INLINE[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: SPREAD_INLINE[0] = False
+            if r_ == 0:
+                print("information: %s: 名前の付いた字面の器を、呼びの実引数の所で要素に書き開いて出しました" % path, file=sys.stderr)
+                return 0
         if not FOLD_ALL[0]:                                # 断ったら一度だけ、読んだままの木の副作用の無い式を全部処理系で解いて出し直す(答えは処理系の値そのもの)
             import io, contextlib
             buf_ = io.StringIO(); FOLD_ALL[0] = True

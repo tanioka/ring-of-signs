@@ -195,7 +195,9 @@ def program(r):
         else: out.append(f"f{i} : {' '.join(ps)} ? {body}")
         fs.append((f"f{i}", k))
     t = expr(r, [], 3)
-    if r.random() < .15: out.insert(0, "v0 : " + num(r)); t = expr(r, ["v0"], 2)
+    if r.random() < .15:
+        o_ = OPAQUE[0]; OPAQUE[0] = False; v_ = num(r); OPAQUE[0] = o_      # 値の定義の右辺は字面のまま(`v0 : (@番地)` は「値が字面でない定義」でまだ出せない)
+        out.insert(0, "v0 : " + v_); t = expr(r, ["v0"], 2)
     if fs and r.random() < .12: t = r.choice([num(r), "v0" if out and out[0].startswith("v0") else num(r)]) + " " + r.choice(fs)[0]
     elif fs and r.random() < .7:
         n, k = r.choice(fs); t = f"{n} " + " ".join(f"({expr(r, [], 2)})" for _ in range(k))
