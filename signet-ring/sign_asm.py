@@ -9581,6 +9581,12 @@ class Program:
         while work: visit(self.bodies[work.pop()])
         self.live = live
 
+    def litid_(self, a):                                     # 整数の字面・名前だけ(器の定義は使う所へ書き込むので、メモリの読みなど読み直すと変わる物は入れない)
+        while isinstance(a, tuple) and a[:1] == ("block",) and len(a) == 2: a = a[1]
+        if not isinstance(a, tuple): return False
+        if a[:1] == ("lit",): return type(a[1]) is int
+        if a[:1] == ("neg",): return self.litid_(a[1])
+        return a[:1] == ("id",)
     def dyn_shape(self, r):
         """値が字面でない定義の右辺として受ける形(Int の式の形): 整数の字面・名前・括り・符号・算術・関数の呼び出し。純粋かどうかは generate が後で確かめる。"""
         k = r[0]
@@ -9589,6 +9595,7 @@ class Program:
         if k in ("block", "neg"): return self.dyn_shape(r[1])
         if k == "input": return isinstance(r[1], tuple) and r[1][:1] == ("lit",) and type(r[1][1]) is int      # メモリの読み `@番地`(字面の番地)。源の位置で評価する
         if k == "bin": return r[1] in ("+", "-", "*", "/", "%", "&&", "||", ";;", "<<", ">>") and self.dyn_shape(r[2]) and self.dyn_shape(r[3])
+        if k == "seq" and len(r[1]) >= 2 and r[1][0][0] != "id" and all(self.litid_(a) for a in r[1]): return True      # 項が字面・名前の器(欄に実行時の値を持つ構造体を下ろした形 `3 p$b`)。器の定義は使う所へ書き込む
         if k == "seq": return len(r[1]) >= 2 and r[1][0][0] == "id" and all(self.dyn_shape(a) or self.str_value(self.strip(a)) is not None for a in r[1][1:])       # 実引数は Int の式か、文字列の字面(`h : println `x``)
         return False
 
@@ -9654,6 +9661,10 @@ class Program:
                     self.dyn[name] = r; dynn.append(("dyn", name, r)); self.dyn_pos.setdefault(name, ne_)          # 値が計算で決まる定義(`a : fib 30`): 起動のとき一度だけ評価してセルに置く(generate が確かめる)
                 else:
                     raise AsmError("%s: 値が字面でない定義はまだ出せません" % name)
+        ne2_ = 0                                               # 源の位置は、並びに残る定義の節(dyn の節でなく)の前の式の数で数える(作り直した並びでも同じ。前に記録した位置より遅い方を使う)
+        for n in self.nodes:
+            if n[0] not in ("def", "dyn"): ne2_ += 1
+            elif n[0] == "def" and n[1] in self.dyn and n[1] not in self.dyn_pos: self.dyn_pos[n[1]] = ne2_
         if dynn and ne_ > 0 and self.nodes[-1][0] == "def" and self.nodes[-1][1] in self.dyn:
             self.nodes = self.nodes + [("id", self.nodes[-1][1])]      # 最後の行が値が計算で決まる定義なら、その値が答え(V9: 定義の行の値)。定義の行で評価してセルを読む
         if dynn: self.nodes = dynn + [m for m in self.nodes if m[0] != "dyn"]          # 値が計算で決まる定義は、式より先に(源の順で)評価する。定義の節は残る(同じ名前の後の定義は無視される)
@@ -9809,6 +9820,10 @@ class Program:
             elif n[0] == "dyn": self.dyn[n[1]] = n[2]
         self.defaults = {}
 
+    def impure_rhs_(self, x):
+        """読み直すと変わりうる右辺(メモリ・装置の読み書き・入力・副作用のある関数の呼び。effect_free の外)"""
+        return not self.effect_free(x)
+
     def inline_wide_dyn(self):
         """値が器・文字列になる最上位の定義(`xs : mk 3`)。器は長さが実行で決まり、置き場は呼ぶ側の物なので、セルには置けない。
         右辺は純粋で決まった値なので、使う所へ括った右辺を書き込む(使うたびに作り直す。値は同じ)。定義の節は外して、作り直した節の並びを返す(None なら該当なし)。"""
@@ -9817,7 +9832,7 @@ class Program:
             if n[0] == "dyn" and n[1] not in wide:
                 try: kd = self.kind(n[2], {})
                 except AsmError: continue
-                if kd in WIDE: wide[n[1]] = n[2]
+                if kd in WIDE and not self.impure_rhs_(n[2]): wide[n[1]] = n[2]      # 使う所で作り直すので、読み直すと変わる右辺(メモリの読み・書き、副作用のある呼び)は書き込まない(値が計算で決まる定義の断りのまま)
         if not wide: return None
         def sub(x, bound=()):
             if isinstance(x, list): return [sub(y, bound) for y in x]
@@ -14332,65 +14347,43 @@ def float_site_split(nodes):
 STRUCT_SPLIT = [False]                                 # 値が字面でない定義で断った時だけ True: 欄で引くだけの構造体を、欄ごとの値の定義に分ける
 
 def struct_split_(nodes):
-    """最上位の構造体の定義(`p :` ⏎ `	a : (@0x10000)`)で、名前が字面の鍵で引く形(`p ' 文字列の鍵`・`p ' a`・`p ' 0`)にしか使われない物を、
-    欄ごとの値の定義(`p$a : (@0x10000)`)に分け、引く所をその名前に置く。欄の式は構造体の行で源の順に一度評価する(V9)ので、
-    欄ごとの定義を同じ所に同じ順で置いたのと同じ読み。欄の式がほかの欄を引く(`b : a + 1`)のは、分けた名前に置く。"""
-    import sign_interp as si_
-    cnt_, defs_ = {}, set()
+    """最上位の構造体の定義(`p :` ⏎ `	a : (@0x10000)`)の欄の式を、欄ごとの値の定義(`p$a : (@0x10000)`)に分け、
+    構造体はその名前を引くだけの欄にする(`p :` ⏎ `	a : p$a`)。欄の式は構造体の行で源の順に一度評価する(V9)ので、
+    同じ所に同じ順で欄ごとの定義を置いたのと同じ読み。後ろの欄の式が前の欄の名前で引く形(`b : a + 1`)は分けた名前に置く。
+    欄が字面だけの構造体・入れ子の構造体は触らない。"""
+    cnt_ = {}
     for n in nodes:
-        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str): cnt_[n[1]] = cnt_.get(n[1], 0) + 1; defs_.add(n[1])
-    st_ = {}
+        if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[1], str): cnt_[n[1]] = cnt_.get(n[1], 0) + 1
+    def litf_(e):
+        while isinstance(e, tuple) and e[:1] == ("block",) and len(e) == 2: e = e[1]
+        return isinstance(e, tuple) and (e[:1] == ("lit",) or e[:1] == ("neg",) and litf_(e[1]))
+    st_ = set()
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
                 and isinstance(n[2][1], list) and n[2][1] and all(isinstance(f, tuple) and len(f) == 2 and isinstance(f[0], str) for f in n[2][1]):
             fs_ = [f[0] for f in n[2][1]]
-            if len(set(fs_)) == len(fs_) and not any(isinstance(f[1], tuple) and f[1][:1] == ("struct",) for f in n[2][1]): st_[n[1]] = fs_
-    if not st_: return None
-    def key_(sn, k):
-        k = k[1] if isinstance(k, tuple) and k[:1] == ("block",) and len(k) == 2 else k
-        fs_ = st_[sn]
-        if isinstance(k, tuple) and k[:1] == ("lit",) and len(k) == 2:
-            if isinstance(k[1], str) and k[1] in fs_: return k[1]
-            if type(k[1]) is int and 0 <= k[1] < len(fs_): return fs_[k[1]]
-        if isinstance(k, tuple) and k[:1] == ("id",) and k[1] in fs_ and k[1] not in defs_: return k[1]
-        return None
-    bad_ = set()
-    def scan(x, sh):
-        if isinstance(x, list):
-            for y in x: scan(y, sh)
-            return
-        if not isinstance(x, tuple) or not x: return
-        if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
-        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and x[2][:1] == ("id",) and x[2][1] in st_ and x[2][1] not in sh:
-            if key_(x[2][1], x[3]) is None: bad_.add(x[2][1])
-            scan(x[3], sh); return
-        if x[0] == "id" and len(x) == 2 and x[1] in st_ and x[1] not in sh: bad_.add(x[1]); return
-        for y in x[1:]:
-            if isinstance(y, (tuple, list)): scan(y, sh)
-    for n in nodes:
-        if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in st_: scan(n[2], frozenset()); continue
-        scan(n, frozenset())
-    for k in list(st_):
-        if k in bad_: del st_[k]
+            if len(set(fs_)) == len(fs_) and not any(isinstance(f[1], tuple) and f[1][:1] == ("struct",) for f in n[2][1]) \
+                    and not all(litf_(f[1]) for f in n[2][1]) and not any(cnt_.get(n[1] + "$" + f) for f in fs_):
+                st_.add(n[1])
     if not st_: return None
     def sub(x, sh, fmap):
         if isinstance(x, list): return [sub(y, sh, fmap) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if x[0] == "lam":
-            sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
-        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[2], tuple) and x[2][:1] == ("id",) and x[2][1] in st_ and x[2][1] not in sh:
-            return ("id", x[2][1] + "$" + key_(x[2][1], x[3]))
-        if fmap and x[0] == "id" and len(x) == 2 and x[1] in fmap and x[1] not in sh: return ("id", fmap[x[1]])
+        if x[0] == "lam": sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
+        if x[0] == "id" and len(x) == 2 and x[1] in fmap and x[1] not in sh: return ("id", fmap[x[1]])
         return tuple(sub(y, sh, fmap) if isinstance(y, (tuple, list)) else y for y in x)
     out_ = []
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in st_:
-            fmap_ = {}
+            fmap_, fl_ = {}, []
             for f, e in n[2][1]:
-                out_.append(("def", n[1] + "$" + f, sub(e, frozenset(), dict(fmap_))))
-                fmap_[f] = n[1] + "$" + f                       # 後ろの欄の式が、前の欄の名前で引く
+                if litf_(e): fl_.append((f, e)); fmap_[f] = None; continue
+                nm_ = n[1] + "$" + f
+                out_.append(("def", nm_, sub(e, frozenset(), {k: v for k, v in fmap_.items() if v})))
+                fmap_[f] = nm_; fl_.append((f, ("id", nm_)))
+            out_.append(("def", n[1], ("struct", fl_)) + tuple(n[3:]))
             continue
-        out_.append(sub(n, frozenset(), None))
+        out_.append(n)
     return out_
 
 SPREAD_INLINE = [False]                                # 器の裸の口への渡しで断った時だけ True: 名前の付いた整数の字面の器を、呼びの実引数の所で要素に書き開く
