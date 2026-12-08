@@ -9581,12 +9581,13 @@ class Program:
         while work: visit(self.bodies[work.pop()])
         self.live = live
 
-    def litid_(self, a):                                     # 整数の字面・名前だけ(器の定義は使う所へ書き込むので、メモリの読みなど読み直すと変わる物は入れない)
+    def litid_(self, a):                                     # 整数の字面・関数でない名前と、その算術だけ(器の定義は使う所へ書き込むので、メモリの読みなど読み直すと変わる物は入れない)
         while isinstance(a, tuple) and a[:1] == ("block",) and len(a) == 2: a = a[1]
         if not isinstance(a, tuple): return False
         if a[:1] == ("lit",): return type(a[1]) is int
         if a[:1] == ("neg",): return self.litid_(a[1])
-        return a[:1] == ("id",)
+        if a[:1] == ("bin",) and len(a) == 4 and a[1] in ("+", "-", "*"): return self.litid_(a[2]) and self.litid_(a[3])
+        return a[:1] == ("id",) and len(a) == 2 and a[1] not in self.fns
     def dyn_shape(self, r):
         """値が字面でない定義の右辺として受ける形(Int の式の形): 整数の字面・名前・括り・符号・算術・関数の呼び出し。純粋かどうかは generate が後で確かめる。"""
         k = r[0]
@@ -9595,7 +9596,7 @@ class Program:
         if k in ("block", "neg"): return self.dyn_shape(r[1])
         if k == "input": return isinstance(r[1], tuple) and r[1][:1] == ("lit",) and type(r[1][1]) is int      # メモリの読み `@番地`(字面の番地)。源の位置で評価する
         if k == "bin": return r[1] in ("+", "-", "*", "/", "%", "&&", "||", ";;", "<<", ">>") and self.dyn_shape(r[2]) and self.dyn_shape(r[3])
-        if k == "seq" and len(r[1]) >= 2 and r[1][0][0] != "id" and all(self.litid_(a) for a in r[1]): return True      # 項が字面・名前の器(欄に実行時の値を持つ構造体を下ろした形 `3 p$b`)。器の定義は使う所へ書き込む
+        if k == "seq" and len(r[1]) >= 2 and all(self.litid_(a) for a in r[1]) and not (r[1][0][:1] == ("id",) and r[1][0][1] in self.fns): return True      # 項が字面・名前の器(欄に実行時の値を持つ構造体を下ろした形 `3 p$b`)。器の定義は使う所へ書き込む
         if k == "seq": return len(r[1]) >= 2 and r[1][0][0] == "id" and all(self.dyn_shape(a) or self.str_value(self.strip(a)) is not None for a in r[1][1:])       # 実引数は Int の式か、文字列の字面(`h : println `x``)
         return False
 
