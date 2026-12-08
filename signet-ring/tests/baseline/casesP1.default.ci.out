@@ -927,7 +927,7 @@ dx7: strict=6            default=6            sasm=6
 dx8: strict=3            default=3            sasm=3             
 dx9: strict=0            default=0            sasm=0             
 dx10: strict=!_           default=!_           sasm=!_            
-dx11: strict=0            default=0            sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dx11: strict=0            default=0            sasm=0             
 dx12: strict=0            default=0            sasm=0             
 dx13: strict=0            default=0            sasm=0             
 sz1: strict=[2, -5]      default=[2, -5]      sasm=[2, -5]       
@@ -1027,3 +1027,35 @@ si10: strict=5            default=5            sasm=5
 si11: strict=!_           default=!_           sasm=!_            
 si12: strict=!_           default=!_           sasm=!_            
 si13: strict=3999996      default=3999996      sasm=3999996       
+tf1: strict=\b           default=\b           sasm=\b            
+tf2: strict=2.5          default=2.5          sasm=2.5           
+tf3: strict=\b           default=\b           sasm=\b            
+tf4: strict=3            default=3            sasm=3             
+tf5: strict=-2.0         default=-2.0         sasm=-2.0          
+tf6: strict=0.5          default=0.5          sasm=0.5           
+tf7: strict=2.0          default=2.0          sasm=2.0           
+tf8: strict=3.0          default=3.0          sasm=3.0           
+tf9: strict=!_           default=!_           sasm=!_            
+tf11: strict=!_           default=!_           sasm=!_            
+tf12: strict=!_           default=!_           sasm=!_            
+tf13: strict=!_           default=!_           sasm=!_            
+tf14: strict=!_           default=!_           sasm=!_            
+tf15: strict=1            default=1            sasm=1             
+tf16: strict=1            default=1            sasm=1             
+tf20: strict=100          default=100          sasm=100           
+tf21: strict=30           default=30           sasm=30            
+tf22: strict=!_           default=!_           sasm=!_            
+tf23: strict=1            default=1            sasm=1             
+tf24: strict=!_           default=!_           sasm=!_            
+tf25: strict=1            default=1            sasm=1             
+tf26: strict=7            default=7            sasm=7             
+tf27: strict=2            default=2            sasm=2             
+tf28: strict=6            default=6            sasm=6             
+tf29: strict=[2, 5]       default=[2, 5]       sasm=[2, 5]        
+tf30: strict=7            default=7            sasm=7             
+tf31: strict=!_           default=!_           sasm=!_            
+tf32: strict=7            default=7            sasm=7             
+tf33: strict=1.5          default=1.5          sasm=1.5           
+tf34: strict=!_           default=!_           sasm=!_            
+tf35: strict=2            default=2            sasm=2             
+tf36: strict=[8]          default=[8]          sasm=[8]           
