@@ -1079,3 +1079,44 @@ sy5: strict=!_           default=!_           sasm=!_
 sy6: strict=2            default=2            sasm=2             
 sy7: strict=[3, 3, 0]    default=[3, 3, 0]    sasm=[3, 3, 0]     
 sy8: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+vd1: strict=12           default=12           sasm=12            
+vd2: strict=5            default=5            sasm=5             
+vd3: strict=2            default=2            sasm=2             
+vd4: strict=10           default=10           sasm=10            
+vd5: strict=16           default=16           sasm=16            
+vd6: strict=3            default=3            sasm=3             
+vd7: strict=7            default=7            sasm=7             
+vd8: strict=!_           default=!_           sasm=!_            
+vd9: strict=7            default=7            sasm=ASMERR t.sn: 出せません: v0: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行  <<<
+vd10: strict=7            default=7            sasm=7             
+vd11: strict=15           default=15           sasm=15            
+vd12: strict=7            default=7            sasm=7             
+vd13: strict=7            default=7            sasm=ASMERR t.sn: 出せません: v0: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行  <<<
+vd14: strict=7            default=7            sasm=ASMERR t.sn: 出せません: v0: 値が計算で決まる定義を、源でそれより前の行が読む形はまだ出せません(処理系では、その行  <<<
+vd15: strict=7            default=7            sasm=7             
+vd16: strict=5            default=5            sasm=5             
+vd17: strict=3            default=3            sasm=3             
+vd18: strict=10           default=10           sasm=10            
+vd19: strict=3            default=3            sasm=3             
+vd20: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
+vd21: strict=3            default=3            sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
+vd22: strict=1            default=1            sasm=1             
+vd23: strict=10           default=10           sasm=10            
+vd24: strict=10           default=10           sasm=10            
+vd25: strict=20           default=20           sasm=20            
+vd26: strict=12           default=12           sasm=12            
+vd27: strict=10           default=10           sasm=10            
+vd28: strict=10           default=10           sasm=10            
+vd29: strict=10           default=10           sasm=10            
+vd30: strict=10           default=10           sasm=10            
+vd31: strict=!_           default=!_           sasm=!_            
+vd32: strict=!_           default=!_           sasm=!_            
+vd33: strict=10           default=10           sasm=10            
+vd34: strict=10           default=10           sasm=10            
+vd35: strict=15           default=15           sasm=15            
+vd36: strict=10           default=10           sasm=10            
+vd37: strict=10           default=10           sasm=10            
+vd38: strict=103          default=103          sasm=103           
+vd39: strict=103          default=103          sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
+vd40: strict=!_           default=!_           sasm=!_            
+vd41: strict=0            default=0            sasm=0             
