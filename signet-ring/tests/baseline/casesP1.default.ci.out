@@ -1123,7 +1123,26 @@ vd41: strict=0            default=0            sasm=0
 ss1: strict=7            default=7            sasm=7             
 ss2: strict=15           default=15           sasm=15            
 ss3: strict=16           default=16           sasm=16            
-ss4: strict=[a: 3, b: 7] default=[a: 3, b: 7] sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
-ss5: strict=7            default=7            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+ss4: strict=[a: 3, b: 7] default=[a: 3, b: 7] sasm=[a: 3, b: 7]  
+ss5: strict=7            default=7            sasm=7             
 ss6: strict=8            default=8            sasm=8             
-ss7: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+ss7: strict=!_           default=!_           sasm=!_            
+rq1: strict=7            default=7            sasm=7             
+rq2: strict=7            default=7            sasm=ASMERR t.sn: 出せません: xs: 値が字面でない定義はまだ出せません(右辺は、定数・先に書いた同じ種類の定義・純粋な整数  <<<
+rq3: strict=[7, 7]       default=[7, 7]       sasm=ASMERR t.sn: 出せません: xs: 値が字面でない定義はまだ出せません(右辺は、定数・先に書いた同じ種類の定義・純粋な整数  <<<
+rq4: strict=7            default=7            sasm=ASMERR t.sn: 出せません: xs: 値が字面でない定義はまだ出せません   <<<
+rq5: strict=[a: 3, b: 7] default=[a: 3, b: 7] sasm=[a: 3, b: 7]  
+rq6: strict=[a: 7, b: 8] default=[a: 7, b: 8] sasm=[a: 7, b: 8]  
+rq7: strict=8            default=8            sasm=ASMERR t.sn: 出せません: f$sp0: 値が字面でない定義はまだ出せません   <<<
+rq8: strict=2            default=2            sasm=2             
+rq9: strict=7            default=7            sasm=7             
+rq10: strict=!_           default=!_           sasm=!_            
+rq11: strict=[a: 7, b: 2] default=[a: 7, b: 2] sasm=[a: 7, b: 2]  
+rq12: strict=!_           default=!_           sasm=!_            
+rq13: strict=[a: 7, b: 3] default=[a: 7, b: 3] sasm=[a: 7, b: 3]  
+rq14: strict=7            default=7            sasm=7             
+rq15: strict=[a: 7, b: 8] default=[a: 7, b: 8] sasm=[a: 7, b: 8]  
+rq16: strict=8            default=8            sasm=ASMERR t.sn: 出せません: f$sp0: 値が字面でない定義はまだ出せません   <<<
+rq17: strict=7            default=7            sasm=7             
+rq18: strict=10           default=10           sasm=10            
+rq19: strict=7            default=7            sasm=7             
