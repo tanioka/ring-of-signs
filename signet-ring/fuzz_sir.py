@@ -19,6 +19,9 @@ PRE = []
 def opq(v):
     if not OPAQUE[0] or random.random() >= .6: return v
     a_ = 0x10000 + 8 * len(PRE); PRE.append("0x%x # %s" % (a_, v)); return "(@0x%x)" % a_
+def O(v):                          # 整数・`__` の字面なら(--opaque の時)メモリを通した実行時の値にする
+    import re as re_
+    return opq(v) if isinstance(v, str) and re_.fullmatch(r"-?[0-9]+|__", v) else v
 def num(r):
     return opq(str(r.choice([0, 1, 2, 3, 5, 7, 10, 100, 9223372036854775807])))
 def atom(r, ps):
@@ -46,7 +49,7 @@ def vexp(r, ps):
     return r.choice(["__", "__", "(x > 5)", "(3 > 5)", "(7 > 5)"]) if ps else r.choice(["__", "(3 > 5)", "(7 > 5)", "4"])
 def fitem(r, ps):
     c = r.random()
-    if c < .35: return atom(r, ps) if ps and r.random() < .3 else str(r.choice([1, 2, 5, 7, 8, 100]))
+    if c < .35: return atom(r, ps) if ps and r.random() < .3 else O(str(r.choice([1, 2, 5, 7, 8, 100])))
     if c < .55: return f"(g {vexp(r, ps)})"
     if c < .72: return f"(k {r.choice(['4', vexp(r, ps)])} {vexp(r, ps)})"
     if c < .85: return f"(m {vexp(r, ps)} {r.choice(['1', vexp(r, ps)])} {r.choice(['2', vexp(r, ps)])})"
@@ -60,7 +63,7 @@ def flow_program(r):
     top = " ".join(fitem(r, []) for _ in range(n))
     if r.random() < .5:
         body = " ".join(fitem(r, ["x"]) for _ in range(r.randint(1, 6)))
-        return FLOW_G + f"f : x ? {body}\n" + (f"f {r.choice([3, 9])}\n" if r.random() < .8 else top + "\n")
+        return FLOW_G + f"f : x ? {body}\n" + (f"f {O(str(r.choice([3, 9])))}\n" if r.random() < .8 else top + "\n")
     return FLOW_G + top + "\n"
 def lst(r):
     return " ".join(r.choice(["0","1","-5","7","100","9223372036854775807","-9223372036854775807"]) for _ in range(r.randint(2, 5)))
@@ -77,7 +80,7 @@ def list_program(r):
     names = ["la", "lb"][:r.randint(1, 2)]
     defs = "\n".join(f"{n} : {lst(r)}" for n in names) + "\n"
     if r.random() < .4:                                                    # リストを受ける関数。鍵が仮引数の名前なら欄の名前で void(R64)
-        k = r.choice(["0", "1", "2", "-1", "i", "9"])
+        k = O(r.choice(["0", "1", "2", "-1", "i", "9"]))
         body = r.choice([f"(xs ' {k}) + ||xs||", f"xs ' {k}", f"||xs|| * (xs ' {k})", f"(xs ' {k}) | (xs ' 0)", f"((xs ' {k}) < 100) + 1"])
         defs += f"gf : xs i ? {body}\n"
         return defs + f"gf {r.choice(names)} {r.choice(['2', '1', '(1 < 0)', num(r)])}\n"
@@ -106,7 +109,7 @@ def partial_program(r):
         rows.append(f"\t{c} : {r.choice(vals)}")
     if r.random() < .8: rows.append(f"\t{r.choice(vals)}")
     head = "add : a b ? a + b\nk : a ? a * 2\nf : x ?\n" + "\n".join(rows) + "\n\n"
-    call = f"f {r.choice(['5', '3', '0', '(0 - 4)'])}"
+    call = f"f {O(r.choice(['5', '3', '0', '(0 - 4)']))}"
     if r.random() < .3: call = f"({call}) {r.choice('+-*')} {num(r)}"
     if r.random() < .15: call += " " + num(r)
     return head + call + "\n"
@@ -122,7 +125,7 @@ def strings_program(r):
     elif pick < .4: body = f"({n()} {r.choice(['<','>','=','!='])} {n()}) & {n()}"
     elif pick < .5: body = r.choice(["c", "d", "(c | d)", "(5 & c)", "(__ | d)", "(c & d)", "(c = d)", "(c < d)", "(c + 1)", "(c - 1)", "(c + d)", "(c - d)", "(1 + c)", "(c * 3)", "||c * 3||", "(c * 0)", "(c / 2)", "(c + 100)", "(c - 200)", "((c + 1) + 1)", "(0 + c)", "(3 * c)", "(c * d)", "(k - c)", "(c + __)", "(c + k)", "(c - k)", "((c * 3) ' 1)"])
     elif pick < .6: body = r.choice(["s", "t", "(s | t)", "(s = t)", "(s + 1)", "||s + 1||", "(1 + s)", "(s - t)", "(s / 2)", "|s|", "-s", "(s * 2)", "(s * 0)", "(s * -1)", "||s * 3||", "(s * t)", "(2 * s)", "((s * 2) ' 3)", "(s * 2) * 2", "(5 + (s + 1))", "(s == s)", "(s = s)"])
-    elif pick < .72: i = r.choice(["0", "1", "2", "-1", "-2", "-3", "5", "9", "-9", "__", "(2 - 5)", "9223372036854775807", "k"]); body = r.choice([f"(s ' {i})", f"(t ' {i})", f"||s ' {i}||", f"((s ' {i}) | 7)", f"(3 & (s ' {i}))", f"((s ' {i}) + 1)"])
+    elif pick < .72: i = O(r.choice(["0", "1", "2", "-1", "-2", "-3", "5", "9", "-9", "__", "(2 - 5)", "9223372036854775807", "k"])); body = r.choice([f"(s ' {i})", f"(t ' {i})", f"||s ' {i}||", f"((s ' {i}) | 7)", f"(3 & (s ' {i}))", f"((s ' {i}) + 1)"])
     elif pick < .75: head += f"u : s ' {r.choice(['0', '1', '4', '-1'])}\n"; body = r.choice(["u", "(u | 5)", "||u||", "(c | u)"])             # 値が字面でない定義は機械語が断る(定義の本体が文字列の添字)
     elif pick < .8: return head + f"f : x ? x + {n()}\nf {num(r)}\n"
     elif pick < .9: return head + f"f : x ?\n\t{n()} > x : {n()}\n\t{n()}\n\nf {r.choice(['1', '3', '9'])}\n"
@@ -138,11 +141,11 @@ def strings_program(r):
     return head + body + "\n"
 def structs_program(r):
     """S3・S5: 欄ブロック・欄引き `'`・コンストラクタ・入れ子・欄の長さ・関数へ渡す。欄の名前・位置・文字列の鍵・範囲外・単位の欄・値の名前の鍵を混ぜる"""
-    v = lambda: r.choice(["1", "2", "7", "-3", "(3 < 2)", "(4 + 5)", "a", "b", "`xy`", "\\\\q", "__"])
+    v = lambda: O(r.choice(["1", "2", "7", "-3", "(3 < 2)", "(4 + 5)", "a", "b", "`xy`", "\\\\q", "__"]))
     nf = r.randint(1, 4); names = r.sample(["a", "b", "c", "d"], nf)
     lines = []
     for i, nm in enumerate(names):
-        vv = r.choice([x for x in ["1", "2", "7", "-3", "(3 < 2)", "(4 + 5)", "`xy`", "\\\\q"] + [m for m in names[:i]] + [m + " + 1" for m in names[:i]]])
+        vv = O(r.choice([x for x in ["1", "2", "7", "-3", "(3 < 2)", "(4 + 5)", "`xy`", "\\\\q"] + [m for m in names[:i]] + [m + " + 1" for m in names[:i]]]))
         lines.append(f"\t{nm} : {vv}")
     head = "p :\n" + "\n".join(lines) + "\nk : 2\nq : 1\n"
     if r.random() < .25: head += "w :\n\tz : 5\n\tp : " + r.choice(["1", "`s`"]) + "\n"; names2 = names
@@ -161,7 +164,7 @@ def structs_program(r):
 def floats_program(r):
     """S4: Float の字面・整数との混ぜ算・比べ・符号・関数。`%`・0 割り・溢れ・添字・長さは SIR が断る(仕様が未決)"""
     fl = lambda: r.choice(["1.5", "2.0", "0.5", "-0.5", "3.25", "0.1", "0.0", "100.0", "-2.0"])
-    iv = lambda: r.choice(["1", "2", "7", "-3", "0", "9", "(3 < 2)", "__"])
+    iv = lambda: O(r.choice(["1", "2", "7", "-3", "0", "9", "(3 < 2)", "__"]))
     a = lambda: r.choice([fl(), fl(), iv(), "x"]) if False else r.choice([fl(), iv()])
     pick = r.random()
     if pick < .35: body = f"{a()} {r.choice(['+','-','*','/','/','%'])} {a()}"

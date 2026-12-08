@@ -1120,3 +1120,10 @@ vd38: strict=103          default=103          sasm=103
 vd39: strict=103          default=103          sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
 vd40: strict=!_           default=!_           sasm=!_            
 vd41: strict=0            default=0            sasm=0             
+ss1: strict=7            default=7            sasm=7             
+ss2: strict=15           default=15           sasm=15            
+ss3: strict=16           default=16           sasm=16            
+ss4: strict=[a: 3, b: 7] default=[a: 3, b: 7] sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+ss5: strict=7            default=7            sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
+ss6: strict=8            default=8            sasm=8             
+ss7: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: p: 値が字面でない定義はまだ出せません   <<<
