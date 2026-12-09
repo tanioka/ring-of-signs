@@ -1757,6 +1757,10 @@ class FnGen:
             sl_, sr_ = self.prog.strip(l), self.prog.strip(r)
             lz_ = sl_[0] == "lift1" and self.mu(sl_[1]) and not (self.map_result(r) or self.itail0(r))
             rz_ = sr_[0] == "lift1" and self.mu(sr_[1]) and not (self.map_result(l) or self.itail0(l))
+            if op in ("*", "^", "/") and self.map_result(l) and not lz_:
+                # 器 * Int は繰り返し・器 ^ Int は入れ子の繰り返し・器 / Int は分けで、`!_` ではない(type_system.md §3.2)。器と読めなかった写像の答え
+                # (実行時の数を写した `([* 2,] x) * 2` の補助の呼び)はここへ来るので、`!_` と出さずに断る
+                raise AsmError("写像の点なしの答え(器)を `%s` で繰り返す・分ける形で、器の形が字面から決まらない物はまだ出せません" % op)
             if lz_ or rz_:
                 # 持ち上げた Int が `!_` なら、器は空で `!_` そのもの(`[~xs]` の口に尽きた器を渡した時)。値の口の `!_` は消える(V3)ので、
                 # その項を `!_` に置いた式として計算する(`f : [~xs] ? xs + 1` の `f ([5] ' 1~)` は 1)。`!_` でなければ器と Int の算術で `!_`
@@ -1847,6 +1851,39 @@ class FnGen:
                         o_, self.ext_ok = self.ext_ok, True
                         try: self.load_list(x_, "x9", "x10")
                         finally: self.ext_ok = o_
+                def repf_(x_):                                 # 器の繰り返し `l * n`(回数が字面の正の数でない): 実行時に空(`!_`)になりうる
+                    u_ = self.prog.strip(x_)
+                    if not (u_[0] == "bin" and len(u_) == 4 and u_[1] == "*"): return None
+                    try:
+                        if self.prog.kind(u_[2], self.kinds) not in ("L", "S", "N"): return None
+                    except AsmError: return None
+                    c_ = self.prog.strip(u_[3])
+                    if c_[0] == "lit" and type(c_[1]) is int and c_[1] > 0: return None
+                    return u_
+                rs_ = [repf_(x_) if k_ != "I" else None for x_, k_ in ((l, kl_), (r, kr_))]
+                if (kl_ == "I") != (kr_ == "I") and any(rs_):
+                    # 数と、空になりうる器の繰り返し(`(s * n) + 5`): 器が空なら `!_` で単位元として消え、答えは数(処理系の binop)。空でなければ器と数の算術で `!_`
+                    te_, ti_ = self.tmp(), self.tmp()
+                    for x_, k_, u_ in ((l, kl_, rs_[0]), (r, kr_, rs_[1])):
+                        if k_ == "I":
+                            self.gen(x_); self.emit("str x0, [x29, #%d]" % self.off(ti_), "数の項")
+                        elif u_ is not None:
+                            o_, self.ext_ok = self.ext_ok, True
+                            try: self.load_list(u_[2], "x9", "x10")
+                            finally: self.ext_ok = o_
+                            self.emit("str x10, [x29, #%d]" % self.off(te_), "繰り返す器の長さ")
+                            self.gen(u_[3])
+                            self.emit("ldr x10, [x29, #%d]" % self.off(te_))
+                            self.emit("cmp x10, #0"); self.emit("cset x11, eq", "空の器を繰り返すと空")
+                            self.emit("cmp x0, #0"); self.emit("cset x12, le", "回数が 0 以下・`!_`(負の数のビット列)なら空")
+                            self.emit("orr x11, x11, x12"); self.emit("str x11, [x29, #%d]" % self.off(te_), "空なら 1")
+                        else: effect_(x_, k_)
+                    dn_ = self.prog.label(); un_ = self.prog.label()
+                    self.emit("ldr x11, [x29, #%d]" % self.off(te_)); self.emit("cbz x11, %s" % un_, "器が空でなければ器と数の算術で `!_`")
+                    self.emit("ldr x0, [x29, #%d]" % self.off(ti_), "器が空(`!_`)なら消えて、答えは数"); self.emit("b %s" % dn_)
+                    self.lines.append("%s:" % un_); self.niche(); self.emit("mov x0, x13")
+                    self.lines.append("%s:" % dn_)
+                    self.free(); self.free(); return
                 for x_, k_ in ((l, kl_), (r, kr_)): effect_(x_, k_)
                 self.niche(); self.emit("mov x0, x13", "リストを算術に使う形は __"); return
         if op in ("==", "!=="):
@@ -2070,11 +2107,15 @@ class FnGen:
         """x9 = 左の値、x10 = 右の値 から、演算 op の答えを x0 へ(`__` の扱い・溢れの罠を含む)。連なりの畳み込みにも使う。"""
         done = None
         dl, dr = self.prog.dom(l, self.name), self.prog.dom(r, self.name)      # UInt の域(左辺が域を決める。type_system.md §3.6)
+        if getattr(self.prog, "uint_on", False) and "U" in (dl, dr):          # 読んだ語(`@p`)は相手が型を決める(sign_interp.raw_pair: 相手が UInt なら UInt)
+            fr_ = None if self.name == "_.main" else self.name
+            if dl == "I" and self.prog._dom(l, fr_) == "R": dl = "U"
+            if dr == "I" and self.prog._dom(r, fr_) == "R": dr = "U"
         if "M" in (dl, dr) and op != ";":
             raise AsmError("UInt(`0r`・`0b`)と Int の両方が来うる項に `%s` を当てる形はまだ出せません(域で答えが変わります。type_system.md §3.6。片方の域だけを渡すようにします)" % op)
         UL = dl == "U"; RU = dl == "I" and dr == "U"
         if RU and op == "^": raise AsmError("Int の冪で指数が UInt(`n ^ 0r…`)の形はまだ出せません")
-        al, ar = self.prog.adom(l, self.name), self.prog.adom(r, self.name)
+        al, ar = self.prog.raw_res(op, self.prog.adom(l, self.name, True), self.prog.adom(r, self.name, True))      # 読んだ語は相手が型を決める
         if "A" in (al, ar) or "M" in (al, ar):
             if op != ";" and self.addr_tail(op, l, r, al, ar): return
         ml, mr = self.mu(l), self.mu(r)
@@ -2785,6 +2826,12 @@ class FnGen:
             elif k == "L" and not strmode: seqcopy(x, "L", 0)
             else: raise AsmError("文字と数の混ざる並びに置けるのは、文字列・文字・数・数のリストだけです")
         has_d = [any(self.prog.kind(self.prog.item_info(it)[1], self.kinds) == "D" for it in self.prog.builds(e))]
+        its_ = self.prog.builds(e)
+        for it in its_[:-1]:                               # V3: 呼びの実引数が実行時に `!_` なら呼びは消えず、口が後ろの要素を取る(`f (a < b) 2.0 3.0`)。この並びは組み分けない
+            t, x = self.prog.item_info(it); u_ = self.strip(x)
+            if t == "scalar" and u_[0] == "seq" and u_[1] and u_[1][0][0] == "id" and u_[1][0][1] in self.prog.fns and len(self.prog.fns[u_[1][0][1]]) == len(u_[1]) - 1 \
+                    and any(self.mu(a_) for a_ in u_[1][1:]):
+                raise AsmError("混ざる並び(Float・文字と数)の項の呼びに、実行時に `!_` になりうる実引数を渡し、後ろに項が続く形はまだ出せません(`!_` なら口が残り、後ろの項を取る。alpha1 R83)")
         for it in self.prog.builds(e):
             t, x = self.prog.item_info(it)
             k = self.prog.kind(x, self.kinds)
@@ -3436,7 +3483,7 @@ class FnGen:
 
     def unit_result(self, vk):
         """種類 vk の `__` を x0(と x1)へ。Int は niche、文字は U+0000、器は len = 0。"""
-        if vk == "I": self.niche("x0")
+        if vk in ("I", "D"): self.niche("x0")                # Float の `!_` も niche のビット列(Int と同じ語)
         elif vk == "R": self.emit_empty_rule()
         elif vk == "C": self.emit("mov x0, #0", "Char の `__` は U+0000")
         else: self.emit("mov x0, #0"); self.emit("mov x1, #0", "器の `__` は len = 0")
@@ -4865,7 +4912,11 @@ class FnGen:
         if "M" in doms: raise AsmError("UInt(`0r`・`0b`)と Int の両方が来うる項の比べはまだ出せません(域で答えが変わります。type_system.md §3.6)")
         UCC = {"lt": "lo", "le": "ls", "gt": "hi", "ge": "hs", "eq": "eq", "ne": "ne"}
         if not isc:
-            adoms = [self.prog.adom(o_, self.name) for o_ in operands]
+            adoms = [self.prog.adom(o_, self.name, True) for o_ in operands]
+            if "R" in adoms or "Q" in adoms:                   # 読んだ語(`@p`)は相手が型を決める(sign_interp.raw_pair。比べは隣の項が番地なら番地)
+                oth_ = [a_ for a_ in adoms if a_ not in ("R", "Q")]
+                pick_ = "M" if "M" in oth_ else "A" if "A" in oth_ else "I"
+                adoms = [pick_ if a_ == "R" else ("M" if pick_ in ("A", "M") else "I") if a_ == "Q" else a_ for a_ in adoms]
             if "M" in adoms and self.name.startswith("zz_con_") and ops == ["="]:
                 # 実機向けに実装が足す制御部(add_console_driver)の `(on_timer id) = -1`・`(tick 0) = -1`: 答えが数の -1 かだけを見る。
                 # 番地なら R62 で混ぜの `!_`(外れ)で、番地のビット列が -1 になることは無いので、ビット列のまま比べても同じ【実装】
@@ -7194,7 +7245,10 @@ class Program:
     # ---- UInt(`0r`・`0b`)の域を字面で追う(type_system.md §3.6: 整数段では左辺が域を決める。利用者の裁定 2026-10-11) ----
     # 返すのは "U"(UInt)・"I"(Int ほか)・"M"(両方が来うる)。UInt の字面が 1 つも無いプログラムはいつも "I"(出す命令は前と同じ)
     @staticmethod
-    def _dj(a, b):
+    def _dj(a, b, m="U"):
+        if m == "A":                                         # 番地の域: 読んだ語(R)と数(I)が来うる項は "Q"(相手が番地なら番地と数の両方、ほかは数)
+            if {a, b} in ({"R", "I"}, {"Q", "I"}, {"Q", "R"}, {"Q"}): return "Q"
+            if "Q" in (a, b): return "Q" if None in (a, b) else "M"
         if a == "R" and b not in (None, "R"): return b      # 読んだ語(R)は、ほかの域と合わせればその域(相手が決める)
         if b == "R" and a not in (None, "R"): return a
         if a is None: return b
@@ -7233,7 +7287,7 @@ class Program:
                         while isinstance(h, tuple) and h and h[0] == "block": h = h[1]
                         if isinstance(h, tuple) and h and h[0] == "id" and h[1] in self.fns:
                             for i_, a in enumerate(x[1][1:]):
-                                if i_ < len(self.fns[h[1]]): np_[(h[1], i_)] = self._dj(np_.get((h[1], i_)), self._dom(a, f, 0, m))
+                                if i_ < len(self.fns[h[1]]): np_[(h[1], i_)] = self._dj(np_.get((h[1], i_)), self._dom(a, f, 0, m), m)
                     for y in (x if not isinstance(x[0], str) else x[1:]):      # 枝の行 (条件, 値) は条件の側も
                         if isinstance(y, (tuple, list)): visit(y, f)
                 for f, b_ in bodies.items(): visit(b_, f)
@@ -7247,7 +7301,7 @@ class Program:
                         while isinstance(vv, tuple) and vv and vv[0] == "block": vv = vv[1]
                         if isinstance(vv, tuple) and vv and vv[0] == "id" and f in self.fns and vv[1] in self.fns[f]:
                             self.drelay.setdefault(f, set()).add(self.fns[f].index(vv[1])); continue      # 仮引数を返す枝: 答えの域は呼ぶ所の実引数の域
-                        r_ = self._dj(r_, self._dom(v, f, 0, m))
+                        r_ = self._dj(r_, self._dom(v, f, 0, m), m)
                     nr_[f] = r_
                 if np_ == pd and nr_ == fr: break
                 pd, fr = np_, nr_
@@ -7373,12 +7427,27 @@ class Program:
             return (a_[0] * k_[0], a_[1] * k_[1])
         return None
 
-    def adom(self, n, f=None):
-        """番地の域(R62): "A"(番地)・"I"・"M"(両方が来うる)。--strict の値の読みで、番地の字面があるプログラムだけ"""
+    def adom(self, n, f=None, raw=False):
+        """番地の域(R62): "A"(番地)・"I"・"M"(両方が来うる)。--strict の値の読みで、番地の字面があるプログラムだけ。
+        raw なら読んだ語(`@p`。相手の演算が型を決める)を "R" のまま返す"""
         if "uint_on" not in self.__dict__: self.uint_prep()
         if not self.addr_on: return "I"
         if f == "_.main": f = None
-        return self._dom(n, f, 0, "A") or "I"
+        r_ = self._dom(n, f, 0, "A") or "I"
+        return r_ if raw or r_ not in ("R", "Q") else "I"
+
+    @staticmethod
+    def raw_res(op, a_, b_):
+        """番地の域で、読んだ語(R)の型を相手で決める(sign_interp.raw_pair): 相手が番地なら番地。ただし右に来た語の `*`・`<<`・`>>`・`^` は数。
+        相手が数か語なら数。相手が両方来うるなら両方"""
+        def one(x, o, right):
+            if x not in ("R", "Q"): return x
+            if o == "A":
+                if right and op in ("*", "<<", ">>", "^"): return "I"
+                return "A" if x == "R" else "M"              # 語と数が来うる項(Q)は、番地と数の両方
+            if o == "M": return "M"
+            return "I" if o in ("I", "R", "Q", None) else o
+        return one(a_, b_, False), one(b_, a_, True)
 
     def _dom(self, n, f=None, d=0, m="U"):
         if d > 40 or not isinstance(n, tuple) or not n: return None
@@ -7398,6 +7467,7 @@ class Program:
             if m == "A":                                          # R62: 番地どうしの + - / % とビットは番地、左が番地で右が数の * と << は番地。ほかは数か `!_`
                 if op in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;"):
                     a_, b_ = self._dom(n[2], f, d + 1, m), self._dom(n[3], f, d + 1, m)
+                    a_, b_ = self.raw_res(op, a_, b_)
                     if "M" in (a_, b_) or None in (a_, b_): return "M" if "M" in (a_, b_) else None
                     if a_ == b_ == "A" and op == "/": return "I"                  # R98: 番地どうしの `/` は数
                     if a_ == b_ == "A" and op in ("+", "-", "%", "&&", "||", ";;"): return "A"
@@ -7421,7 +7491,7 @@ class Program:
                 except Exception: lm_ = True
                 finally: self.cur_fn = oc_
                 if not lm_: return self._dom(n[2], f, d + 1, m)
-            if op in ("|", ";"): return self._dj(self._dom(n[2], f, d + 1, m), self._dom(n[3], f, d + 1, m))
+            if op in ("|", ";"): return self._dj(self._dom(n[2], f, d + 1, m), self._dom(n[3], f, d + 1, m), m)
             if op == "'": return self._dom(n[2], f, d + 1, m)                 # 器の要素の域
             return "I"
         if k == "cmp":
@@ -7429,9 +7499,12 @@ class Program:
             a_ = self._dom(n[1][-2], f, d + 1, m)
             if a_ == "R":
                 b_ = self._dom(n[1][-1], f, d + 1, m)
-                return "I" if b_ in (None, "R") else b_
+                return "I" if b_ in (None, "R", "Q") else b_
+            if a_ == "Q":                                     # 語と数が来うる項: 相手が番地なら両方
+                b_ = self._dom(n[1][-1], f, d + 1, m)
+                return "M" if b_ in ("A", "M") else "I"
             return a_
-        if k == "input" and m == "U": return "R"          # `@番地` の語は種類を持たず、相手の演算が決める(type_system.md §1・alpha1 R62。書いた値の域では読まない)
+        if k == "input": return "R"                       # `@番地` の語は種類を持たず、相手の演算が決める(type_system.md §1・alpha1 R62。書いた値の域では読まない)。番地の域でも同じ(sign_interp.raw_pair)
         if k == "input" and m == "U":                     # (前の読み: UInt だけを書く定数の番地の読みは UInt、cell_doms)
             c_ = self.aconst(n[1])
             if c_ is not None and c_ != "unit": return self.cell_doms().get(c_[0], "I")
@@ -7444,7 +7517,7 @@ class Program:
             return "M" if any(v_ in ("U", "M") for k_, v_ in cd_.items() if k_ != "__final") or cd_.get("__anyu") else "I"
         if k == "cases":
             r_ = None
-            for _, v in n[1]: r_ = self._dj(r_, self._dom(v, f, d + 1, m))
+            for _, v in n[1]: r_ = self._dj(r_, self._dom(v, f, d + 1, m), m)
             return r_
         if k == "seq" and n[1]:
             h = n[1][0]
@@ -7453,10 +7526,10 @@ class Program:
                 if len(n[1]) - 1 != len(self.fns[h[1]]): return "I"
                 r_ = fr.get(h[1])
                 for j_ in getattr(self, "drelay", {}).get(h[1], ()):     # 素通しの仮引数: この呼びの実引数の域
-                    if j_ + 1 < len(n[1]): r_ = self._dj(r_, self._dom(n[1][j_ + 1], f, d + 1, m))
+                    if j_ + 1 < len(n[1]): r_ = self._dj(r_, self._dom(n[1][j_ + 1], f, d + 1, m), m)
                 return r_
             r_ = None                                             # 器の域は要素の域(並べた要素の join)
-            for y in n[1]: r_ = self._dj(r_, self._dom(y, f, d + 1, m))
+            for y in n[1]: r_ = self._dj(r_, self._dom(y, f, d + 1, m), m)
             return r_
         return "I"
 
@@ -8733,6 +8806,14 @@ class Program:
                     return "?"                          # 項の種類がまだ分からない(返値の種類を決める繰り返しの途中)
                 if "S" in sk or "C" in sk:
                     # 文字列・文字の並置は連結した文字列(余積)。数との並置(`` `a` 0 ``)は数の文字列化が要るので出さない
+                    def lspread_(it_):                     # 数のリストを撒いた項(`(x 2)` を同じ階に積む撒き)。builds は中身を項に開くので、数の項と見分けがつかない
+                        if not (isinstance(it_, tuple) and it_[:2] == ("post", "~")): return False
+                        try: return self.kind(it_[2], env) == "L"
+                        except AsmError: return False
+                    if any(lspread_(it_) for it_ in n[1]):
+                        # 文字列・文字と数のリストの並置は、文字と数の混ざる平らなリスト(処理系の `` `ab` (x 2) `` は `[\a, \b, 1, 2]`)。数の綴りの連結ではない
+                        if self._is_mix_top(n) and all(x in ("S", "C", "I", "L") for x in sk) and all(x == "L" for x in pk_): return "M"
+                        raise AsmError("文字列・文字と数のリストを並べた形(文字と数の混ざるリスト)は、最上位の答えでだけ出せます")
                     if "S" in sk and all(x in ("S", "C", "I", "?") for x in sk) and not pk_: return "S"
                     if "S" not in sk and "?" in sk and not pk_ and all(x in ("C", "I", "?") for x in sk): return "?"      # 相手の種類がまだ分からない(相互再帰)
                     if "S" not in sk and not pk_ and len(sk) >= 2 and all(x == "C" for x in sk): return "S"      # 文字だけの並置も連結した文字列(`__` にならない文字が 2 個以上は str_cost が確かめる)
@@ -9735,6 +9816,14 @@ class Program:
             else: return None
         return pj
 
+    def stack_top(self, x):
+        """x が撒いた余りの積み(印 "stack" の並び)か、それを本体にした最上位の行の包み(`mkrowN_q 0`)か。長さ 1 でも器(処理系は `[x]`)"""
+        x = self.strip(x)
+        if x[2:3] == ("stack",): return True
+        if x[0] == "seq" and len(x[1]) == 2 and x[1][0][0] == "id" and re.fullmatch(r"mkrow\d+_q", x[1][0][1] or "") and x[1][0][1] in self.bodies:
+            return self.strip(self.bodies[x[1][0][1]])[2:3] == ("stack",)
+        return False
+
     def flag_ok(self, x, seen=None):
         """最上位で印字する式 x が、1 個だけ残ったとき Int になりうるのを、実行時の旗(x2 = 1: 組み立てた結果が 1 個だけ)で運べる形か。
         旗を運べるのは、組み立てた並び自身か、その呼び(素通しで器の引数を返さない関数)を辿った先。通るなら旗を運ぶ関数を flagfns に入れる。"""
@@ -10684,7 +10773,7 @@ class Program:
         self.check_dyn()
         self.sp = self.single_possible()
         ex0 = [n for n in self.nodes if n[0] not in ("def", "dyn")]
-        if ex0 and self.kind(ex0[-1], {}) == "L" and self.strip(ex0[-1])[2:3] != ("stack",) and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(旗を付けない)
+        if ex0 and self.kind(ex0[-1], {}) == "L" and not self.stack_top(ex0[-1]) and self.may_single(ex0[-1], self.sp, self.relay) and self.flag_ok(ex0[-1]):      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(旗を付けない)
             self.flagged = True; self.flagfns.add("_.main")      # 1 個だけ残ると Int になりうる結果を、旗(x2)つきで印字する
         self.deep_check = set()
         if target in ("linux", "bare") and DEPTH_CHECK[0] and PAR[0] is None:
@@ -10750,7 +10839,7 @@ class Program:
         if exprs and self.kind(exprs[-1], {}) == "L":
             bad = self.may_single(exprs[-1], self.sp, self.relay)
             if bad and self.flagged: bad = False
-            if bad and self.strip(exprs[-1])[2:3] == ("stack",): bad = False      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(処理系も `[5]`)なので、旗の無い器のまま出してよい
+            if bad and self.stack_top(exprs[-1]): bad = False      # 撒いた余りの積み(印 "stack")は長さ 1 でも器(処理系も `[5]`)なので、旗の無い器のまま出してよい
             if bad: raise AsmError("最上位で印字する器が、`__` になりうる要素のせいで、1 個だけ残って Int になりうる形です(処理系は `5`、1 個の器は `[5]` と書き分ける)。`__` にならない要素を 2 個以上足すか、展開(`~`)で他の並びに繋いでください")
         mb = None
         if exprs and self.kind(exprs[-1], {}) in ("L", "G") and self.builds(exprs[-1]) is not None:
@@ -11959,7 +12048,23 @@ def key_lower(nodes):
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and isinstance(x[3], tuple) and x[3] and (
                 (x[3][0] == "sec" and len(x[3]) > 2 and x[3][2] == "~")
                 or (x[3][0] == "block" and isinstance(x[3][1], tuple) and x[3][1][:2] == ("post", "~"))):
-            # 括った鍵 `xs ' (1~)` と、切り出しの鍵 `xs ' [1 ~]`(`~` の点なしの席 = 関数)は末尾の切り出しでない。処理系は鍵が関数・撒いた数で `!_`
+            # 括った鍵 `xs ' (1~)` と、切り出しの鍵 `xs ' [1 ~]`(`~` の点なしの席 = 関数)は末尾の切り出しでない。処理系は鍵が関数で `!_`
+            if x[3][0] == "block":
+                # 括りを撒いた鍵 `xs ' ((@p)~)`・`((k)~)`(読みは後置の撒き。点なし `(k~)` とは別): 数を撒くとその数なので、鍵はその数(処理系は 5)。
+                # 器を撒くと鍵が並ぶ(`xs ' ((ys)~)` は要素を集める)ので、数と分かる式(字面・メモリの読み・算術・比べ)だけ置き換え、文字は `!_`、ほかは断る
+                k_ = x[3][1][2]
+                def intish_(y_):
+                    y_ = unb(y_)
+                    if not isinstance(y_, tuple) or not y_: return False
+                    if y_[0] == "lit": return type(y_[1]) is int and len(y_) == 2
+                    if y_[0] == "neg": return intish_(y_[1])
+                    if y_[0] == "input": return True
+                    if y_[0] == "bin" and len(y_) == 4 and y_[1] in ("+", "-", "*", "/", "%"): return intish_(y_[2]) and intish_(y_[3])
+                    if y_[0] == "cmp": return all(intish_(z_) for z_ in y_[1])
+                    return False
+                if intish_(k_): return (x[0], x[1], low(x[2], bound), low(k_, bound))
+                if not (unb(k_)[:1] == ("lit",) and isinstance(unb(k_)[1], sign_interp.Char)):
+                    raise AsmError("括った式を撒いた鍵 `xs ' ((式)~)` で、式が数と分からない形はまだ出せません(器を撒くと鍵が並ぶ)")
             return (x[0], x[1], low(x[2], bound), ("id", "__"))
         x = tuple(low(y, bound) if isinstance(y, (tuple, list)) else y for y in x)
         if x[0] == "cases" and isinstance(x[1], list) and any(g_ is not None and isfn_(g_, bound) for g_, _ in x[1]):
@@ -12162,6 +12267,7 @@ def key_lower(nodes):
     used_ = refs_([nd if nd[0] != "def" else nd[2] for nd in out_], set())
     out_ = [nd for nd in out_ if not (nd[0] == "def" and nd[1] not in used_ and isinstance(nd[2], tuple) and nd[2][:1] != ("lam",) and lit_unit(nd[2]))]      # 使わない、字面で `!_` の値の定義は出さない
     def one_(its_):
+        if eff_(its_): return True                       # メモリの読みなど実行時に決まる項がある: 解いた値は当てにならない(長さ 1 になりうると見る)
         ok_, v_ = val_(its_)
         if not ok_: return True
         return not (isinstance(v_, list) and len(v_) != 1 or type(v_) is int or isinstance(v_, sign_interp._Unit))
@@ -12205,7 +12311,11 @@ def key_lower(nodes):
             return ("seq", [stk_(y, False) for y in x[1]])
         if x[0] == "block" and len(x) == 2 and top: return ("block", stk_(x[1], True))
         return tuple(stk_(y, False) if isinstance(y, (tuple, list)) else y for y in x)
-    out_ = [stk_(nd, nd[0] not in ("def", "export", "import", "opdef")) for nd in out_]
+    def stk_nd_(nd):
+        if nd[0] == "def" and isinstance(nd[1], str) and re.fullmatch(r"mkrow\d+_q", nd[1]) and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and len(nd[2]) == 3:
+            return ("def", nd[1], ("lam", nd[2][1], stk_(nd[2][2], True)))      # 最上位の行を持ち上げた包み(mkrowN_q)の本体は、最上位の行そのもの
+        return stk_(nd, nd[0] not in ("def", "export", "import", "opdef"))
+    out_ = [stk_nd_(nd) for nd in out_]
     return out_
 
 
@@ -12982,9 +13092,9 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             if not flat:
                 for nm_, v_ in fs:
                     u_ = unb(v_)
-                    if stype(v_, env) is not None and fields_of(u_) is None and u_[0] != "id":
+                    if stype(v_, env) is not None and fields_of(u_) is None and (u_[0] != "id" or u_[1] in bound):      # 仮引数で受けた構造体も同じ(`ln : p q ? [s : p ⏎ e : q]`)
                         # 平らにしない読みは欄を空白の並びに置くので、呼びの答えの構造体(器)は同じ階に潰れる(`pt ' q ' y` が `!_` になっていた)
-                        raise AsmError("構造体の欄 %s に、式(関数の呼びなど)の答えの構造体を置く形はまだ出せません" % nm_)
+                        raise AsmError("構造体の欄 %s に、式(関数の呼び・仮引数など)の答えの構造体を置く形はまだ出せません" % nm_)
             vs = flat_leaves(fs, env, bound) if flat else [low(v, bound, env) for _, v in fs]
             return ("block", vs[0]) if len(vs) == 1 else ("block", ("seq", [("block", v) for v in vs]))
         if x[0] == "lam":
@@ -14450,20 +14560,29 @@ def spread_inline_(nodes):
     lits_ = {k: v for k, v in lits_.items() if cnt_[k] == 1}; fns_ = {k: v for k, v in fns_.items() if cnt_[k] == 1}
     if not lits_ or not fns_: return None
     ch_ = [False]
-    def w(x, sh):
+    def w(x, sh, top=False):
         if isinstance(x, list): return [w(y, sh) for y in x]
         if not isinstance(x, tuple) or not x: return x
         if x[0] == "lam":
             sh = sh | {q[1] for q in (x[1] or []) if isinstance(q, tuple) and len(q) > 1 and isinstance(q[1], str)}
             return ("lam", x[1]) + tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x[2:])
+        if x[0] == "block" and len(x) == 2: return ("block", w(x[1], sh, top))
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and x[1][0][:1] == ("id",) and x[1][0][1] in fns_ and x[1][0][1] not in sh:
-            its_ = [x[1][0]]
+            its_ = [x[1][0]]; nl_ = 0
             for z in x[1][1:]:
-                if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in lits_ and z[1] not in sh: its_.extend(lits_[z[1]]); ch_[0] = True
+                if isinstance(z, tuple) and z[:1] == ("id",) and z[1] in lits_ and z[1] not in sh: its_.extend(lits_[z[1]]); nl_ += 1
                 else: its_.append(w(z, sh))
+            n_ = fns_[x[1][0][1]]
+            if nl_ and len(its_) - 1 > n_ and not top:
+                return ("seq", [x[1][0]] + [w(z, sh) for z in x[1][1:]]) + tuple(x[2:])      # 余りの積み(長さ 1 でも器)は最上位の行でだけ出せる(stk_): ほかの所では開かない
+            if nl_: ch_[0] = True
+            if len(its_) - 1 > n_ and len(its_) - 1 != len(x[1]) - 1:
+                # 器を撒いて口より多くなった: 答えのあとに余りを積む(R142)。撒いた余りの積みは長さ 1 でも器(印 "stack"。`gf la (1 < 0)` は `[-5]`、
+                # 並べて書いた `gf 1 1 -5` は -5)
+                return ("seq", [("block", ("seq", its_[:n_ + 1]))] + its_[n_ + 1:], "stack")
             return ("seq", its_) + tuple(x[2:])
         return tuple(w(y, sh) if isinstance(y, (tuple, list)) else y for y in x)
-    out_ = [n if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in lits_ else w(n, frozenset()) for n in nodes]
+    out_ = [n if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in lits_ else w(n, frozenset(), not (isinstance(n, tuple) and n[:1] in (("def",), ("export",), ("import",), ("opdef",)))) for n in nodes]
     return out_ if ch_[0] else None
 
 FOLD_ALL = [False]                                     # 断ったファイルを、読んだままの木の副作用の無い式を全部処理系で解いて出し直す時だけ True
@@ -14909,7 +15028,10 @@ def short_split_fold(nodes):
             nm_ = "__nest1_%d" % len(extra_defs)       # 前の段が `~[1 2 3]` を直す形と同じ、名前の定義の積(関数の中でも出せる)
             extra_defs.append(("def", nm_, ("prod", [("block", ("seq", list(groups[0])))])))
             return ("id", nm_)
-        return ("block", ("seq", [("block", ("seq", list(g_))) if len(g_) >= 2 else ("block", g_[0]) for g_ in groups]))
+        # 群が 2 つ以上: 群の積の定数(`m : 1 2 , 3 4` と同じ形)。括った並びの並び `[[1 2] [1 2]]` は同じ階に積む読み(list_model.md §2.2)で平らになるので使わない
+        nm_ = "__nestg_%d" % len(extra_defs)
+        extra_defs.append(("def", nm_, ("prod", [("block", ("seq", list(g_))) if len(g_) >= 2 else ("block", g_[0]) for g_ in groups])))
+        return ("id", nm_)
     def rw(x, bound, known, item=False):
         if isinstance(x, list): return [rw(y, bound, known) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -16818,6 +16940,20 @@ def strict_lower(nodes, comp_only=False):
                             and isinstance(unb(ps_[i_ - 1][2]), tuple) and (unb(ps_[i_ - 1][2])[:1] == ("lit",) and type(unb(ps_[i_ - 1][2])[1]) is int or unb(ps_[i_ - 1][2])[:1] == ("neg",)) \
                             and not any(unit_arg_(y_) for y_ in items[1:i_]):      # 前に消える `!_` があれば口がずれる(`gd 3 ((__ = __ = 1)) (…)`)ので置かない
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", ps_[i_ - 1][2])))
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and unb(x_) != ("id", "__") and not lit_known_(x_) and maybe_unit_expr_(x_) \
+                            and not any(unit_arg_(y_) for y_ in items[1:i_]):
+                        # 既定値が前の仮引数を使う式(`p : x + 1`): 前の実引数を置いた既定値で埋める(`!_` なら既定値。hole_desugaring.md)。前の実引数は副作用の無い軽い式だけ(2 度評価する)
+                        dv_ = ps_[i_ - 1][2]
+                        env_ = {ps_[j_][1]: items[j_ + 1] for j_ in range(i_ - 1)}
+                        def subd_(y_):
+                            if isinstance(y_, list): return [subd_(z_) for z_ in y_]
+                            if not isinstance(y_, tuple) or not y_: return y_
+                            if y_[0] == "id" and len(y_) == 2 and y_[1] in env_: return ("block", env_[y_[1]])
+                            return tuple(subd_(z_) if isinstance(z_, (tuple, list)) else z_ for z_ in y_)
+                        ids_ = _ids_of(dv_) - {"__"}
+                        if not (ids_ <= set(env_) and not (_node_kinds(dv_) & {"seq", "lam", "input", "post"}) and all(light_(env_[k_]) for k_ in ids_)):
+                            raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる実引数を渡し、既定値が前の仮引数より広い名前・呼びを使う形はまだ出せません(`!_` なら既定値で埋めるため)" % items[0][1])
+                        items[i_] = ("block", ("bin", "|", ("block", x_), ("block", subd_(dv_))))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and may_unit_call(x_):
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1 \
@@ -16839,7 +16975,18 @@ def strict_lower(nodes, comp_only=False):
                     if unit_arg_(x):
                         if pos_ < len(ps_) and ps_[pos_][2] is not None:
                             dv_ = ps_[pos_][2]
-                            if _node_kinds(dv_) & {"id", "seq", "lam"}: raise AsmError("%s: 既定値の口に `!_` を渡す呼びで、既定値が名前・呼びを使う形はまだ出せません" % items[0][1])
+                            if _node_kinds(dv_) & {"id", "seq", "lam"}:
+                                # 既定値が前の仮引数を使う式(`p : x + 1`): 前の実引数を置く(前の実引数は副作用の無い軽い式だけ。2 度評価する)
+                                env_ = {ps_[j_][1]: out_[j_ + 1] for j_ in range(min(pos_, len(out_) - 1))}
+                                ids_ = _ids_of(dv_) - {"__"}
+                                if not (ids_ <= set(env_) and not (_node_kinds(dv_) & {"seq", "lam", "input", "post"}) and all(light_(env_[k_]) for k_ in ids_)):
+                                    raise AsmError("%s: 既定値の口に `!_` を渡す呼びで、既定値が名前・呼びを使う形はまだ出せません" % items[0][1])
+                                def subd2_(y_):
+                                    if isinstance(y_, list): return [subd2_(z_) for z_ in y_]
+                                    if not isinstance(y_, tuple) or not y_: return y_
+                                    if y_[0] == "id" and len(y_) == 2 and y_[1] in env_: return ("block", env_[y_[1]])
+                                    return tuple(subd2_(z_) if isinstance(z_, (tuple, list)) else z_ for z_ in y_)
+                                dv_ = subd2_(dv_)
                             out_.append(("block", dv_)); pos_ += 1
                         continue
                     out_.append(x); pos_ += 1
