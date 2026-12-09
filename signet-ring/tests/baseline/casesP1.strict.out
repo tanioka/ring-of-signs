@@ -1198,3 +1198,34 @@ dr7: strict=35           default=35           sasm=35
 dr8: strict=51           default=51           sasm=51            
 lx7: strict=[a: !_, b: 7] default=[a: !_, b: 7] sasm=[a: !_, b: 7] 
 lx8: strict=[a: `\1`, b: 7] default=[a: `\1`, b: 7] sasm=[a: `\1`, b: 7]
+nb1: strict=[105, 1]     default=[105, 1]     sasm=[105, 1]      
+nb2: strict=105          default=105          sasm=105           
+nb3: strict=[7, 105]     default=[7, 105]     sasm=[7, 105]      
+nb4: strict=[204, 1]     default=[204, 1]     sasm=[204, 1]      
+nb5: strict=[105, 1]     default=[105, 1]     sasm=[105, 1]      
+nb6: strict=9            default=9            sasm=9             
+nb7: strict=9            default=9            sasm=9             
+nb8: strict=10           default=10           sasm=10            
+nb9: strict=[10, 6]      default=[10, 6]      sasm=[10, 6]       
+nb10: strict=10           default=10           sasm=10            
+nb11: strict=204          default=204          sasm=204           
+nb12: strict=15           default=15           sasm=15            
+nb13: strict=8            default=8            sasm=8             
+nb14: strict=18           default=18           sasm=18            
+nb15: strict=10           default=10           sasm=10            
+nb16: strict=29           default=29           sasm=29            
+nb17: strict=18           default=18           sasm=18            
+nb18: strict=[7, 14, 9]   default=[7, 14, 9]   sasm=[7, 14, 9]    
+nb19: strict=[105, 1]     default=[105, 1]     sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
+nb20: strict=[105, 1]     default=[105, 1]     sasm=[105, 1]      
+nb21: strict=[105, 1]     default=[105, 1]     sasm=[105, 1]      
+nb22: strict=[105, 1]     default=[105, 1]     sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びに、実行時に `!_` になりうる比べ・`__` を実引数に渡し、後ろに項が  <<<
+nb23: strict=4            default=4            sasm=4             
+nb24: strict=[5, 9]       default=[5, 9]       sasm=[5, 9]        
+nb25: strict=[5, 9]       default=[5, 9]       sasm=[5, 9]        
+nb26: strict=[5, 4]       default=[5, 4]       sasm=[5, 4]        
+nb27: strict=[5, 5]       default=[5, 5]       sasm=[5, 5]        
+nb28: strict=[5, 2]       default=[5, 2]       sasm=[5, 2]        
+nb100: strict=!_           default=!_           sasm=!_            
+nb101: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
+nb102: strict=18           default=18           sasm=18            
