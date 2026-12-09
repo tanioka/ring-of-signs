@@ -1198,3 +1198,34 @@ dr7§0x10000 # 5⏎gd :⏎		x⏎		y⏎		p : -3⏎	? x * 10 + y + p⏎⏎gd 3 ((@
 dr8§0x10000 # 0⏎0x10008 # 7⏎gd :⏎		x⏎		y⏎		p : -3⏎	? x * 10 + y + p⏎⏎gd ((@0x10008) - 2) ((@0x10000) / (@0x10000)) 4
 lx7§0x10000 # 7⏎p :⏎	a : (3 < 2)⏎	b : (@0x10000)⏎⏎p
 lx8§0x10000 # 7⏎p :⏎	a : \\q⏎	b : (@0x10000)⏎⏎q : 1⏎p
+nb1§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? (g (k 4)) y 1⏎f 100
+nb2§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? (g (k 4)) y⏎f 100
+nb3§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? 7 (g (k 4)) y⏎f 100
+nb4§g : x ? x * 2⏎k : x y ? x + y⏎f : y ? (g (k 4)) y 1⏎f 100
+nb5§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? (g (k 4 y)) 1⏎f 100
+nb6§g : x ? x + 1⏎k : x y ? x + y⏎m : a b ? a * b⏎f : y ? (m 1 (k 4)) y⏎f 5
+nb7§g : x ? x + 1⏎k : x y ? x + y⏎m : a b ? a * b⏎f : y ? (m (k 4) 1) y⏎f 5
+nb8§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? (g k) 4 y⏎f 5
+nb9§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? (g (k 4)) y 6⏎f 5
+nb10§g : x ? x + 1⏎k : x y ? x + y⏎f : y ? (g (k 4)) (y > 3)⏎f 5
+nb11§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (g (k 4)) y⏎f 100
+nb12§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (g k) 4 y⏎f 7
+nb13§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (m 1 (k 4)) y⏎f 5
+nb14§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (m (k 4) 3) y⏎f 5
+nb15§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (k (k 4) 1) y⏎f 5
+nb16§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (g (m 3)) y⏎f 5
+nb17§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? (m 2 g) y⏎f 5
+nb18§g : x ? x * 2⏎k : x y ? x + y⏎m : a b ? a * b - 1⏎f : y ? 7 (g (k 4)) y 9⏎f 5
+nb19§0x10010 # 100⏎g : x ? x + 1⏎k : x y ? x + y⏎f : x ? (g (k 4 __)) (@0x10010) 1⏎f 3
+nb20§0x10010 # 100⏎g : x ? x + 1⏎k : x y ? x + y⏎f : x ? (g (k 4)) (@0x10010) 1⏎f 3
+nb21§0x10010 # 100⏎g : x ? x + 1⏎k : x y ? x + y⏎(g (k 4)) (@0x10010) 1
+nb22§0x10010 # 100⏎g : x ? x + 1⏎k : x y ? x + y⏎f : x ? (g (k 4 (x > 5))) (@0x10010) 1⏎f 3
+nb23§0x10008 # 3⏎g : x ? x + 1⏎f : x ? (g __) (@0x10008)⏎f 1
+nb24§g : x ? x + 1⏎f : x ? 5 (g __) (g (7 > 5))⏎f 1
+nb25§g : x ? x + 1⏎f : x ? 5 (g __) (g 7)⏎f 1
+nb26§0x10008 # 3⏎g : x ? x + 1⏎f : x ? 5 (g __) (@0x10008)⏎f 1
+nb27§0x10008 # 3⏎g : x ? x + 1⏎f : x ? 5 (g __) ((@0x10008) + 1)⏎f 1
+nb28§g : x ? x + 1⏎f : x ? 5 (g __) x⏎f 1
+nb100§g : x ? x * 2⏎k : x y ? x + y⏎f : y ? (g (k 4))⏎f 5
+nb101§g : x ? x * 2⏎k : x y ? x + y⏎f : y ? (g k) y⏎f 5
+nb102§0x10000 # 7⏎g : x ? x * 2⏎k : x y ? x + y⏎(g (k 4)) (@0x10000)
