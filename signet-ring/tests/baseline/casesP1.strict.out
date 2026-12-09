@@ -1099,7 +1099,7 @@ vd17: strict=3            default=3            sasm=3
 vd18: strict=10           default=10           sasm=10            
 vd19: strict=3            default=3            sasm=3             
 vd20: strict=<fn/1>       default=<fn/1>       sasm=<fn/1>        
-vd21: strict=3            default=3            sasm=ASMERR 警告: name-undefined: 名前 `__` は、ここから見える所に定義がありません。値は `!_` です(`  <<<
+vd21: strict=3            default=3            sasm=3             
 vd22: strict=1            default=1            sasm=1             
 vd23: strict=10           default=10           sasm=10            
 vd24: strict=10           default=10           sasm=10            
@@ -1117,7 +1117,7 @@ vd35: strict=15           default=15           sasm=15
 vd36: strict=10           default=10           sasm=10            
 vd37: strict=10           default=10           sasm=10            
 vd38: strict=103          default=[9223372036854775812, 100] sasm=103           
-vd39: strict=103          default=9223372036854775812 sasm=ASMERR t.sn: 出せません: gd: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が  <<<
+vd39: strict=103          default=9223372036854775812 sasm=103           
 vd40: strict=!_           default=9223372036854775812 sasm=!_            
 vd41: strict=0            default=9223372036854775812 sasm=0             
 ss1: strict=7            default=7            sasm=7             
@@ -1182,3 +1182,19 @@ sw19: strict=`\1`         default=`\1`         sasm=`\1`
 sw20: strict=\\           default=\\           sasm=\\            
 sw21: strict=`\15`        default=`\15`        sasm=`\15`         
 sw22: strict=\\           default=\\           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+dr1: strict=34           default=34           sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+dr2: strict=[31, 5]      default=[31, 5]      sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+dr3: strict=31           default=31           sasm=31            
+dr4: strict=103          default=9223372036854775812 sasm=103           
+dr5: strict=6            default=6            sasm=6             
+dr6: strict=35           default=35           sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+lx1: strict=[a: `xy`, b: 2] default=[a: `xy`, b: 2] sasm=[a: `xy`, b: 2]
+lx2: strict=2            default=2            sasm=2             
+lx3: strict=3            default=3            sasm=3             
+lx4: strict=[a: !_, b: 2] default=[a: !_, b: 2] sasm=[a: !_, b: 2] 
+lx5: strict=7            default=7            sasm=7             
+lx6: strict=[a: `xy`, b: 7] default=[a: `xy`, b: 7] sasm=[a: `xy`, b: 7]
+dr7: strict=35           default=35           sasm=35            
+dr8: strict=51           default=51           sasm=51            
+lx7: strict=[a: !_, b: 7] default=[a: !_, b: 7] sasm=[a: !_, b: 7] 
+lx8: strict=[a: `\1`, b: 7] default=[a: `\1`, b: 7] sasm=[a: `\1`, b: 7]
