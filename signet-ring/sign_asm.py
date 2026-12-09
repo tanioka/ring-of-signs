@@ -12375,7 +12375,7 @@ def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
     if not targets: return nodes
     if nodes and nodes[-1][0] not in ("def", "export") and unb(nodes[-1])[:1] == ("id",) and unb(nodes[-1])[1] in targets \
             and kinds_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {"lit", "id", "bin", "cmp", "neg", "block", "abs", "norm"} \
-            and ids_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {f for f, _ in targets[unb(nodes[-1])[1]]} | {"__"}:
+            and ids_([v for _, v in targets[unb(nodes[-1])[1]]], set()) <= {f for f, _ in targets[unb(nodes[-1])[1]]} | {"__"} | {d_ for d_, r_ in defs.items() if d_ not in fnames and not (isinstance(unb(r_), tuple) and unb(r_)[:1] == ("lam",))}:      # 関数でない値の定義の名前(分けた欄 `p$a` など)は、その定義が自分の行で評価される
         # 最上位の最後の行が、`!_` の欄・List に並べると読みが変わる欄を持つ構造体の名前だけ: 根の行の値は出さない(V9)ので、欄を評価せず 0 を置く
         # (欄に関数の呼びが無いので、評価しなくても観測は変わらない。--target=bare の x0 は構造体の置き場ではない。実装の選択)
         nodes = nodes[:-1] + [("lit", 0)]
@@ -16654,6 +16654,15 @@ def strict_lower(nodes, comp_only=False):
         if done is not None and not stages: return ("closed", ("seq", [done] + tail) if tail else done[1])
         if stages and done is None: return ("open",)
         return None
+    NU_ = set()                                        # 実行時の組み分けで、`!_` でないとした実引数(表記)
+    def light_(y):                                     # 副作用の無い軽い式(字面・名前・メモリの読み・算術・比べ)。関数の呼び・書き込みは入れない
+        if isinstance(y, list): return all(light_(z) for z in y)
+        if not isinstance(y, tuple) or not y: return True
+        if y[0] in ("lit", "id"): return not (y[0] == "id" and (y[1] in arity or y[1] in dfl_ps))
+        if y[0] == "input": return light_(y[1])
+        if y[0] in ("block", "neg", "cmp"): return all(light_(z) for z in y[1:] if isinstance(z, (tuple, list)))
+        if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*", "/", "%", "&", "|", "==", "!=="): return light_(y[2]) and light_(y[3])
+        return False
     def unitize(x):
         if fnish(x): return UNIT_NODE
         y = unb(x)
@@ -16724,7 +16733,16 @@ def strict_lower(nodes, comp_only=False):
                         items[i_] = ("block", ("bin", "|", ("block", x_), ("block", ps_[i_ - 1][2])))
                     elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is not None and not const_unit(x_) and may_unit_call(x_):
                         raise AsmError("%s: 既定値の口に、実行時に `!_` になりうる関数の呼びを渡す形はまだ出せません(`!_` なら既定値で埋めるため。実引数を名前に置いても同じ)" % items[0][1])
-                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1:
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1 \
+                            and repr(x_) not in NU_ and all(light_(y_) for y_ in items[1:]) and not any(unit_arg_(y_) for y_ in items[1:]) and len(NU_) < 64:
+                        # 値の口の実引数が実行時に `!_` になりうる: `!_` でなければ書いたとおりの呼び、`!_` なら消えて後ろが詰まった呼び(V3)。実引数は副作用の無い軽い式だけ(条件と呼びで 2 度評価する)
+                        NU_.add(repr(x_))
+                        try:
+                            a_ = low(("seq", list(items)) + tuple(n[2:]))
+                            b_ = low(("seq", items[:i_] + items[i_ + 1:]) + tuple(n[2:]))
+                        finally: NU_.discard(repr(x_))
+                        return ("cases", [(x_, a_), (None, b_)])
+                    elif i_ - 1 < len(ps_) and ps_[i_ - 1][2] is None and not unit_arg_(x_) and not lit_known_(x_) and (maybe_unit_expr_(x_) or may_unit_call(x_) or arith_rt_(x_)) and i_ < len(items) - 1 and repr(x_) not in NU_:
                         raise AsmError("%s: 既定値のある関数の値の口に、実行時に `!_` になりうる実引数を渡し、後ろに実引数が続く形はまだ出せません(`!_` なら消えて後ろの実引数の口がずれるため)" % items[0][1])
             if items and items[0][0] == "id" and items[0][1] in dfl_ps and any(unit_arg_(x) for x in items[1:]):
                 # 既定値の口に来た `!_` は既定値で埋める(hole_desugaring.md: 実行時の `!_` は既定値)。値の口に来た `!_` は消えて口は開いたまま(V3)。
@@ -16747,7 +16765,7 @@ def strict_lower(nodes, comp_only=False):
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             elif items and items[0][0] == "id" and items[0][1] in dfl_ps and len(items) - 1 > len(dfl_ps[items[0][1]]) \
                     and not any(unb(y) in (HOLE_NODE, ("hole",)) or unb(y)[0] == "hole" for y in items[1:]) \
-                    and not any(unit_arg_(y) or not lit_known_(y) and (maybe_unit_expr_(y) or may_unit_call(y) or "__" in _ids_of(y)) for y in items[1:]):      # 実引数が `!_` で消えうると口の数え方が変わる(消えてから数える)
+                    and not any(unit_arg_(y) or repr(y) not in NU_ and not lit_known_(y) and (maybe_unit_expr_(y) or may_unit_call(y) or "__" in _ids_of(y)) for y in items[1:]):      # 実引数が `!_` で消えうると口の数え方が変わる(消えてから数える)
                 k_ = len(dfl_ps[items[0][1]])               # 既定値の口の関数も、口(既定値の口も数える)より多い実引数は答えの後ろに積む(R142)
                 items = [("block", ("seq", items[:k_ + 1]))] + items[k_ + 1:]
             while len(items) >= 2 and is_id(items[0]): items = items[1:]           # V2: id は受けた物をそのまま返す
