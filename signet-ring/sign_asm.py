@@ -3874,6 +3874,25 @@ class FnGen:
         self.lines.append("%s:" % le)
         self.emit("str x9, [x29, #%d]" % self.off(cur), "書く位置を進める")
 
+    def gmix_check(self, items):
+        """--strict の G-mix: 空白で並べた List の要素に UInt(番地)と Int が混ざる(処理系はエラー)。要素の域を見て、`!_` で消えない項どうしで混ざれば断る。
+        読んだ語(`@p`)は並べると数"""
+        if not (STRICT[0] and (not DVS_ASM[0] or DVS_EFF[0])): return
+        if not (getattr(self.prog, "uint_on", False) or getattr(self.prog, "addr_on", False)): return
+        fr_ = None if self.name == "_.main" else self.name
+        ks_ = set()
+        for it in items:
+            ty, x = self.prog.item_info(it)
+            if ty != "scalar": continue                     # `!_` になりうる項も数える(実行時に値なら混ざる。断るのは安全側)
+            try:
+                if self.prog.kind(x, self.kinds) != "I": continue
+            except AsmError: continue
+            d_ = self.prog._dom(x, fr_, 0, "U") if getattr(self.prog, "uint_on", False) else None
+            a_ = self.prog._dom(x, fr_, 0, "A") if getattr(self.prog, "addr_on", False) else None
+            ks_.add("U" if d_ == "U" else "A" if a_ == "A" else "I" if d_ in ("I", "R", None) and a_ in ("I", "R", None) else "?")
+        if "I" in ks_ and ("U" in ks_ or "A" in ks_):
+            raise AsmError("G-mix: 空白(余積)で %s と Int を並べた List は作れません(--strict。type_system.md §2: Int・UInt・Address は揃わない。混ぜた組を持つなら `,` で並べる)" % ("UInt" if "U" in ks_ else "番地"))
+
     def gen_build(self, n):
         """要素を式で組み立てて(`x~` は展開して繋いで)返す: もらった置き場(x8)へ左から書き、x0 = 先頭、x1 = 個数。
         要る個数を先に数えて、もらった個数(x15)に入らなければ何も書かずに器を作らない(`__`。stack_abi.md §4.7)。
@@ -3882,6 +3901,7 @@ class FnGen:
         ほかの呼びは先に 1 度だけ呼んで結果を写す(2 度呼ぶと再帰が指数になる)。"""
         if not self.sret: raise AsmError("組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)")
         items = self.prog.builds(n)
+        if self.strip(n)[0] == "seq": self.gmix_check(items)     # 空白で並べた並びだけ(`,` の積は混ぜてよい)
         infos = []
         try: tgtG = FLOAT_ON[0] and self.prog.kind(n, self.kinds) == "G"
         except AsmError: tgtG = False
@@ -7475,6 +7495,7 @@ class Program:
                     return "I"
             elif op in ("+", "-", "*", "/", "%", "^", "<<", ">>", "&&", "||", ";;"):
                 a_ = self._dom(n[2], f, d + 1, m)
+                if self.strip(n[2]) == ("id", "__"): return self._dom(n[3], f, d + 1, m)     # `!_` は単位元として消え、答えは右(`__ && 0r0F` は UInt)
                 if a_ == "R":                                     # 読んだ語は相手の演算が型を決める(type_system.md §1)。相手も語なら Int
                     b_ = self._dom(n[3], f, d + 1, m)
                     return "I" if b_ in (None, "R") else b_
@@ -7957,7 +7978,7 @@ class Program:
         for rounds in range(400):
             changed = False
             loc = {}
-            if rounds in (150, 250) and BUDGET_SLOTS[0] and not (STRICT[0] and not DVS_ASM[0] and self.g7_real()):      # --strict で関数の撒き(G7)になりうる所があるときは、走らせて当たる門を出す側で見られないので見積もりで出さない(関数が残る `!_` の呼びを撒く形。k221)
+            if rounds in (150, 250) and BUDGET_SLOTS[0] and not (STRICT[0] and (not DVS_ASM[0] or DVS_EFF[0]) and self.g7_real()):      # --strict で関数の撒き(G7)になりうる所があるときは、走らせて当たる門を出す側で見られないので見積もりで出さない(関数が残る `!_` の呼びを撒く形。k221)
                 # 上界が収束しない(再帰のたびに増える形): 増え続けた関数の上界を見積もり(BUDGET 個)に決めて止める。見積もりが外れたら(置き場に入らない)
                 # 処理系の計算の量の打ち切りと同じく、走っている行まで抜けてその行の答えを `!_` にする(value_spec V10・V11。仕様では上界は見積もりで足りる)
                 grow_ = {g for g, h in hist_.items() if h >= 20 and g not in frozen_}
@@ -9504,6 +9525,8 @@ class Program:
             if not (y[0] == "seq" and y[1] and y[1][0][0] == "id" and y[1][0][1] in self.fns): return True
             pidx = {p_: j_ for j_, p_ in enumerate(self.fns.get(cf, []))}
             cps = self.fns[y[1][0][1]]; dfr = DESTR_FRESH
+            mo_ = re.fullmatch(r"__spr_(.+)_\d+_\d+", y[1][0][1])
+            if mo_ and mo_.group(1) in self.fns: cps = [None] * len(cps)          # 撒きを口へ開いた写し(__spr_f_…)の括りは出す側が作った物: 元の f の口は名前なので、`!_` を受けると口が残る(G7)
             for ja, a in enumerate(y[1][1:]):
                 if ja < len(cps) and cps[ja] in dfr: continue                   # 括りの仮引数は `!_` を受けても呼びが走る(処理系: `g 1 e` の [h ~t] が `!_` でも撒きの門に当たらない)
                 try:
@@ -13299,7 +13322,7 @@ def typeinst(nodes):
         if h[0] == "input" or (h[0] == "id" and h[1] in fns and h[1] not in env): return None
         if all(cls(z, env) in ("F", "I", "U") for z in u[1]):
             ks_ = {cls(z, env) for z in u[1]}
-            if "F" in ks_ and "I" in ks_ and STRICT[0] and not DVS_ASM[0]:
+            if "F" in ks_ and "I" in ks_ and STRICT[0] and (not DVS_ASM[0] or DVS_EFF[0]):
                 raise AsmError("G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict。type_system.md §2・§3.2: Int・Address は揃わない。混ぜた組を持つなら `,` で並べる)")
             return [z for z in u[1] if cls(z, env) != "U"]
         return None
@@ -13702,8 +13725,8 @@ def defunc(nodes):
                 u = unb(y)
                 if isinstance(u, tuple) and u and u[0] == "seq" and u[1] and unb(u[1][0])[0] == "id" and unb(u[1][0])[1] in Ffun and unb(u[1][0])[1] in defs:
                     return not any(unitlit(v) or (unb(v)[0] == "seq") for v in rets(defs[unb(u[1][0])[1]][2]))    # 番地だけを返す関数の呼び(`pick 1`)
-                return isinstance(u, tuple) and u and (u[0] in ("lit", "addr", "faddr") or (u[0] == "id" and u[1] != "__"))
-            if STRICT[0] and not DVS_ASM[0] and any(isF(y, f) and def_(y) for y in x[1]) and any(not isF(y, f) and not isLF(y, f) and not unitlit(y) and def_(y) for y in x[1]):
+                return isinstance(u, tuple) and u and (u[0] in ("lit", "addr", "faddr", "input") or (u[0] == "id" and u[1] != "__"))    # 読んだ語は並べると数(処理系の G-mix)
+            if STRICT[0] and (not DVS_ASM[0] or DVS_EFF[0]) and any(isF(y, f) and def_(y) for y in x[1]) and any(not isF(y, f) and not isLF(y, f) and not unitlit(y) and def_(y) for y in x[1]):
                 raise AsmError("G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict。type_system.md §2・§3.2: Int・Address は揃わない。混ぜた組を持つなら `,` で並べる)")
             for y in x[1]: chk(y, f, True)                  # 並びの要素
             return
@@ -14141,11 +14164,11 @@ def pre_lower(nodes, layer=None):
     def spread_lit(x):
         if isinstance(x, list): return [spread_lit(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
-        if STRICT[0] and not DVS_ASM[0] and x[0] == "seq" and len(x[1]) >= 2 and not (unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2):
+        if STRICT[0] and (not DVS_ASM[0] or DVS_EFF[0]) and x[0] == "seq" and len(x[1]) >= 2 and not (unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fdefs2):
             _ls = [unb(z) for z in x[1]]
             _hu_ = any(z[0] == "lit" and len(z) > 2 and z[2] == "UInt" for z in _ls)
             _ha_ = any(z[0] == "lit" and len(z) > 2 and z[2] == "Address" for z in _ls)
-            _hi_ = any(z[0] == "lit" and len(z) == 2 and isinstance(z[1], int) and not isinstance(z[1], bool) for z in _ls)
+            _hi_ = any((z[0] == "lit" and len(z) == 2 and isinstance(z[1], int) and not isinstance(z[1], bool)) or z[0] == "input" for z in _ls)    # 読んだ語は並べると数(処理系の G-mix)
             _hf_ = any(z[0] == "lit" and type(z[1]) is float for z in _ls)
             if _ha_ + _hu_ + _hi_ >= 2 and not _hf_:
                 if not _ha_: raise AsmError("G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--strict。type_system.md §2: Int・UInt・Address は揃わない。混ぜた組を持つなら `,` で並べる)")
@@ -15921,6 +15944,7 @@ def dedup_defs(nodes, path):
         out.append(n)
     return out
 DVS_ASM = [False]                                    # 既定のモードで --strict の値の読みを使っている(表示は既定のまま)
+DVS_EFF = [False]                                    # 既定のモードの源がメモリへ書く: 値の段の門(G-mix)に当たっても、効果を出した後なので処理系は前の読みで走らせ直さずエラー(run_default)
 IOVF_MSG = "知らせ: int-overflow: Int(64 bit)が溢れたので、その答えは !_ です(V5・V11。--asm のコードは、溢れた式と行を持ちません)\n".encode("utf-8")
 def add_iovf(text, target):
     """--strict: 溢れた印のセルを足し、linux なら終わる前に印を見て information を stderr へ 1 行出す(V11)。bare は印だけ"""
@@ -17203,6 +17227,7 @@ def main(argv):
         else:                                                  # 既定(2026-11-29 利用者の決め): --strict の読む段が通る源は、--strict の値の読みで出す(表示は既定のまま)。断る源は前からの既定の読み
             ok_, _ = sign_interp.strict_read(src, path)
             if ok_: STRICT[0] = True; DVS_ASM[0] = True; sign_interp.STRICT_GATES = True
+            DVS_EFF[0] = bool(re.search(r"(^|[\s)])#(\s|$)", src))            # メモリへの書き(`番地 # 値`)がある
         undef_ = {m_.group(1) for kd_, msg_ in list(sign_interp.WARNINGS) if kd_ == "name-undefined" for m_ in [re.search(r"名前 `([^`]+)`", msg_)] if m_}
         nodes_ = sign_interp.parse_source(src)
         if STRUCT_SPLIT[0]:

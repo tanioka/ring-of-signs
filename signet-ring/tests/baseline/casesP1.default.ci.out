@@ -1373,3 +1373,37 @@ oy104: strict=18446744073709551614 default=18446744073709551614 sasm=18446744073
 oy105: strict=-2           default=-2           sasm=-2            
 oy106: strict=18446744073709551614 default=18446744073709551614 sasm=18446744073709551614
 oy107: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 器(リスト・文字列)を gf の 1 番目の裸の口へ渡す形は、器から前から要素を取る読み(li  <<<
+oz1: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz2: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz3: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz4: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz5: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+oz6: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oz7: strict=[1.0, 16.0, 5.0] default=[1.0, 16.0, 5.0] sasm=[1.0, 16.0, 5.0]
+oz8: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+oz9: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+oz10: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+oz11: strict=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address default=ERR G-mix: 空白(余積)で番地と Int を並べた List は作れません。Int・Address sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で番地と Int を並べた List は作れません(--strict  (両方断る)
+oz12: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+oz13: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+oz14: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+oz15: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: 返す器の大きさの上界が収束しません(再帰のたびに増える形)   (これは処理系がまだ出せない形  (両方断る)
+oz16: strict=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み default=ERR G7: 関数を撒けません(`[inc]~`・`~inc~`。`~x~` は `[x]~` と同じ読み sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   (両方断る)
+oz17: strict=2            default=2            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post)   <<<
+oz18: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz19: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz20: strict=[1, 15, 3]   default=[1, 15, 3]   sasm=[1, 15, 3]    
+oz21: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz22: strict=[1, 7]       default=[1, 7]       sasm=[1, 7]        
+oz23: strict=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn default=ERR G-mix: 空白(余積)で UInt と Int を並べた List は作れません。Int・UIn sasm=ASMERR t.sn: 出せません: G-mix: 空白(余積)で UInt と Int を並べた List は作れません(--st  (両方断る)
+oz24: strict=[0, 7]       default=[0, 7]       sasm=[0, 7]        
+oz25: strict=0            default=0            sasm=0             
+oz26: strict=[0, 7]       default=[0, 7]       sasm=[0, 7]        
+oz27: strict=4            default=4            sasm=4             
+oz28: strict=4            default=4            sasm=4             
+oz29: strict=15           default=15           sasm=15            
+oz30: strict=5            default=5            sasm=5             
+oz31: strict=5            default=5            sasm=5             
+oz32: strict=5            default=5            sasm=5             
+oz33: strict=0            default=0            sasm=0             
+oz34: strict=5            default=5            sasm=5             
