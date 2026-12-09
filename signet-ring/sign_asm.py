@@ -1826,7 +1826,7 @@ class FnGen:
             if rep_(l) and op != "*": kl_ = "S" if kl_ == "I" else kl_
             if rep_(r): kr_ = "S" if kr_ == "I" else kr_
             if (kl_ in ("L", "N", "S", "R") or kr_ in ("L", "N", "S", "R")) and kl_ in ("I", "L", "N", "S", "R") and kr_ in ("I", "L", "N", "S", "R") and not (op == "*" and kl_ in ("L", "N", "S")) \
-                    and not (op in ("/", "^") and kl_ in ("L", "N", "S") and kr_ == "I"):      # 器の分け `l / n`・繰り返し `l ^ n` は算術でない(type_system.md §3.2)
+                    and not (op in ("/", "^") and kl_ in ("L", "N", "S", "R") and kr_ == "I"):      # 器(規則=範囲も)の分け `l / n`・繰り返し `l ^ n` は算術でない(type_system.md §3.2)
                 # リストが算術の項に立つ(`Int ± List`・`List ± List`・`Int * List`): インタープリタと同じく `!_`(リストの繰り返し `List * Int` は別)。
                 # 項は左から評価する(呼びの中の出力・罠はそのまま起きる)
                 def effect_(x_, k_):
@@ -16425,6 +16425,16 @@ def strict_lower(nodes, comp_only=False):
         u = unb(y)
         return isinstance(u, tuple) and u[:1] == ("seq",) and len(u[1]) >= 2 and unb(u[1][0])[:1] == ("seq",) and unb(u[1][0])[1] \
             and unb(unb(u[1][0])[1][0])[:1] == ("id",) and unb(unb(u[1][0])[1][0])[1] in dfl_ps
+    def partial_arg_(z):                               # 口の残った適用(`k 4`)・裸の関数の名前(既定値の無い、口のある関数)
+        u_ = unb(z)
+        if u_[0] == "id": return u_[1] in arity and isinstance(arity[u_[1]], int) and arity[u_[1]] > 0 and u_[1] not in dfl_ps
+        return u_[0] == "seq" and bool(u_[1]) and unb(u_[1][0])[0] == "id" and unb(u_[1][0])[1] in arity and isinstance(arity[unb(u_[1][0])[1]], int) \
+            and unb(u_[1][0])[1] not in dfl_ps and 1 <= len(u_[1]) - 1 < arity[unb(u_[1][0])[1]]
+    def takeable_(y_):                                 # 口の残る適用がそのまま取れる項(字面・`!_` にならない値。呼び・関数・`!_` になりうる物でない)
+        if lit_known_(y_): return True
+        u_ = unb(y_)
+        if isinstance(u_, tuple) and u_[:1] == ("seq",): return False
+        return not (maybe_unit_expr_(y_) or may_unit_call(y_) or fnish(y_) or u_[0] == "id" and (u_[1] in arity or u_[1] in dfl_ps) or "__" in _ids_of(y_))
     def nest_absorb_(items):
         """値の並びの項が口の埋まった呼びで、その実引数に口の残った適用(`(g (k 4))` の `k 4`、裸の関数の名前)が 1 つある時、
         処理系はそれを合成と読む(alpha1 R47・R83): P の所に後ろの最初の項を入れて外の呼びを当て、その答えを P の最初の残りの口に入れ、P の残りの口は次の項(`(g (k 4)) 5` は `k 4 (g 5)`)。
@@ -16444,13 +16454,32 @@ def strict_lower(nodes, comp_only=False):
                 if len(ps_) == 1:
                     i_, pc_, need_ = ps_[0]
                     rest_ = items[k_ + 1:k_ + 1 + need_]
-                    if len(rest_) < need_ or any(not lit_known_(y_) and (maybe_unit_expr_(y_) or may_unit_call(y_) or fnish(y_) or unb(y_)[0] == "id" and (unb(y_)[1] in arity or unb(y_)[1] in dfl_ps) or "__" in _ids_of(y_)) for y_ in rest_) \
-                            or any(isinstance(unb(y_), tuple) and unb(y_)[0] == "seq" for y_ in rest_):
+                    if len(rest_) < need_ or not all(takeable_(y_) for y_ in rest_):
                         raise AsmError("値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口に取る形で、取る項が足りない・`!_` になりうる・呼びの形はまだ出せません")
                     call_ = list(h_[1]); call_[i_] = rest_[0]          # 外の呼びの P の所には後ろの最初の項、外の答えは P の最初の残りの口、P の残りの口は次の項(`(m 1 (k 4)) 5` は `k 4 (m 1 5)`、`(g k) 4 7` は `k (g 4) 7`)
                     out_.append(("block", ("seq", pc_ + [("block", ("seq", call_))] + list(rest_[1:])))); k_ += 1 + need_; continue
             out_.append(it_); k_ += 1
         return out_
+    def fsplit_(items):
+        """値の並びの項が、関数と実行時に `!_` になりうる軽い式を `|`・`,`・`;` で組んだ物(`(inc | (a < b))`)の時: 処理系は、値の側が値なら
+        関数が消えて値が残り、`!_` なら関数が残って後ろの項を取る。(条件, 書いたとおりの並び, その項を関数に置き換えた並び, 印)"""
+        if len(items) < 2 or len(NU_) >= 64: return None
+        for j_, it_ in enumerate(items):
+            h_ = unb(it_)
+            if h_[0] == "prod" and isinstance(h_[1], list) and len(h_[1]) == 2: h_ = ("bin", ",", h_[1][0], h_[1][1])      # `,` の積(2 つ)
+            if not (h_[0] == "bin" and len(h_) == 4 and h_[1] in ("|", ",", ";")): continue
+            for fi_, vi_ in ((2, 3), (3, 2)):
+                f_, v_ = h_[fi_], h_[vi_]
+                uf_ = unb(f_)
+                if (uf_[:1] == ("id",) and uf_[1] in dfl_ps or uf_[:1] == ("seq",) and uf_[1] and unb(uf_[1][0])[:1] == ("id",) and unb(uf_[1][0])[1] in dfl_ps) \
+                        and not lit_known_(v_) and not const_unit(v_) and (maybe_unit_expr_(v_) or "cmp" in _node_kinds(v_) or arith_rt_(v_) or may_unit_call(v_)):
+                    raise AsmError("既定値のある関数の呼びと、実行時に `!_` になりうる値を `|`・`,`・`;` で組んで当てる形はまだ出せません(口の残り方が既定値と実行で決まる)")
+                if not (partial_arg_(f_) or unb(f_)[:1] == ("id",) and unb(f_)[1] in arity and isinstance(arity[unb(f_)[1]], int) and arity[unb(f_)[1]] > 0): continue
+                if lit_known_(v_) or const_unit(v_) or unb(v_) == ("id", "__") or repr(v_) in NU_ or not light_(v_): continue
+                if not (maybe_unit_expr_(v_) or "cmp" in _node_kinds(v_) or arith_rt_(v_)): continue
+                if "input" in _node_kinds(v_) and not all(light_(y_) for y_ in items[:j_]): return None
+                return (v_, list(items), list(items[:j_]) + [f_] + list(items[j_ + 1:]), repr(v_))
+        return None
     def vsplit_(items):
         """値の並び(頭が関数の名前でない)の項の呼び `(g (x > 5))` の実引数が、実行時に `!_` になりうる比べ・`__` を含む軽い式で、後ろに項が続く時:
         (条件の実引数, 書いたとおりの並び, その実引数を外した並び, 印)。条件を前の項より先に評価するので、実引数がメモリを読むなら前の項も軽い式だけ"""
@@ -16748,7 +16777,7 @@ def strict_lower(nodes, comp_only=False):
         if n[0] == "cases":
             return (n[0], [(None if c is None else unitize(low(c)), unitize(low(v))) for c, v in n[1]]) + tuple(n[2:])
         if n[0] == "seq":
-            sp_ = vsplit_(list(n[1]))
+            sp_ = fsplit_(list(n[1])) or vsplit_(list(n[1]))
             if sp_ is not None:                        # 値の並びの項の呼びの実引数が実行時に `!_` になりうる: 値なら書いたとおり、`!_` なら外して口の残った呼びが後ろを取る(alpha1 R83・V3)
                 c_, a_items, b_items, key_ = sp_
                 NU_.add(key_)
@@ -16757,7 +16786,13 @@ def strict_lower(nodes, comp_only=False):
                     b_ = low(("seq", b_items) + tuple(n[2:])) if len(b_items) > 1 else low(b_items[0])
                 finally: NU_.discard(key_)
                 return ("cases", [(c_, a_), (None, b_)])
-            n = ("seq", nest_absorb_(list(n[1]))) + tuple(n[2:])
+            it0_ = list(n[1])
+            if len(it0_) >= 3 and unb(it0_[0])[:1] == ("id",) and unb(it0_[0])[1] in arity and unb(it0_[0])[1] not in dfl_ps and isinstance(arity[unb(it0_[0])[1]], int) \
+                    and len(it0_) - 1 > arity[unb(it0_[0])[1]] >= 1 and any(partial_arg_(z_) for z_ in it0_[1:arity[unb(it0_[0])[1]] + 1]) \
+                    and all(takeable_(y_) for y_ in it0_[arity[unb(it0_[0])[1]] + 1:]):
+                a0_ = arity[unb(it0_[0])[1]]                   # 頭の呼びの実引数に口の残る適用(`dbl (add x) y` は `add x (dbl y)`。alpha1 R47)も、括った呼びと同じ読み
+                it0_ = [("block", ("seq", it0_[:a0_ + 1]))] + it0_[a0_ + 1:]
+            n = ("seq", nest_absorb_(it0_)) + tuple(n[2:])
             n = ("seq", absorb_(list(n[1]))) + tuple(n[2:])
             items = [low(x, i == 0) for i, x in enumerate(n[1])]
             while len(items) >= 2 and const_unit(items[0]): items = items[1:]      # V3: 頭の `!_` は消える(`(3 < 2) 3` は 3)

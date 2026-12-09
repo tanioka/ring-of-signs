@@ -1229,3 +1229,40 @@ nb28: strict=[5, 2]       default=[5, 2]       sasm=[5, 2]
 nb100: strict=!_           default=!_           sasm=!_            
 nb101: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
 nb102: strict=18           default=18           sasm=18            
+oq1: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq2: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq3: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq4: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq5: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq6: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq7: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq8: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq9: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq10: strict=[3, 5]       default=[3, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq11: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq12: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq13: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq14: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
+oq15: strict=[3, 5]       default=[3, 5]       sasm=[3, 5]        
+oq16: strict=7            default=7            sasm=7             
+oq17: strict=8            default=8            sasm=8             
+oq18: strict=7            default=7            sasm=7             
+oq19: strict=10           default=10           sasm=10            
+oq20: strict=[7, 9]       default=[7, 9]       sasm=[7, 9]        
+oq21: strict=22           default=22           sasm=22            
+oq22: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+oq23: strict=[[1, 2], [3, 4, 5], [9]] default=[[1, 2], [3, 4, 5], [9]] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+oq24: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+oq25: strict=[[1], [2], [3], [4], [9]] default=[[1], [2], [3], [4], [9]] sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
+oq26: strict=4            default=4            sasm=4             
+oq27: strict=3            default=3            sasm=3             
+oq28: strict=2            default=2            sasm=2             
+oq29: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq30: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq31: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq32: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq33: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq34: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 既定値のある関数の呼びと、実行時に `!_` になりうる値を `|`・`,`・`;` で組んで  <<<
+oq35: strict=!_           default=!_           sasm=!_            
+oq36: strict=-5           default=-5           sasm=-5            
+oq37: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
