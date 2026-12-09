@@ -12285,7 +12285,7 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
         if x[0] == "lam": return x
         return tuple(sub(z, nm, to) if isinstance(z, (tuple, list)) else z for z in x)
     fnm_ = {f for nm in snames for f, _ in fields_of(defs[nm])}      # 欄の名前(鍵の綴り)
-    extra, made = [], {}
+    extra, made, after_ = [], {}, {}
     def rw(x):
         if isinstance(x, list): return [rw(z) for z in x]
         if not isinstance(x, tuple) or not x: return x
@@ -12304,18 +12304,25 @@ def struct_param_clone(nodes, defs, fnames, unb, fields_of):
                         rest_ = [q for j_, q in enumerate(l_[1]) if j_ != i_] or ([l_[1][i_]] if keep_ else [])
                         b_ = rw(sub(l_[2], ps_[i_], a2_[1]))      # 本体で他の関数に渡した所もここで写しへ向ける
                         extra.append(("def", nm_, ("lam", rest_, b_) if rest_ else b_))      # 口が残らなければ値の定義(本体は副作用の無い引く形)
+                        after_[nm_] = a2_[1]
                     if keep_: return ("seq", [("id", made[key_]), ("lit", 0)])       # 残した口には 0 を渡す(本体は使わない)
                     if len(args) == 1: return ("id", made[key_])
                     return ("seq", [("id", made[key_])] + [a for j_, a in enumerate(args) if j_ != i_])
         return x
     out = [nd if ((nd[1] if nd[0] == "export" else nd)[0] == "def" and (nd[1] if nd[0] == "export" else nd)[1] in lams) else rw(nd) for nd in nodes]
     if not extra: return nodes
+    late_ = [e for e in extra if e[0] == "def" and not (isinstance(e[2], tuple) and e[2][:1] == ("lam",)) and e[1] in after_]
+    extra = [e for e in extra if e not in late_]
     isl_ = lambda nd: nd[0] == "def" and nd[1] in lams
     used, todo = set(), [m for m in extra + out if not isl_(m)]          # 元の関数は、呼ばれる所から辿れるものだけ残す
     while todo:
         m = todo.pop(); new_ = ids(m, set()) - used; used |= new_
         todo += [nd for nd in out if isl_(nd) and nd[1] in new_]
     out = [nd for nd in out if not (isl_(nd) and nd[1] not in used)]
+    for e in late_:                                      # 口の残らない写し(値の定義)は、渡した構造体の定義のすぐ後に置く(欄がメモリを読む時、先頭に置くと前の行の書きより先に評価される。欄は構造体の行で決まるので、その後ならいつでも同じ値)
+        k_ = next((i for i, nd in enumerate(out) if nd[0] == "def" and nd[1] == after_[e[1]]), None)
+        if k_ is None: extra.append(e)
+        else: out.insert(k_ + 1, e)
     return extra + out
 
 def struct_unit_fields(nodes, defs, fnames, unb, fields_of):
@@ -12824,7 +12831,11 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         # 葉が Int と分かるか(いちばん大きい不動点): 数の字面・算術・Int の仮引数・Int を返す関数の呼び・構造体の葉の取り出し
         intpar = {f: set(pn for pn in pnames(f) if pn not in ptype.get(f, {})) for f in arity if f not in escaped and calls[f]}
         intfun = set(f for f in arity if f not in fret)
-        consts = set(nm for nm, r in defs.items() if lit_only(r))
+        def mem_int_(e):                                 # 字面の番地の、幅を書かないメモリの読みで、装置の帯(sign_interp.DEV_BAND)の外: 処理系は Int(書いていない所も 0)を返す
+            e = unb(e)
+            return isinstance(e, tuple) and e[:1] == ("input",) and isinstance(e[1], tuple) and e[1][:1] == ("lit",) and type(e[1][1]) is int \
+                and not (0x9000000 <= e[1][1] < 0xA000000) and e[1][1] % 8 == 0
+        consts = set(nm for nm, r in defs.items() if lit_only(r) or mem_int_(r))
         def fieldof(t, k):
             k = unb(k)
             if k[0] == "id": return next((i for i, (nm, _) in enumerate(t) if nm == k[1]), None)
@@ -12835,6 +12846,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
             env = ptype.get(f, {}) if f else {}
             if not isinstance(e, tuple) or not e: return False
             if e[0] == "lit": return isinstance(e[1], int)
+            if mem_int_(e): return True
             if e[0] == "neg": return intev(e[1], f)
             if e[0] == "bin" and len(e) == 4 and e[1] in ("+", "-", "*", "/", "%"): return intev(e[2], f) and intev(e[3], f)
             if e[0] == "id": return (f is not None and e[1] in intpar.get(f, set())) or e[1] in consts
@@ -14358,20 +14370,20 @@ def struct_split_(nodes):
     def litf_(e):
         while isinstance(e, tuple) and e[:1] == ("block",) and len(e) == 2: e = e[1]
         return isinstance(e, tuple) and (e[:1] == ("lit",) or e[:1] == ("neg",) and litf_(e[1]))
+    def rd_(e):                                         # メモリ・装置を読む(`@`)項
+        if isinstance(e, list): return any(rd_(z) for z in e)
+        if not isinstance(e, tuple) or not e: return False
+        if e[0] == "input": return True
+        return any(rd_(z) for z in e[1:] if isinstance(z, (tuple, list)))
     st_ = set()
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and isinstance(n[2], tuple) and n[2][:1] == ("struct",) \
                 and isinstance(n[2][1], list) and n[2][1] and all(isinstance(f, tuple) and len(f) == 2 and isinstance(f[0], str) for f in n[2][1]):
             fs_ = [f[0] for f in n[2][1]]
             if len(set(fs_)) == len(fs_) and not any(isinstance(f[1], tuple) and f[1][:1] == ("struct",) for f in n[2][1]) \
-                    and not all(litf_(f[1]) for f in n[2][1]) and not any(cnt_.get(n[1] + "$" + f) for f in fs_):
+                    and any(rd_(f[1]) for f in n[2][1]) and not any(cnt_.get(n[1] + "$" + f) for f in fs_):
                 st_.add(n[1])
     fnn_ = {n[1] for n in nodes if isinstance(n, tuple) and n[:1] == ("def",) and isinstance(n[2], tuple) and n[2][:1] == ("lam",)}
-    def rd_(e):                                         # メモリ・装置を読む(`@`)項
-        if isinstance(e, list): return any(rd_(z) for z in e)
-        if not isinstance(e, tuple) or not e: return False
-        if e[0] == "input": return True
-        return any(rd_(z) for z in e[1:] if isinstance(z, (tuple, list)))
     sq_ = set()                                         # 頭が関数の名前でない並び(器)の値の定義で、メモリを読む項を持つ物(`vl : vq (@a)`)
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and cnt_.get(n[1]) == 1 and n[1] not in st_:
@@ -14392,8 +14404,17 @@ def struct_split_(nodes):
     for n in nodes:
         if isinstance(n, tuple) and n[:1] == ("def",) and n[1] in st_:
             fmap_, fl_ = {}, []
+            def idn_(x, acc):
+                if isinstance(x, list):
+                    for y in x: idn_(y, acc)
+                elif isinstance(x, tuple) and x:
+                    if x[0] == "id" and len(x) == 2: acc.add(x[1])
+                    for y in x[1:]:
+                        if isinstance(y, (tuple, list)): idn_(y, acc)
+                return acc
             for f, e in n[2][1]:
-                if litf_(e): fl_.append((f, e)); fmap_[f] = None; continue
+                if not rd_(e) and not (idn_(e, set()) & {k for k, v in fmap_.items() if v}):      # メモリを読む欄と、分けた欄を引く欄だけ分ける(ほかの欄は構造体に残し、struct_lower の確かめに任せる。文字列の欄を名前にすると「器に並べると繋がる」の確かめをすり抜ける)
+                    fl_.append((f, e)); fmap_[f] = None; continue
                 nm_ = n[1] + "$" + f
                 out_.append(("def", nm_, sub(e, frozenset(), {k: v for k, v in fmap_.items() if v})))
                 fmap_[f] = nm_; fl_.append((f, ("id", nm_)))
