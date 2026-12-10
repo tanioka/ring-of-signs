@@ -14881,7 +14881,12 @@ def inline_nest_ret(nodes):
     for nd in nodes:
         if nd[0] == "def": out.append(("def", nd[1], w(nd[2], nd[1])) + tuple(nd[3:]))
         else: out.append(w(nd, None))
-    return out if ch[0] else nodes
+    if not ch[0]: return nodes
+    used_ = set()                                       # 書き開いた後どこからも呼ばれない候補の関数は消す(本体が置き場の器を返す形のまま残ると断る)
+    for nd in out:
+        if nd[0] == "def": ids_(nd[2:], used_ if True else None)
+        else: ids_(nd, used_)
+    return [nd for nd in out if not (nd[0] == "def" and nd[1] in cand and nd[1] not in used_)]
 
 def spread_inline_(nodes):
     """呼びの実引数にある、名前の付いた整数の字面の器(`la : 100 7 -5`)を要素に書き開く(`gf la z` → `gf 100 7 -5 z`)。
@@ -17247,7 +17252,12 @@ def strict_lower(nodes, comp_only=False):
                     return ("rslice", low(n[2]), low(k_[2]), low(k_[3]))
         if n[0] == "bin" and len(n) == 4 and n[1] == "/":
             l_, c_ = unb(n[2]), unb(n[3])
-            if l_[0] == "seq" and len(l_[1]) >= 2 and all(unb(y_)[:1] == ("lit",) and type(unb(y_)[1]) is int and len(unb(y_)) == 2 for y_ in l_[1]) \
+            def nzi_(y_):                                      # `!_` にならない数の項: Int の字面・番地の字面のメモリの読み(読みは `!_` を返さない)
+                y_ = unb(y_)
+                if y_[:1] == ("neg",) and unb(y_[1])[:1] == ("lit",): y_ = unb(y_[1])
+                if y_[:1] == ("lit",): return type(y_[1]) is int and len(y_) == 2
+                return y_[:1] == ("input",) and isinstance(y_[1], tuple) and unb(y_[1])[:1] == ("lit",)
+            if l_[0] == "seq" and len(l_[1]) >= 2 and all(nzi_(y_) for y_ in l_[1]) \
                     and c_[:1] == ("lit",) and type(c_[1]) is int and len(c_) == 2 and 0 < len(l_[1]) < c_[1]:
                 return low(n[2])                               # 字面の器を長さより大きい数で分ける: 丈が 0 で、答えは元の器(type_system §3.2。処理系も同じ)
         if n[0] == "bin" and len(n) == 4 and n[1] in ("'", "@"):
@@ -17633,7 +17643,11 @@ def main(argv):
         except Exception: lay_ = None
         LAYER[0] = lay_
         def lower_all_(ns_):
-            if NEST_INLINE[0]: ns_ = inline_nest_ret(ns_)
+            if NEST_INLINE[0]:
+                for _ in range(8):                             # 書き開いた本体の中の呼びも書き開く(相互の呼びがあっても 8 段まで)
+                    nx_ = inline_nest_ret(ns_)
+                    if nx_ is ns_: break
+                    ns_ = nx_
             ns_ = pure_stack_fold(ns_) or ns_                  # 字面だけの積・分け・繰り返しは、読んだままの木で処理系に解かせる(後の段が括りを足す前に)
             ns_ = pre_lower(ns_, lay_)
             ns_ = key_lower(ns_)
