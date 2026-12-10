@@ -1448,3 +1448,22 @@ ow19: strict=!_           default=!_           sasm=!_
 ow20: strict=21           default=21           sasm=21            
 ow21: strict=21           default=21           sasm=21            
 ow22: strict=3            default=3            sasm=3             
+ou1: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+ou2: strict=5            default=5            sasm=5             
+ou3: strict=[1, 2]       default=[1, 2]       sasm=END trap        <<<
+ou4: strict=2            default=2            sasm=END trap        <<<
+ou5: strict=2            default=2            sasm=END trap        <<<
+ou6: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+ou7: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+ou8: strict=[[1, 2], [3, 4]] default=[[1, 2], [3, 4]] sasm=[[1, 2], [3, 4]]
+ou9: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+ou10: strict=[3, 4]       default=[3, 4]       sasm=[3, 4]        
+ou11: strict=[1, 2]       default=[1, 2]       sasm=END trap        <<<
+ou12: strict=6            default=6            sasm=6             
+ou13: strict=[1, 2]       default=[1, 2]       sasm=END trap        <<<
+ou14: strict=2            default=2            sasm=END trap        <<<
+ou15: strict=[[1, 2], [3, 4, 5]] default=[[1, 2], [3, 4, 5]] sasm=[[1, 2], [3, 4, 5]]
+ou16: strict=!_           default=!_           sasm=!_            
+ou17: strict=!_           default=!_           sasm=!_            
+ou18: strict=[5]          default=[5]          sasm=[5]           
+ou19: strict=2            default=2            sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
