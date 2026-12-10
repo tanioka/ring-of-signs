@@ -2486,8 +2486,9 @@ class FnGen:
                     try: L_ = self.prog.static_len(l, {})
                     except AsmError: L_ = None
             c_ = self.prog.const_int(c)
-            if L_ is None or c_ is None or c_ <= 0 or L_ < c_:
+            if L_ is not None and c_ is not None and (c_ <= 0 or L_ < c_):
                 raise AsmError("器の分け `l / n` は、器の長さと n が出す時に分かり、長さが n 以上の時だけ出せます(丈が 0 だと答えは入れ子でない元の器)")
+            rt_div_ = L_ is None or c_ is None           # 長さか n が実行時に決まる: 丈が 0(||l|| < n)なら答えは元の器(入れ子でない)で種類が変わるので罠
         self.load_list(l, "x9", "x10")
         a_, b_ = self.tmp(), self.tmp()
         self.emit("str x9, [x29, #%d]" % self.off(a_), "元の器"); self.emit("str x10, [x29, #%d]" % self.off(b_))
@@ -2499,6 +2500,9 @@ class FnGen:
         self.emit("cmp x0, #0"); self.emit("b.le %s" % empty_, "0 以下は空")
         if op == "^":
             emit_imm(self.lines, "x14", 50000000); self.emit("cmp x0, x14"); self.emit("b.hi %s" % empty_, "大きすぎる表は作らない(`!_`)")
+        elif rt_div_:
+            self.prog.trap_used = True; self.prog.kind_trap = True
+            self.emit("cmp x10, x0"); self.emit("b.lo .Ltrap_kind", "丈が 0(||l|| < n): 処理系の答えは元の器(入れ子でない)。種類が実行時に変わるので罠")
         self.emit("mov x11, x0", "記述子の数")
         self.emit("lsl x12, x11, #4"); self.emit("add x12, x12, #15"); self.emit("and x12, x12, #0xfffffffffffffff0")
         self.emit("sub sp, sp, x12", "記述子の表の置き場(この関数が返るまで)"); self.emit("mov x12, sp")
