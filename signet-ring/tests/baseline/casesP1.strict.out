@@ -1407,3 +1407,19 @@ oz31: strict=5            default=5            sasm=5
 oz32: strict=5            default=5            sasm=5             
 oz33: strict=0            default=0            sasm=0             
 oz34: strict=5            default=5            sasm=5             
+ov1: strict=[2, 27]      default=[2, 27]      sasm=[2, 27]       
+ov2: strict=27           default=27           sasm=27            
+ov3: strict=27           default=27           sasm=27            
+ov4: strict=2            default=2            sasm=2             
+ov5: strict=[2, 27]      default=[2, 27]      sasm=[2, 27]       
+ov6: strict=[2, 27]      default=[2, 27]      sasm=[2, 27]       
+ov7: strict=[2, 27]      default=[2, 27]      sasm=[2, 27]       
+ov8: strict=27           default=27           sasm=27            
+ov9: strict=[2, 2, 15, 27] default=[2, 2, 15, 27] sasm=[2, 2, 15, 27]
+ov10: strict=ERR 派生範囲が長すぎます default=ERR 派生範囲が長すぎます sasm=5               <<<
+ov11: strict=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです default=ERR G16: 括りの関数の実体の本体の根が、空の流れ(書いた `_` と同じ)で口の開いた関数のままです sasm=ASMERR t.sn: 出せません: g: 括りの関数に実行時に `!_` になりうる実引数を渡す形はまだ出せません(`!_` なら  (両方断る)
+ov12: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
+ov13: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
+ov14: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
+ov15: strict=4            default=4            sasm=4             
+ov16: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
