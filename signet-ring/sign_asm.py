@@ -16134,6 +16134,12 @@ def check_g16(nodes):
             x_, y_ = unb(a[1][0])[1], unb(a[1][1])[1]
             return not {"<": x_ < y_, "<=": x_ <= y_, ">": x_ > y_, ">=": x_ >= y_, "=": x_ == y_, "!=": x_ != y_}.get(a[2][0], True)
         return False
+    def munit(a):                                        # 実行時に `!_` になりうる(比べ・`|`・`'`・割り算・余り・`==`・`&` を含む)
+        if isinstance(a, list): return any(munit(z) for z in a)
+        if not isinstance(a, tuple) or not a: return False
+        if a[0] in ("cmp", "hole", "cases"): return True
+        if a[0] == "bin" and len(a) == 4 and a[1] in ("/", "%", "'", "==", "!==", "&", "|"): return True
+        return any(munit(z) for z in a[1:] if isinstance(z, (tuple, list)))
     def walk(x):
         if isinstance(x, list):
             for y in x: walk(y)
@@ -16141,6 +16147,8 @@ def check_g16(nodes):
         if not isinstance(x, tuple) or not x: return
         if x[0] == "seq" and len(x[1]) == 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in gs and sunit(x[1][1]):
             raise AsmError("G16: 括りの関数 %s の本体の根が、空の流れで口の開いた関数のままです(処理系と同じく断る。N14・R84)" % unb(x[1][0])[1])
+        if x[0] == "seq" and len(x[1]) == 2 and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in gs and munit(x[1][1]):
+            raise AsmError("%s: 括りの関数に実行時に `!_` になりうる実引数を渡す形はまだ出せません(`!_` なら空の流れで本体の根が口の開いた関数になり、処理系は G16 で止まる)" % unb(x[1][0])[1])
         for y in x[1:]:
             if isinstance(y, (tuple, list)): walk(y)
     walk(nodes)
@@ -16672,7 +16680,8 @@ def strict_lower(nodes, comp_only=False):
                     raise AsmError("値の並びの項の呼びに、字面の `!_` と実行時に `!_` になりうる実引数を一緒に渡し、後ろに項が続く形はまだ出せません(口の残り方が実行で決まる。alpha1 R83)")
                 if h_[0] == "seq" and len(h_[1]) >= 1 and unb(h_[1][0])[0] == "id" and unb(h_[1][0])[1] in arity and isinstance(arity[unb(h_[1][0])[1]], int) \
                         and len(h_[1]) - 1 < arity[unb(h_[1][0])[1]] and j_ + 1 < len(items) \
-                        and not any((maybe_unit_expr_(z_) or may_unit_call(z_)) and not lit_known_(z_) for z_ in h_[1][1:]):
+                        and not any((maybe_unit_expr_(z_) or may_unit_call(z_)) and not lit_known_(z_) and repr(z_) not in NU_ for z_ in h_[1][1:]):
+                    # 組み分けた枝で値と分かった実引数(NU_。`(h3 4 (x > 5)) x` の比べが値の枝)は `!_` にならないので、口は書いたとおり残る
                     need_ = arity[unb(h_[1][0])[1]] - (len(h_[1]) - 1); got_ = []; k_ = j_ + 1
                     while k_ < len(items) and len(got_) < need_:
                         y_ = items[k_]
@@ -17066,7 +17075,7 @@ def strict_lower(nodes, comp_only=False):
                     return isinstance(h_, tuple) and h_ and h_[0] == "id" and h_[1] in arity
                 return True
             return isinstance(h, tuple) and h and h[0] == "id" and h[1] in arity and h[1] not in ps and 0 < len(v[1]) - 1 < arity[h[1]] \
-                and not any(isinstance(a, tuple) and a and a[0] == "post" and a[1] == "~" for a in v[1][1:]) and all(sc_(a) for a in v[1][1:])
+                and not any(isinstance(unb(a), tuple) and unb(a)[:2] == ("post", "~") for a in v[1][1:]) and all(sc_(a) for a in v[1][1:])      # 撒き(印の付いた括り `(t~)` も)は口を幾つも埋めうる
         return False
     def r125(b, ps):
         if bare_fn(b, ps): return UNIT_NODE                   # 本体の返す所に残った裸の関数は `!_`(R125。最後でない枝なら次の枝へ、R128)
