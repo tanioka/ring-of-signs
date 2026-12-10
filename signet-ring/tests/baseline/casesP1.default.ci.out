@@ -1358,8 +1358,8 @@ oy89: strict=[-5, 0]      default=[-5, 0]      sasm=[-5, 0]
 oy90: strict=[7, -5, 0]   default=[7, -5, 0]   sasm=[7, -5, 0]    
 oy91: strict=[7, -5]      default=[7, -5]      sasm=[7, -5]       
 oy92: strict=5            default=5            sasm=5             
-oy93: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 末尾の切り出し `p ' a~` は a が定数のときだけ出せます   <<<
-oy94: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 末尾の切り出し `p ' a~` は a が定数のときだけ出せます   <<<
+oy93: strict=5            default=5            sasm=5             
+oy94: strict=5            default=5            sasm=5             
 oy95: strict=5            default=5            sasm=5             
 oy96: strict=5            default=5            sasm=ASMERR t.sn: 出せません: 括った式を撒いた鍵 `xs ' ((式)~)` で、式が数と分からない形はまだ出せません(器を  <<<
 oy97: strict=[4, 6]       default=[4, 6]       sasm=[4, 6]        
@@ -1426,3 +1426,25 @@ ov16: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 or1: strict=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] default=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] sasm=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
 or2: strict=[1, 4, 7, 10, 13, 16, 19] default=[1, 4, 7, 10, 13, 16, 19] sasm=[1, 4, 7, 10, 13, 16, 19]
 or3: strict=[3, 2]       default=[3, 2]       sasm=[3, 2]        
+ow1: strict=!_           default=!_           sasm=!_            
+ow2: strict=[5, 6]       default=[5, 6]       sasm=ASMERR t.sn: 出せません: 末尾の切り出し `p ' a~` は a が定数のときだけ出せます   <<<
+ow3: strict=5            default=5            sasm=5             
+ow4: strict=5            default=5            sasm=5             
+ow5: strict=5            default=5            sasm=5             
+ow6: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+ow7: strict=[6]          default=[6]          sasm=[6]           
+ow8: strict=5            default=5            sasm=5             
+ow9: strict=6            default=6            sasm=6             
+ow10: strict=`bc`         default=`bc`         sasm=`bc`          
+ow11: strict=20           default=20           sasm=ASMERR t.sn: 出せません: リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ) [関数 mkrow1_  <<<
+ow12: strict=[2, 9]       default=[2, 9]       sasm=[2, 9]        
+ow13: strict=11           default=11           sasm=11            
+ow14: strict=21           default=21           sasm=21            
+ow15: strict=20           default=20           sasm=20            
+ow16: strict=10           default=10           sasm=10            
+ow17: strict=10           default=10           sasm=10            
+ow18: strict=!_           default=!_           sasm=!_            
+ow19: strict=!_           default=!_           sasm=!_            
+ow20: strict=21           default=21           sasm=21            
+ow21: strict=21           default=21           sasm=21            
+ow22: strict=3            default=3            sasm=3             

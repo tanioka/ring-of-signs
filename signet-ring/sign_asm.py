@@ -6481,6 +6481,7 @@ class Program:
         """`p ' e` が必ず範囲内か。従来の規則(idx_ok_old)で言えなければ、枝の条件の全体を線形制約にして証明器で確かめる(prove_idx)。"""
         if os.environ.get("SIGN_OLD") != "0" and self.idx_ok_old(n): return True            # SIGN_OLD=0: 個別規則を使わず証明器だけ(比較用)
         if os.environ.get("SIGN_PROVE") == "0": return False
+        if "nonneg" not in self.__dict__: return False      # 下限の表(_lbmap・nonneg)を作る前に問われた(種類を決める途中の maybe): 証明しない = 範囲外になりうると見る
         try: r = self.prove_idx(n)
         except (KeyError, RecursionError): r = False
         if r: self.prove_gain = getattr(self, "prove_gain", 0) + 1
@@ -6779,7 +6780,9 @@ class Program:
         while n[0] == "block": n = n[1]
         if n[0] != "bin" or n[1] != "'": return None
         idx = n[3]   # 括弧で包んだ `(a~)` は処理系で別の意味(`__`)になるので剥がさない
-        if idx[0] == "post" and idx[1] == "~": a = idx[2]
+        if idx[0] == "post" and idx[1] == "~":
+            a = idx[2]
+            if isinstance(a, tuple) and a[:2] == ("post", "~") and len(a) == 3: a = a[2]       # `xs ' i~~`: i の中身から終わりまで(reference.md の鍵の綴りの表)
         elif idx[0] == "sec" and idx[1] == "left" and idx[2] == "~" and not idx[4]: a = idx[3]       # 出す側が作る形(括りの仮引数 `[~r]` を開く所)。利用者が書いた `' [a ~]` は key_lower が先に `!_` の鍵へ直す
         else: return None
         v = self.const_int(a)
@@ -12217,7 +12220,7 @@ def key_lower(nodes):
             k = x[3]
             if isinstance(k, tuple) and k and k[0] == "input": return (x[0], x[1], x[2], ("block", k[1]))
             if isinstance(k, tuple) and k and k[0] == "post" and k[1] == "~" and isinstance(k[2], tuple) and k[2][0] == "input":
-                return (x[0], x[1], x[2], ("post", "~", ("block", k[2][1])))
+                return (x[0], x[1], x[2], ("post", "~", ("post", "~", ("block", k[2][1]))))     # `l ' @i~` は中身から終わりまで: `i~~` と同じ(`(i)~` は中身で 1 つ引く鍵)
             return x
         if x[0] == "seq" and len(x[1]) >= 3:                      # 並びの中の `(m !_)`: `!_` の実引数は消え(V3)、当てられない関数は消える(R47)
             def gone_(y):
@@ -16904,6 +16907,13 @@ def strict_lower(nodes, comp_only=False):
                 if cp is not None and cp[0] == "closed": return cp[1]
                 return ("seq", items) + tuple(n[2:])
             return tuple(low(x) if isinstance(x, (tuple, list)) else x for x in n)
+        if n[0] == "bin" and len(n) == 4 and n[1] == "'" and isinstance(n[3], tuple) and n[3][:2] == ("post", "~") and len(n[3]) == 3:
+            x_ = n[3][2]
+            lit_ = isinstance(x_, tuple) and ((x_[0] == "lit" and type(x_[1]) is int) or (x_[0] == "neg" and isinstance(x_[1], tuple) and x_[1][0] == "lit" and type(x_[1][1]) is int))
+            if not lit_ and isinstance(x_, tuple) and x_[0] not in ("post", "input"):
+                # 識別子・式に後置 `~` が 1 つの鍵 `xs ' i~` は、中身を鍵にして 1 つ引く(reference.md の鍵の綴りの表: `brand ' i~` は Bar)。
+                # 切り出しは字面 `xs ' 1~` と、`~` が 2 つの `xs ' i~~` だけ
+                return low(("bin", "'", n[2], ("block", x_)) + tuple(n[4:]))
         if n[0] == "bin" and len(n) == 4 and n[1] in ("'", "@"):
             key, box = (n[3], n[2]) if n[1] == "'" else (n[2], n[3])
             if isinstance(key, tuple) and key and key[0] == "id" and key[1] != "__":      # R26: 裸の名前の鍵は欄の名前(名前の表から引かない)。出せる器(List・番地)は欄を持たないので `!_`
