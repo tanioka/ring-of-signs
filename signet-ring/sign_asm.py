@@ -2296,6 +2296,8 @@ class FnGen:
     def load_list(self, n, rp, rl):
         """リスト・文字列を表す項 n の先頭の番地を rp へ、長さを rl へ。"""
         while n[0] == "block": n = n[1]
+        if n[0] == "seq" and n[1] and all(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]):
+            return self.load_nstack(n, rp, rl)
         if n[0] == "restk":
             self.prog.trap_used = True; self.prog.kind_trap = True
             self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_kind", "器が尽きた `[~xs]` の繰り返し・分けは数になる(処理系): 種類が実行時に変わるので罠")
@@ -2463,6 +2465,8 @@ class FnGen:
             vals = self.prog.str_value(n); label = self.prog.rodata_label(vals, True)
         else:
             vals = self.prog.list_values(n)
+            if vals is None and self.prog.builds(n) is not None and self.flat_build_ok(n):
+                return self.load_flat_build(n, rp, rl)
             if vals is None:
                 if self.prog.builds(n) is not None: raise AsmError("要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途中の値に直接は置けません。関数に包んで返してください。相互再帰の輪で累積を伸ばす形が、処理系に認識できなかったときもこの断りになります)")
                 raise AsmError("リスト・文字列の形がまだ出せません(字面と、それを渡された仮引数だけ)")
@@ -2470,6 +2474,105 @@ class FnGen:
         self.emit("adrp %s, %s" % (rp, label), "リストの像(.rodata)")
         self.emit("add %s, %s, :lo12:%s" % (rp, rp, label))
         emit_imm(self.lines, rl, len(vals), "長さ")
+
+    def flat_build_ok(self, n):
+        """n が、数の項だけを並べて組み立てる平らな器(`[(@a) (@b) 3]`)で、この関数の置き場に作れるか。
+        `!_` になりうる項は消えるので、消えない項が 2 個以上ある時だけ(1 個だけ残ると答えは値、全部消えると `!_`。種類が変わる)"""
+        its_ = self.prog.builds(n)
+        if not its_: return False
+        xs_ = []
+        for it_ in its_:
+            t_, x_ = self.prog.item_info(it_)
+            if t_ != "scalar": return False
+            try:
+                if self.prog.kind(x_, self.kinds) != "I": return False
+            except AsmError: return False
+            xs_.append(x_)
+        return sum(1 for x_ in xs_ if not self.mu(x_)) >= 2
+
+    def load_flat_build(self, n, rp, rl):
+        """flat_build_ok な並びを、この関数の置き場(`sub sp`)に 8 バイトずつ書く。`!_` の項は消える。関数から返すと置き場が消える(rt_alloc)"""
+        xs_ = [self.prog.item_info(it_)[1] for it_ in self.prog.builds(n)]
+        ts_ = []
+        for x_ in xs_:
+            t_ = self.tmp(); self.gen(x_); self.emit("str x0, [x29, #%d]" % self.off(t_), "組み立てる器の項"); ts_.append(t_)
+        nb_ = (len(xs_) * 8 + 15) & ~15
+        self.alloca += 1
+        emit_imm(self.lines, "x14", nb_); self.emit("sub sp, sp, x14", "組み立てる器の置き場(この関数が返るまで)")
+        self.emit("mov x9, sp"); self.emit("mov x10, #0", "書いた数")
+        self.niche()
+        for x_, t_ in zip(xs_, ts_):
+            sk_ = self.prog.label()
+            self.emit("ldr x0, [x29, #%d]" % self.off(t_))
+            if self.mu(x_): self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk_, "`!_` の項は消える")
+            self.emit("str x0, [x9, x10, lsl #3]"); self.emit("add x10, x10, #1")
+            self.lines.append("%s:" % sk_)
+        for _ in ts_: self.free()
+        self.emit("mov %s, x9" % rp); self.emit("mov %s, x10" % rl, "器の先頭と長さ")
+
+    def load_nstack(self, n, rp, rl):
+        """入れ子のリストを空白で並べて積む並び(項は ("nrow", 項, 種類))の記述子の表を、この関数の置き場(`sub sp`)に作る。
+        入れ子の項はその行の記述子を写し、リストの項は 1 行(長さ 0 なら消える)、数の項は 1 語のセルを指す長さ 1 の行(`!_` なら消える)。
+        内側は写さない(元の器を指す)。入れ子の項から 1 行も来なければ、答えは平らな器か `!_`: 他の項があれば種類が変わるので罠、無ければ `!_`。"""
+        its_ = [(it_[1], it_[2]) for it_ in n[1]]
+        slots_ = []
+        for x_, k_ in its_:                                   # 左から評価して預ける
+            if k_ in ("N", "L"):
+                a_, b_ = self.tmp(), self.tmp()
+                sv_, self.ext_ok = self.ext_ok, True
+                try: self.load_list(x_, "x9", "x10")
+                finally: self.ext_ok = sv_
+                self.emit("str x9, [x29, #%d]" % self.off(a_)); self.emit("str x10, [x29, #%d]" % self.off(b_), "積む項(%s): 番地・長さ" % k_)
+                slots_.append((k_, a_, b_))
+            else:
+                a_ = self.tmp()
+                self.gen(x_); self.emit("str x0, [x29, #%d]" % self.off(a_), "積む数の項")
+                slots_.append((k_, a_, None))
+        self.niche()
+        self.emit("mov x11, #0", "行の数"); self.emit("mov x12, #0", "入れ子の項から来た行の数"); self.emit("mov x15, #0", "数の項のセルの数")
+        for k_, a_, b_ in slots_:
+            if k_ == "N":
+                self.emit("ldr x10, [x29, #%d]" % self.off(b_)); self.emit("add x11, x11, x10"); self.emit("add x12, x12, x10")
+            elif k_ == "L":
+                self.emit("ldr x10, [x29, #%d]" % self.off(b_)); self.emit("cmp x10, #0"); self.emit("cset x14, ne"); self.emit("add x11, x11, x14", "空のリストは消える")
+            else:
+                self.emit("ldr x10, [x29, #%d]" % self.off(a_)); self.emit("cmp x10, x13"); self.emit("cset x14, ne"); self.emit("add x11, x11, x14", "`!_` の数は消える")
+                self.emit("add x15, x15, x14")
+        emp_, done_ = self.prog.label(), self.prog.label()
+        nz_ = self.prog.label()
+        self.emit("cbnz x12, %s" % nz_)
+        self.emit("cbz x11, %s" % emp_, "どの項も消えた: `!_`")
+        self.prog.trap_used = True; self.prog.kind_trap = True
+        self.emit("b .Ltrap_kind", "入れ子の項が全部空: 処理系の答えは平らな器(種類が実行時に変わる)ので罠")
+        self.lines.append("%s:" % nz_)
+        self.emit("lsl x14, x11, #4"); self.emit("add x14, x14, x15, lsl #3"); self.emit("add x14, x14, #15"); self.emit("and x14, x14, #0xfffffffffffffff0")
+        self.alloca += 1
+        self.emit("sub sp, sp, x14", "記述子の表と数のセルの置き場(この関数が返るまで)")
+        self.emit("mov x9, sp", "表の書く位置"); self.emit("add x16, sp, x11, lsl #4", "数のセルの書く位置(表の後ろ)")
+        self.emit("mov x17, sp", "表の先頭")
+        for k_, a_, b_ in slots_:
+            sk_ = self.prog.label()
+            if k_ == "N":
+                lp_ = self.prog.label()
+                self.emit("ldr x10, [x29, #%d]" % self.off(a_)); self.emit("ldr x12, [x29, #%d]" % self.off(b_))
+                self.lines.append("%s:" % lp_)
+                self.emit("cbz x12, %s" % sk_)
+                self.emit("ldp x0, x1, [x10], #16"); self.emit("stp x0, x1, [x9], #16", "入れ子の行の記述子を写す")
+                self.emit("sub x12, x12, #1"); self.emit("b %s" % lp_)
+            elif k_ == "L":
+                self.emit("ldr x0, [x29, #%d]" % self.off(a_)); self.emit("ldr x1, [x29, #%d]" % self.off(b_))
+                self.emit("cbz x1, %s" % sk_); self.emit("stp x0, x1, [x9], #16", "リストの項は 1 行")
+            else:
+                self.emit("ldr x0, [x29, #%d]" % self.off(a_)); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk_)
+                self.emit("str x0, [x16]"); self.emit("mov x1, #1"); self.emit("stp x16, x1, [x9], #16", "数の項は長さ 1 の行"); self.emit("add x16, x16, #8")
+            self.lines.append("%s:" % sk_)
+        for _ in slots_:
+            self.free()
+            if _[2] is not None: self.free()
+        self.emit("mov %s, x17" % rp); self.emit("mov %s, x11" % rl, "表と行の数"); self.emit("b %s" % done_)
+        self.lines.append("%s:" % emp_)
+        self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "`!_`")
+        self.lines.append("%s:" % done_)
 
     def gen_list_nestop(self, op, l, c, rp, rl):
         """器の入れ子の繰り返し `l ^ c`(c 個の l を並べた入れ子)と分け `l / c`(丈 ||l|| / c の群に分ける。余りは最後の群。type_system §3.2)。
@@ -2995,7 +3098,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp"):
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp") or (ll[0] == "seq" and any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1])):
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_list(l, "x9", "x10")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
@@ -3600,6 +3703,8 @@ class FnGen:
         """v が、この関数の置き場(`sub sp`)に作る器か(gen_list_rep・gen_list_nestop・lift1)。関数から返すと置き場が消える"""
         while v[0] == "block" and len(v) == 2: v = v[1]
         if v[0] == "lift1": return True
+        if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
+        if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
         return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) == "L" and self.prog.kind(v[3], self.kinds) == "I"
 
     # ---- 規則(レンジ) {start, step, end}: メモリ上に無く、3 本のレジスタで値渡し ----
@@ -7250,6 +7355,7 @@ class Program:
         if n[0] == "prod" and id(n) in getattr(self, "prod_scalar", set()): return list(n[1])      # 数だけの積 `a , b` は、並び `a b` と同じ器(V4)
         if n[0] == "prod" and id(n) in getattr(self, "prod_nest", set()): return list(n[1])        # リストの積は、リストを要素に並べた入れ子
         if n[0] != "seq" or len(n[1]) < 2: return None
+        if any(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]): return None      # 入れ子を積む並び(load_list で表を作る)
         h = n[1][0]
         if h[0] == "id" and h[1] in self.fns: return None
         if self.list_values(n) is not None: return None
@@ -8756,6 +8862,7 @@ class Program:
         if k == "nestflat": return "L"
         if k == "restz": return "I"
         if k == "restk": return self.kind(n[2], env)
+        if k == "nrow": return self.kind(n[1], env)          # 入れ子を積む並びの項(上の seq を見よ)
         if k == "prod":
             if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
             if self.list_values(n) is not None: return "L"
@@ -8793,13 +8900,41 @@ class Program:
             if self.nested_values(n) is not None:
                 self.nest_mark_lit(n)
                 return "N"
+            if n[0] == "seq" and isinstance(n[1], list) and n[1] and all(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]): return "N"
+            if n[0] == "seq" and isinstance(n[1], list) and len(n[1]) >= 2 and not any(isinstance(it_, tuple) and it_[:1] in (("post",), ("nrow",)) for it_ in n[1]):
+                # 入れ子のリストを空白で並べて積む(同じ階に揃えて積む。list_model.md §2.2): 入れ子の項はその行を、リストの項・数の項はそれぞれ 1 行
+                # (`(f 2) [5 6] 7` は [[1, 2], [1, 2], [5, 6], [7]])。`!_` の項は消える。入れ子の項が全部空なら答えは平らな器(種類が変わるので罠)
+                ks0_ = []
+                for it_ in n[1]:
+                    try: ks0_.append(self.kind(it_, env))
+                    except AsmError: ks0_.append(None)
+                if "N" in ks0_ and all(k_ in ("N", "L", "I") for k_ in ks0_) and not (n[1][0][0] == "id" and n[1][0][1] in self.fns):
+                    self.nest_mark("L")
+                    for i_, (it_, k_) in enumerate(zip(list(n[1]), ks0_)): n[1][i_] = ("nrow", it_, k_)
+                    return "N"
             if n[0] == "seq" and isinstance(n[1], list):          # 同じ階に積む(list_model.md §2.2、2026-11-20): 並置の中の List の項は平らに繋ぐ(旧の `xs~` と同じ出し方)
+                ud_ = self.__dict__.setdefault("_userpost", {})
+                if id(n) not in ud_:                              # 源に書いた後置 `~` の位置(下で平らに繋ぐ形に直す前)
+                    ud_[id(n)] = {j_ for j_, y_ in enumerate(n[1]) if isinstance(y_, tuple) and y_[:2] == ("post", "~")}
+                    self.__dict__.setdefault("_userpost_keep", []).append(n)
                 for i_, it_ in enumerate(n[1]):
                     if not (it_[0] == "post" and it_[1] == "~"):
                         try: k_ = self.kind(it_, env)
                         except AsmError: k_ = None
                         if k_ == "L" or (k_ == "G" and FLOAT_ON[0]): n[1][i_] = ("post", "~", it_)      # Float のリストも同じ(上界の見積もりが器の長さを数える)
-                        elif k_ == "N": raise AsmError("入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません")
+                        elif k_ == "N":
+                            # 前の項をもう平らに繋ぐ形(`xs~`)に直していても、入れ子の項が来たら、元の項に戻して入れ子を積む並びにする
+                            orig_ = [y_[2] if isinstance(y_, tuple) and y_[:2] == ("post", "~") else y_ for y_ in n[1]]
+                            ko_ = []
+                            for y_ in orig_:
+                                try: ko_.append(self.kind(y_, env))
+                                except AsmError: ko_.append(None)
+                            up_ = self.__dict__.setdefault("_userpost", {}).get(id(n), set())
+                            if all(z_ in ("N", "L", "I") for z_ in ko_) and not (orig_[0][0] == "id" and orig_[0][1] in self.fns) and not up_:
+                                self.nest_mark("L")
+                                for j_, (y_, z_) in enumerate(zip(orig_, ko_)): n[1][j_] = ("nrow", y_, z_)
+                                return "N"
+                            raise AsmError("入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません")
                     else:
                         try: k_ = self.kind(it_[2], env)
                         except AsmError: k_ = None
@@ -10847,6 +10982,7 @@ class Program:
                 for r in rets_(n[2][2]):
                     try:
                         bad_ = r[0] == "bin" and r[1] in ("^", "/") and self.kind(r, env_) == "N" and self.kind(r[2], env_) == "L" and self.nest_rt_ret(r, n[1]) is None      # 平らな器は写す・入れ子は記述子を置き場に書く
+                        if not bad_ and r[0] == "seq" and isinstance(r[1], list) and self.kind(r, env_) == "N" and any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in r[1]): bad_ = True      # 入れ子を積む並びの表も置き場に作る
                     except AsmError: bad_ = False
                     if bad_: raise AsmError("関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出せません(返ると置き場が消える。最上位で作ってください) [関数 %s の中]" % n[1])
         for n in self.nodes:
@@ -14573,6 +14709,79 @@ def struct_split_(nodes):
     return out_
 
 SPREAD_INLINE = [False]                                # 器の裸の口への渡しで断った時だけ True: 名前の付いた整数の字面の器を、呼びの実引数の所で要素に書き開く
+NEST_INLINE = [False]                                  # 関数の置き場に作る器を返す形で断った時だけ True: 1 つの式を本体にした関数を、数の実引数の呼びの所で書き開く
+
+def inline_nest_ret(nodes):
+    """本体が 1 つの式(枝・中の定義・自分への呼びが無い)の関数を、実引数が全部数と分かる式(字面・メモリの読み・数の字面の名前と、その算術)の呼びの所で、
+    仮引数を実引数に置き換えて書き開く。関数の置き場に作る器(繰り返し・分け・入れ子を積む並び)を返す関数は返ると置き場が消えるので、
+    呼ぶ側の置き場に作る(`f : n ? [1 2] ^ n` の `(f (@a)) (f 3)`)。実引数は数なので、器を口へ撒く読み(R142)・`!_` が消える読み(R83)は起きない
+    (メモリの読みは `!_` を返さない語として扱う。出す側のほかの呼びと同じ)"""
+    def unb(x):
+        while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
+        return x
+    intdefs = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and unb(nd[2])[:1] == ("lit",) and type(unb(nd[2])[1]) is int and len(unb(nd[2])) == 2}
+    def kinds_(x, acc):
+        if isinstance(x, list):
+            for y in x: kinds_(y, acc)
+        elif isinstance(x, tuple) and x:
+            acc.add(x[0])
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): kinds_(y, acc)
+        return acc
+    def ids_(x, acc):
+        if isinstance(x, list):
+            for y in x: ids_(y, acc)
+        elif isinstance(x, tuple) and x:
+            if x[0] == "id" and len(x) == 2: acc.add(x[1])
+            for y in x[1:]:
+                if isinstance(y, (tuple, list)): ids_(y, acc)
+        return acc
+    cand = {}
+    for nd in nodes:
+        def pk_(q):                                      # 口の形: 名前("n")か、残りだけを受ける括り `[~xs]`("r")
+            if isinstance(q, tuple) and len(q) >= 2 and q[0] == "name" and (len(q) < 3 or q[2] is None): return ("n", q[1])
+            if isinstance(q, tuple) and len(q) == 5 and q[0] == "destr" and q[1] == [] and isinstance(q[2], str) and not q[3] and not q[4]: return ("r", q[2])
+            return None
+        if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and isinstance(nd[2][1], list) and nd[2][1] \
+                and all(pk_(q) is not None for q in nd[2][1]):
+            b_ = nd[2][2]
+            if kinds_(b_, set()) & {"lam", "def", "cases", "branch", "match", "write", "print", "dev", "input", "post", "hole"}: continue
+            if nd[1] in ids_(b_, set()): continue
+            cand[nd[1]] = ([pk_(q) for q in nd[2][1]], b_)
+    def intish(a):
+        a = unb(a)
+        if not isinstance(a, tuple) or not a: return False
+        if a[0] == "lit": return type(a[1]) is int and len(a) == 2
+        if a[0] == "neg": return intish(a[1])
+        if a[0] == "input": return isinstance(a[1], tuple) and unb(a[1])[:1] == ("lit",)
+        if a[0] == "id": return a[1] in intdefs
+        if a[0] == "bin" and len(a) == 4 and a[1] in ("+", "-", "*"): return intish(a[2]) and intish(a[3])
+        return False
+    def sub(x, env):
+        if isinstance(x, list): return [sub(y, env) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        if x[0] == "id" and len(x) == 2 and x[1] in env: return ("block", env[x[1]])
+        return tuple(sub(y, env) if isinstance(y, (tuple, list)) else y for y in x)
+    ch = [False]
+    def w(x, cur):
+        if isinstance(x, list): return [w(y, cur) for y in x]
+        if not isinstance(x, tuple) or not x: return x
+        x = tuple(w(y, cur) if isinstance(y, (tuple, list)) else y for y in x)
+        if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in cand and unb(x[1][0])[1] != cur:
+            ps_, b_ = cand[unb(x[1][0])[1]]
+            def argok_(pk, a_):
+                if pk[0] == "n": return intish(a_)
+                u_ = unb(a_)                                   # `[~xs]` には数の並び(2 個以上)の字面の器: xs は器そのもの
+                return u_[0] == "seq" and isinstance(u_[1], list) and len(u_[1]) >= 2 and all(intish(y_) for y_ in u_[1]) and not (unb(u_[1][0])[:1] == ("id",) and unb(u_[1][0])[1] in cand)
+            if len(x[1]) - 1 == len(ps_) and all(argok_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])):
+                ch[0] = True
+                return ("block", sub(b_, {pk[1]: a_ for pk, a_ in zip(ps_, x[1][1:])}))
+        return x
+    out = []
+    for nd in nodes:
+        if nd[0] == "def": out.append(("def", nd[1], w(nd[2], nd[1])) + tuple(nd[3:]))
+        else: out.append(w(nd, None))
+    return out if ch[0] else nodes
 
 def spread_inline_(nodes):
     """呼びの実引数にある、名前の付いた整数の字面の器(`la : 100 7 -5`)を要素に書き開く(`gf la z` → `gf 100 7 -5 z`)。
@@ -16918,6 +17127,11 @@ def strict_lower(nodes, comp_only=False):
                 # 識別子・式に後置 `~` が 1 つの鍵 `xs ' i~` は、中身を鍵にして 1 つ引く(reference.md の鍵の綴りの表: `brand ' i~` は Bar)。
                 # 切り出しは字面 `xs ' 1~` と、`~` が 2 つの `xs ' i~~` だけ
                 return low(("bin", "'", n[2], ("block", x_)) + tuple(n[4:]))
+        if n[0] == "bin" and len(n) == 4 and n[1] == "/":
+            l_, c_ = unb(n[2]), unb(n[3])
+            if l_[0] == "seq" and len(l_[1]) >= 2 and all(unb(y_)[:1] == ("lit",) and type(unb(y_)[1]) is int and len(unb(y_)) == 2 for y_ in l_[1]) \
+                    and c_[:1] == ("lit",) and type(c_[1]) is int and len(c_) == 2 and 0 < len(l_[1]) < c_[1]:
+                return low(n[2])                               # 字面の器を長さより大きい数で分ける: 丈が 0 で、答えは元の器(type_system §3.2。処理系も同じ)
         if n[0] == "bin" and len(n) == 4 and n[1] in ("'", "@"):
             key, box = (n[3], n[2]) if n[1] == "'" else (n[2], n[3])
             if isinstance(key, tuple) and key and key[0] == "id" and key[1] != "__":      # R26: 裸の名前の鍵は欄の名前(名前の表から引かない)。出せる器(List・番地)は欄を持たないので `!_`
@@ -17301,6 +17515,7 @@ def main(argv):
         except Exception: lay_ = None
         LAYER[0] = lay_
         def lower_all_(ns_):
+            if NEST_INLINE[0]: ns_ = inline_nest_ret(ns_)
             ns_ = pure_stack_fold(ns_) or ns_                  # 字面だけの積・分け・繰り返しは、読んだままの木で処理系に解かせる(後の段が括りを足す前に)
             ns_ = pre_lower(ns_, lay_)
             ns_ = key_lower(ns_)
@@ -17339,6 +17554,17 @@ def main(argv):
             finally: STRUCT_SPLIT[0] = False
             if r_ == 0:
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=sys.stderr)
+                return 0
+        if not NEST_INLINE[0] and not FOLD_ALL[0] and "関数から返す器を、その関数の置き場に作る形" in str(e):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
+            import io, contextlib
+            buf_ = io.StringIO(); NEST_INLINE[0] = True
+            try:
+                with contextlib.redirect_stderr(buf_): r_ = main(argv)
+            except (KeyboardInterrupt, SystemExit): raise
+            except BaseException: r_ = 1
+            finally: NEST_INLINE[0] = False
+            if r_ == 0:
+                print("information: %s: 器を返す関数を、数の実引数の呼びの所で書き開いて出しました" % path, file=sys.stderr)
                 return 0
         if not SPREAD_INLINE[0] and not FOLD_ALL[0] and "器から前から要素を取る読み" in str(e):      # 器を裸の口へ渡す形で断ったら、名前の付いた字面の器を要素に書き開いて出し直す
             import io, contextlib
