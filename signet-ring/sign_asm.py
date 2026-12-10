@@ -4464,7 +4464,7 @@ class FnGen:
                         if k2 not in ("L", "N"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
                         self.prog.check_spread(x2, inner)
                     sub.append((t2, x2))
-                if any(self.strip(x) == ("id", "__") for t, x in sub) and all(t == "scalar" and (self.strip(x) == ("id", "__") or self.strip(x)[0] == "lit" and isinstance(self.strip(x)[1], int)) for t, x in sub):
+                if any(self.strip(x) == ("id", "__") for t, x in sub) and all(t == "scalar" and (self.strip(x) == ("id", "__") or self.strip(x)[0] == "lit" and isinstance(self.strip(x)[1], int) or self.prog.kind(self.strip(x), self.kinds) == "I" and not self.mu(x)) for t, x in sub):
                     sub = [(t, x) for t, x in sub if self.strip(x) != ("id", "__")]      # 字面の要素と `__` だけの器(`~5`・積の Int の因子): `__` は消え、残る字面で器の長さが決まる(要素1つでも器)
                 if any(t == "scalar" and self.mu(x) for t, x in sub) and sum(1 for t, x in sub if t == "scalar" and not self.mu(x)) < 2:
                     raise AsmError("入れ子の内側の要素が `__` になりうる形は、`__` にならない要素が 2 個以上あるときだけ出せます(全部が消えると内側が `__` に、1 個だけ残ると内側が Int になり、入れ子の種類が実行時に変わる)")
@@ -8928,11 +8928,12 @@ class Program:
             def ilit_(y):
                 while y[0] == "block" and len(y) == 2: y = y[1]
                 return y[0] == "lit" and isinstance(y[1], int) and not isinstance(y[1], bool) or y[0] == "neg" and y[1][0] == "lit" and isinstance(y[1][1], int)
-            if ks_ and len(ks_) >= 2 and "L" in ks_ and all(k_ == "L" or (k_ == "I" and ilit_(y)) for k_, y in zip(ks_, n[1])):
+            if ks_ and len(ks_) >= 2 and "L" in ks_ and all(k_ == "L" or (k_ == "I" and (ilit_(y) or not self.maybe(y))) for k_, y in zip(ks_, n[1])):
+                # 数の因子は要素 1 つのリスト(処理系: `x , [2 3]` は [[1], [2, 3]])。`!_` にならない式だけ(`!_` の因子は消えて行が減る)
                 for i_, (k_, y) in enumerate(zip(ks_, n[1])):      # Int の字面の因子は要素1つのリスト(`(f 1) , 9` は [[..] [9]])
                     if k_ == "I":
                         while y[0] == "block" and len(y) == 2: y = y[1]
-                        if y[0] == "neg": y = ("lit", -y[1][1])
+                        if y[0] == "neg" and y[1][0] == "lit": y = ("lit", -y[1][1])
                         n[1][i_] = ("seq", [y, ("id", "__")])
                 ks_ = [self.kind(y, env) for y in n[1]]
             if ks_ and len(ks_) >= 2 and all(k_ == "L" for k_ in ks_):
@@ -9443,8 +9444,9 @@ class Program:
                 if self.kind(n, env_) == "D": return self.maybe(n[2]) and self.maybe(n[3])      # Float の算術は溢れない(inf): `!_` の項は消えるだけ
             except AsmError: pass
         if k == "input":
-            if getattr(self, "uint_on", False): return False      # UInt を使うプログラムの読み: 64 ビットは全部値(§5.8 データの側から `!_` は来ない。Int の niche のビットはインタープリタが UInt で読む)
-            return True                     # 読んだ 64 ビットがたまたま __ の型(印)かもしれない
+            # メモリの読みは `!_` にならない: 処理系はメモリに値を置き、`!_` を書いても書かれない(`0x10000 # (1 < 0)` の後の `@0x10000` は 0)。
+            # Int の niche のビット(-2^63)は --strict の Int の値域の外で、Sign の書きからは置けない(番地・UInt の語として置いた物は、処理系も値として読む)
+            return False
         if k == "bin" and getattr(self, "uint_on", False) and n[1] in ("+", "-", "*", "&&", "||", ";;", "<<", ">>", "^", "/", "%") and self.dom(n, self.cur_fn) == "U":      # 域は左が決める(左が読んだ語なら相手が決める)
             op, l, r = n[1], n[2], n[3]
             if op in ("+", "-", "*", "&&", "||", ";;"): return self.maybe(l) and self.maybe(r)        # UInt の環の演算は `!_` を作らない(回る。integer_overflow.md §1)
