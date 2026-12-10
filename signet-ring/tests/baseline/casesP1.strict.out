@@ -1477,7 +1477,7 @@ ot7: strict=[[1, 2], [5, 6], [1], [8]] default=[[1, 2], [5, 6], [1], [8]] sasm=[
 ot8: strict=3            default=3            sasm=3             
 ot9: strict=[7]          default=[7]          sasm=[7]           
 ot10: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
-ot11: strict=[[1, 2], [3, 4], [5, 6]] default=[[1, 2], [3, 4], [5, 6]] sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+ot11: strict=[[1, 2], [3, 4], [5, 6]] default=[[1, 2], [3, 4], [5, 6]] sasm=[[1, 2], [3, 4], [5, 6]]
 ot12: strict=[[1, 2], [3, 4], [5]] default=[[1, 2], [3, 4], [5]] sasm=[[1, 2], [3, 4], [5]]
 ot13: strict=[[5], [1, 2], [3, 4], [7]] default=[[5], [1, 2], [3, 4], [7]] sasm=[[5], [1, 2], [3, 4], [7]]
 ot14: strict=[[1, 2], [3, 4], [9]] default=[[1, 2], [3, 4], [9]] sasm=[[1, 2], [3, 4], [9]]
@@ -1502,7 +1502,7 @@ ot32: strict=3            default=3            sasm=ASMERR t.sn: 出せません
 ot33: strict=[[1, 2], [3, 4], [5]] default=[[1, 2], [3, 4], [5]] sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
 ot34: strict=[[1, 2], [3, 4], [5], [1, 2], [3, 4], [0], [1]] default=[[1, 2], [3, 4], [5], [1, 2], [3, 4], [0], [1]] sasm=ASMERR t.sn: 出せません: 関数から返す器を、その関数の置き場に作る形(器の繰り返し・分け、数を器に持ち上げた物)はまだ出  <<<
 ot35: strict=[5]          default=[5]          sasm=ASMERR t.sn: 出せません: 入れ子のリストを空白で並べて積む形(同じ階に揃えて積む)はまだ出せません   <<<
-ot36: strict=[[1], [2, 3]] default=[[1], [2, 3]] sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+ot36: strict=[[1], [2, 3]] default=[[1], [2, 3]] sasm=[[1], [2, 3]] 
 ot37: strict=[[1], [2], [5, 6], [9]] default=[[1], [2], [5, 6], [9]] sasm=[[1], [2], [5, 6], [9]]
 ot38: strict=2            default=2            sasm=2             
 ot39: strict=2            default=2            sasm=2             
@@ -1521,13 +1521,13 @@ os8: strict=!_           default=!_           sasm=!_
 os9: strict=3            default=3            sasm=3             
 os10: strict=[2, 3, 4]    default=[2, 3, 4]    sasm=[2, 3, 4]     
 os11: strict=2            default=2            sasm=2             
-os12: strict=[1, 2]       default=[1, 2]       sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+os12: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 os13: strict=5            default=5            sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs) [関数 f の中]   <<<
 os14: strict=7            default=7            sasm=7             
 os15: strict=3            default=3            sasm=3             
 os16: strict=!_           default=!_           sasm=!_            
-os17: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
-os18: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
+os17: strict=!_           default=!_           sasm=!_            
+os18: strict=!_           default=!_           sasm=!_            
 os19: strict=!_           default=!_           sasm=!_            
 os20: strict=!_           default=!_           sasm=!_            
 pm01: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
