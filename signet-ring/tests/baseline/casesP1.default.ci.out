@@ -1321,7 +1321,7 @@ oy52: strict=4            default=4            sasm=4
 oy53: strict=4            default=4            sasm=4             
 oy54: strict=5            default=5            sasm=5             
 oy55: strict=!_           default=!_           sasm=!_            
-oy56: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: リスト・文字列・文字を値として使う形(返す・足す・比べる)はまだ出せません。出せるのは要素の取  <<<
+oy56: strict=!_           default=!_           sasm=!_            
 oy57: strict=5            default=5            sasm=5             
 oy58: strict=!_           default=!_           sasm=!_            
 oy59: strict=5            default=5            sasm=5             
@@ -1561,3 +1561,16 @@ ds01: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]
 ds02: strict=[[1], [2], [3]] default=[[1], [2], [3]] sasm=[[1], [2], [3]]
 ds03: strict=-5           default=-5           sasm=-5            
 ds04: strict=2            default=2            sasm=2             
+tr01: strict=`abab`       default=`abab`       sasm=`abab`        
+tr02: strict=!_           default=!_           sasm=!_            
+tr03: strict=!_           default=!_           sasm=!_            
+tr04: strict=6            default=6            sasm=6             
+tr05: strict=\b           default=\b           sasm=\b            
+tr06: strict=\b           default=\b           sasm=\b            
+tr07: strict=6            default=6            sasm=6             
+tr08: strict=`gg`         default=`gg`         sasm=`gg`          
+tr09: strict=!_           default=!_           sasm=!_            
+tr10: strict=`abab`       default=`abab`       sasm=`abab`        
+tr11: strict=`abab`       default=`abab`       sasm=`abab`        
+tr12: strict=[5, 5, 5]    default=[5, 5, 5]    sasm=[5, 5, 5]     
+tr13: strict=[[5, 5], [5, 5], [5]] default=[[5, 5], [5, 5], [5]] sasm=[[5, 5], [5, 5], [5]]

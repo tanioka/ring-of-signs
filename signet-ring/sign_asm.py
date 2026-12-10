@@ -2405,6 +2405,8 @@ class FnGen:
             return
         if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_rep(n[2], n[3], rp, rl)
+        if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
+            return self.gen_list_rep(n[2], n[3], rp, rl, byte=True)
         if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
         if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
@@ -2707,7 +2709,7 @@ class FnGen:
         self.lines.append("%s:" % fail); self.unit_result("N")
         self.lines.append("%s:" % done)
 
-    def gen_list_rep(self, l, c, rp, rl):
+    def gen_list_rep(self, l, c, rp, rl, byte=False):
         """器の繰り返し `l * c`(type_system: `s * n`、インタープリタの binop の a * b)。答えの長さ ||l|| × c は実行時に決まるので、
         この関数の置き場に `sub sp` で取って写す(関数が返るまで生きる)。c が `!_` なら l のまま(Int の `!_` は単位元)、c が 0 以下・l が空なら空(`!_`)。
         `!_` の要素もそのまま写す(インタープリタと同じ)。5000 万要素を超える器は、インタープリタはエラーで止まる(実装の守り)。
@@ -2730,12 +2732,15 @@ class FnGen:
         emit_imm(self.lines, "x14", 50000000)
         self.emit("udiv x11, x14, x10"); self.emit("cmp x0, x11"); self.emit("b.hi %s" % empty_, "大きすぎる(5000 万要素を超える)器は作らない(`!_`)")
         self.emit("mul x11, x10, x0", "長さ = ||器|| × 回数")
-        self.emit("lsl x12, x11, #3"); self.emit("add x12, x12, #15"); self.emit("and x12, x12, #0xfffffffffffffff0")
+        if byte: self.emit("add x12, x11, #15", "文字列: 1 文字 1 バイト")
+        else: self.emit("lsl x12, x11, #3"); self.emit("add x12, x12, #15")
+        self.emit("and x12, x12, #0xfffffffffffffff0")
         self.emit("sub sp, sp, x12", "答えの置き場(この関数が返るまで)"); self.emit("mov x12, sp")
         self.emit("mov x14, #0"); self.emit("mov x16, #0")
         self.lines.append("%s:" % loop_)
         self.emit("cmp x14, x11"); self.emit("b.hs %s" % end_)
-        self.emit("ldr x13, [x9, x16, lsl #3]"); self.emit("str x13, [x12, x14, lsl #3]")
+        if byte: self.emit("ldrb w13, [x9, x16]"); self.emit("strb w13, [x12, x14]")
+        else: self.emit("ldr x13, [x9, x16, lsl #3]"); self.emit("str x13, [x12, x14, lsl #3]")
         self.emit("add x14, x14, #1"); self.emit("add x16, x16, #1"); self.emit("cmp x16, x10"); self.emit("b.lo %s" % loop_)
         self.emit("mov x16, #0"); self.emit("b %s" % loop_)
         self.lines.append("%s:" % end_)
@@ -3761,6 +3766,7 @@ class FnGen:
         if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
         if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
         if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
+        if v[0] == "bin" and v[1] == "*" and self.prog.kind(v[2], self.kinds) == "S" and self.prog.kind(v[3], self.kinds) == "I": return True      # 文字列の繰り返し
         return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) == "L" and self.prog.kind(v[3], self.kinds) == "I"
 
     # ---- 規則(レンジ) {start, step, end}: メモリ上に無く、3 本のレジスタで値渡し ----
@@ -8879,6 +8885,7 @@ class Program:
                 if x is not None and self.kind(x, env) not in ("I", "?"): raise AsmError("規則の端点・歩幅は Int だけです")
             return "R"
         if k == "bin" and n[1] == "*" and self.str_value(n) is not None: return "S"      # Char * 定数 Int
+        if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "S" and self.kind(n[3], env) in ("I", "?"): return "S"      # 文字列の繰り返し(回数が実行時。gen_list_rep のバイトの写し)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "L"     # 器の繰り返し(実行時に置き場を取る。gen_list_rep)。`!_` が消えて 1 つ残る並び(collapsible)は値として掛ける
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):
             return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
@@ -17687,7 +17694,7 @@ def main(argv):
             if r_ == 0:
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=sys.stderr)
                 return 0
-        if not NEST_INLINE[0] and not FOLD_ALL[0] and "関数から返す器を、その関数の置き場に作る形" in str(e):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
+        if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
             import io, contextlib
             buf_ = io.StringIO(); NEST_INLINE[0] = True
             try:
