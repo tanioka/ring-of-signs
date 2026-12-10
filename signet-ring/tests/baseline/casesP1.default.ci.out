@@ -1530,3 +1530,10 @@ os17: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません
 os18: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: まだ出せない形です(abs)   <<<
 os19: strict=!_           default=!_           sasm=!_            
 os20: strict=!_           default=!_           sasm=!_            
+pm01: strict=[[1], [2, 3], [4]] default=[[1], [2, 3], [4]] sasm=[[1], [2, 3], [4]]
+pm02: strict=2            default=2            sasm=2             
+pm03: strict=[1]          default=[1]          sasm=[1]           
+pm04: strict=[7]          default=[7]          sasm=[7]           
+pm05: strict=[0, 5]       default=[0, 5]       sasm=[0, 5]        
+pm06: strict=[0, 2, 3]    default=[0, 2, 3]    sasm=[0, 2, 3]     
+pm07: strict=[[3], [1, 2], [9]] default=[[3], [1, 2], [9]] sasm=[[3], [1, 2], [9]]
