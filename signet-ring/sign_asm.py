@@ -2308,6 +2308,15 @@ class FnGen:
         if n[0] == "seq" and n[1] and all(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]):
             return self.load_nstack(n, rp, rl)
         if n[0] == "rslice": return self.load_rslice(n, rp, rl)
+        if n[0] == "ntail":                                   # `xs ' -k~`(長さが実行時): 長さ L ≥ k なら L - k 番目からの視点、足りなければ `!_`(長さ 0)
+            self.load_list(n[1], "x9", "x10")
+            ok_ = self.prog.label()
+            self.emit("mov x14, #%d" % n[2]) if n[2] < 65536 else emit_imm(self.lines, "x14", n[2])
+            self.emit("subs x15, x10, x14", "始まり = 長さ - k"); self.emit("b.ge %s" % ok_)
+            self.emit("mov x14, #0"); self.emit("mov x15, #0", "足りない: `!_`")
+            self.lines.append("%s:" % ok_)
+            self.emit("add %s, x9, x15, lsl #3" % rp); self.emit("mov %s, x14" % rl, "末尾の視点")
+            return
         if n[0] == "restk":
             self.prog.trap_used = True; self.prog.kind_trap = True
             self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_kind", "器が尽きた `[~xs]` の繰り返し・分けは数になる(処理系): 種類が実行時に変わるので罠")
@@ -3104,7 +3113,7 @@ class FnGen:
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = l
         while ll[0] == "block": ll = ll[1]
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp", "rslice", "rtail") or (ll[0] == "seq" and (any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1]) or self.prog.builds(ll) is not None)):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp", "rslice", "ntail") or (ll[0] == "seq" and (any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1]) or self.prog.builds(ll) is not None)):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             o, self.ext_ok = self.ext_ok, True
             try: self.load_list(l, "x9", "x10")
@@ -3143,7 +3152,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp", "rslice") or (ll[0] == "seq" and (any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1]) or self.prog.builds(ll) is not None)):
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp", "rslice", "ntail") or (ll[0] == "seq" and (any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1]) or self.prog.builds(ll) is not None)):
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_list(l, "x9", "x10")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
@@ -3750,6 +3759,7 @@ class FnGen:
         if v[0] == "lift1": return True
         if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
         if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
+        if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
         if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
         return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) == "L" and self.prog.kind(v[3], self.kinds) == "I"
 
@@ -8909,6 +8919,10 @@ class Program:
         if k == "restz": return "I"
         if k == "restk": return self.kind(n[2], env)
         if k == "nrow": return self.kind(n[1], env)          # 入れ子を積む並びの項(上の seq を見よ)
+        if k == "ntail":
+            k_ = self.kind(n[1], env)
+            if k_ not in ("L", "?"): raise AsmError("末尾の切り出しの始まりが負の形は、器の長さが出す時に分かる時だけ出せます(長さが実行時に決まるのは数のリストだけ)")
+            return k_
         if k == "rslice":
             k_ = self.kind(n[1], env)
             if k_ not in ("L", "G"): raise AsmError("端が実行時の数のスライスは、数のリストだけ出せます")
@@ -9423,13 +9437,21 @@ class Program:
         if k == "dyn": return self.maybe(n[2])
         if k == "lit": return False
         if k == "promo": return self.maybe(n[1])
-        if k in ("neg", "abs"): return self.maybe(n[1])
+        if k == "abs":                                  # 器(リスト・規則・文字列・入れ子)の絶対値は `!_`(gen の abs)
+            try:
+                cf_ = self.cur_fn
+                env_ = dict(zip(self.fns[cf_], self.pkind.get(cf_, []))) if cf_ in self.fns and hasattr(self, "pkind") else {}
+                if self.kind(n[1], env_) not in ("I", "D", "U"): return True
+            except AsmError: return True
+            return self.maybe(n[1])
+        if k == "neg": return self.maybe(n[1])
         if k == "ordc": return True                     # 文字の `!_`(U+0000)は `!_`
         if k == "bnot": return True                     # INT64_MAX の反転は `!_`(V5)
         if k == "restz": return True                    # 器と Int の算術の `!_` になりうる
         if k == "seq" and isinstance(n[1], list) and n[1] and n[1][0][:1] == ("id",) and n[1][0][1] in self.fns and len(n[1]) - 1 < len(self.fns[n[1][0][1]]):
             return True                                 # 口より少ない呼び(部分適用)の値は `!_`(R125)
         if k == "unwrap1": return True                  # 長さが1でなければ `!_`
+        if k == "ntail": return True                    # 長さが足りなければ `!_`
         if k == "id":
             if n[1] == "__" or n[1] in self.maybe_ids: return True
             if (self.cur_fn, n[1]) in DESTR_REST: return True      # `[~xs]` の仮の名前: 器が尽きて 0 個でも本体は走るので `!_` になりうる
@@ -11764,6 +11786,28 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
         raise
 
 
+def ntail_rewrite(nodes):
+    """`xs ' -k~`(k は正の字面。長さが出す時に分からない器)を ("ntail", xs, k) へ: 長さ L が k 以上なら L - k 番目から終わりまでの視点、
+    足りなければ `!_`(処理系: `[4 5 6] ' -1~` は [6]、`' -4~` は `!_`)。変えた所が無ければ None"""
+    ch_ = [False]
+    def low(n):
+        if isinstance(n, list): return [low(y) for y in n]
+        if not isinstance(n, tuple) or not n or not isinstance(n[0], str): return n
+        if n[0] == "bin" and len(n) == 4 and n[1] == "'":
+            k_ = n[3]
+            if k_[0] == "post" and k_[1] == "~" and len(k_) == 3:
+                a_ = k_[2]
+                v_ = None
+                if a_[:1] == ("neg",) and a_[1][:1] == ("lit",) and type(a_[1][1]) is int and len(a_[1]) == 2: v_ = a_[1][1]
+                elif a_[:1] == ("lit",) and type(a_[1]) is int and len(a_) == 2 and a_[1] < 0: v_ = -a_[1]
+                if v_ is not None and v_ > 0:
+                    ch_[0] = True
+                    return ("ntail", low(n[2]), v_)
+        return tuple(low(y) if isinstance(y, (tuple, list)) else y for y in n)
+    out_ = low(nodes)
+    return out_ if ch_[0] else None
+
+
 def _generate_loop(nodes, target, source, real_dev, fps):
     global LAST_INFOS
     done_ = set(); ROOT_TEXT[0] = None; DEFUNCED[0] = False; SPREAD_DONE[0] = False
@@ -11783,6 +11827,10 @@ def _generate_loop(nodes, target, source, real_dev, fps):
                 done_.add("shortsplit")              # 仮引数がどの呼びでも同じ字面なら字面に置いてから、丈が 0 の器の分けを元の器に畳む
                 c_ = const_param_fold(splice_float_lit_args(nodes, need_float=False))
                 nn_ = short_split_fold(c_ if c_ is not None else nodes)
+                if nn_ is not None: nodes = nn_; continue
+            if "末尾の切り出しの始まりが負の形は" in str(e) and "ntail" not in done_:
+                done_.add("ntail")
+                nn_ = ntail_rewrite(nodes)
                 if nn_ is not None: nodes = nn_; continue
             if ("値が字面でない定義" in str(e) or "まだ出せない識別子" in str(e)) and "idfold" not in done_:
                 done_.add("idfold")

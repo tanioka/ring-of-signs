@@ -1537,3 +1537,14 @@ pm04: strict=[7]          default=[7]          sasm=[7]
 pm05: strict=[0, 5]       default=[0, 5]       sasm=[0, 5]        
 pm06: strict=[0, 2, 3]    default=[0, 2, 3]    sasm=[0, 2, 3]     
 pm07: strict=[[3], [1, 2], [9]] default=[[3], [1, 2], [9]] sasm=[[3], [1, 2], [9]]
+nt01: strict=[6]          default=[6]          sasm=[6]           
+nt02: strict=[6]          default=[6]          sasm=[6]           
+nt03: strict=[5, 6]       default=[5, 6]       sasm=[5, 6]        
+nt04: strict=!_           default=!_           sasm=!_            
+nt05: strict=6            default=6            sasm=6             
+nt06: strict=2            default=2            sasm=2             
+nt07: strict=[4]          default=[4]          sasm=[4]           
+ab01: strict=1            default=1            sasm=1             
+ab02: strict=1            default=1            sasm=1             
+ab03: strict=1            default=1            sasm=1             
+ab04: strict=5            default=5            sasm=5             
