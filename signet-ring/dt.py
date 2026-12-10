@@ -30,7 +30,7 @@ def interp(src, strict):
         if S.is_unit(v): return "!_"
         return S.show(v)
     except BaseException as e: return "ERR " + str(e)[:50].replace("\n", " ")
-S0 = {}; W0 = {}; TK = {}
+S0 = {}; W0 = {}; TK = {}; RR = {}
 def asm(src, strict):
     open('t.sn', 'w').write(src)
     cmd = ['python3', 'sign_interp.py', '--asm'] + (['--strict'] if strict else []) + (['--via-sir'] if VIA_SIR else []) + (['--charset=utf32'] if needs_utf32(src) else [])
@@ -56,6 +56,10 @@ def asm(src, strict):
     if mf and "// FLAGGED:" in r.stdout and int(m.group(3)) == 1 and int(mf.group(1)) == 1: x = int(mf.group(2))      # 旗つきの長さ1の器: 処理系は値(印字も要素を出す)
     mk = re.search(r"// TOPKIND: (\S+)", r.stdout); mx1 = re.search(r" x1=(\d+)", e.stdout)
     TK[(src, strict)] = mk.group(1) if mk else None      # 根の答えの種類(要素 1 個の Float のリストの表示を見分ける: flist1ok)
+    if mk and mk.group(1) == "R":                        # 規則の答え {x0 = start, x1 = step, x2 = end}(listchk が要素を `' k` で 1 つずつ引かずに比べる)
+        mr_ = re.search(r" x1=(-?\d+)", e.stdout)
+        sg_ = lambda v: v - (1 << 64) if v >= (1 << 63) else v
+        if mr_: RR[(src, strict)] = (sg_(int(m.group(2)) & ((1 << 64) - 1)), sg_(int(mr_.group(1)) & ((1 << 64) - 1)), sg_(int(m.group(3)) & ((1 << 64) - 1)))
     mf0 = re.search(r" f0=(\d+)", e.stdout)
     if "_neon_" in r.stdout and mf0 and "\n.LN" in r.stdout and re.search(r"_neon_\S+_F\S*:", r.stdout) is None or False: pass
     if "_neon_" in r.stdout and mf0 and re.search(r"bl _neon_\S+\n\tldp x29, x30", r.stdout):      # NEON の道の Float の答え: d0(x0 は `!_` の旗)
@@ -119,6 +123,11 @@ def main_():                                                  # CLI と同じ大
             except Exception: return None
             if not isinstance(vals, list) or not all(isinstance(v, int) or v == 'F' or v is None for v in vals): return None
             if all(isinstance(v, int) for v in vals) and W0.get((src, strict)) == vals: return iv      # 答えの番地の x1 語がリストそのもの(印字と同じ所を見る)
+            r_ = RR.get((src, strict))
+            if r_ is not None and all(isinstance(v, int) for v in vals) and r_[1] != 0:      # 規則の答え: start・step・end から要素を作って比べる(等比 {a, 0, k} は数えない)
+                st_, sp_, en_ = r_
+                n_ = (en_ - st_) // sp_ + 1 if (en_ - st_) * sp_ >= 0 else 0
+                if 0 <= n_ <= 10 ** 7 and n_ == len(vals) and all(v == st_ + sp_ * i_ for i_, v in enumerate(vals)): return iv
             M_ = (1 << 64) - 1
             if all(isinstance(v, int) for v in vals) and any(v >= (1 << 63) for v in vals) and W0.get((src, strict)) is not None \
                     and len(W0[(src, strict)]) == len(vals) and all((w_ & M_) == (v & M_) for w_, v in zip(W0[(src, strict)], vals)): return iv      # UInt の要素(2^63 以上)は語のビット列で比べる

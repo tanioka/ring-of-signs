@@ -1423,3 +1423,6 @@ ov13: strict=4            default=4            sasm=ASMERR t.sn: 出せません
 ov14: strict=4            default=4            sasm=ASMERR t.sn: 出せません: まだ出せない形です(post) [関数 g の中]   <<<
 ov15: strict=4            default=4            sasm=4             
 ov16: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+or1: strict=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] default=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1] sasm=[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]
+or2: strict=[1, 4, 7, 10, 13, 16, 19] default=[1, 4, 7, 10, 13, 16, 19] sasm=[1, 4, 7, 10, 13, 16, 19]
+or3: strict=[3, 2]       default=[3, 2]       sasm=[3, 2]        
