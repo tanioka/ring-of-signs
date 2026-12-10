@@ -1296,6 +1296,15 @@ class FnGen:
             self.emit("cmp x0, #0"); self.emit("cneg x0, x0, lt", "負なら符号を反す")
             self.lines.append("%s:" % done)
             return
+        if k == "abs" and not self.coll(n[1]):
+            try: ka_ = self.prog.kind(n[1], self.kinds)
+            except AsmError: ka_ = None
+            if ka_ in ("L", "R", "S", "N", "G"):
+                # 器(リスト・規則・文字列・入れ子)の絶対値は数でないので `!_`(処理系: `abs(v) if is_num(v) else UNIT`。長さ 1 の器も器)。中の効果は先に出す
+                if not self.prog.effect_free(n[1]):
+                    if ka_ == "R": self.load_rule(n[1], "x0", "x1", "x2")
+                    else: self.load_list(n[1], "x9", "x10")
+                self.niche(); self.emit("mov x0, x13", "器の絶対値は `!_`"); return
         if k == "neg":
             self.gen(n[1])
             if self.mu(n[1]):
@@ -2298,6 +2307,7 @@ class FnGen:
         while n[0] == "block": n = n[1]
         if n[0] == "seq" and n[1] and all(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]):
             return self.load_nstack(n, rp, rl)
+        if n[0] == "rslice": return self.load_rslice(n, rp, rl)
         if n[0] == "restk":
             self.prog.trap_used = True; self.prog.kind_trap = True
             self.gen(n[1]); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq .Ltrap_kind", "器が尽きた `[~xs]` の繰り返し・分けは数になる(処理系): 種類が実行時に変わるので罠")
@@ -2509,6 +2519,41 @@ class FnGen:
             self.lines.append("%s:" % sk_)
         for _ in ts_: self.free()
         self.emit("mov %s, x9" % rp); self.emit("mov %s, x10" % rl, "器の先頭と長さ")
+
+    def load_rslice(self, n, rp, rl):
+        """`xs ' [a ~ b]`(端が実行時の数): 器を読んでから a・b を計算し、a から b まで 1 ずつ(b < a なら下へ)の添字の要素をこの関数の置き場に写す。
+        負の添字は長さを足し、範囲の外([-長さ, 長さ) の外)の添字が 1 つでもあれば `!_`(len = 0)。長さ 1 でも器"""
+        tp_, tl_, ta_ = self.tmp(), self.tmp(), self.tmp()
+        sv_, self.ext_ok = self.ext_ok, True
+        try: self.load_list(n[1], "x9", "x10")
+        finally: self.ext_ok = sv_
+        self.emit("str x9, [x29, #%d]" % self.off(tp_)); self.emit("str x10, [x29, #%d]" % self.off(tl_), "切り出す器(番地・長さ)")
+        self.gen(n[2]); self.emit("str x0, [x29, #%d]" % self.off(ta_), "始まりの添字")
+        self.gen(n[3]); self.emit("mov x12, x0", "終わりの添字")
+        self.emit("ldr x11, [x29, #%d]" % self.off(ta_)); self.emit("ldr x9, [x29, #%d]" % self.off(tp_)); self.emit("ldr x10, [x29, #%d]" % self.off(tl_))
+        self.free(); self.free(); self.free()
+        emp_, done_, lp_, le_, up_ = (self.prog.label() for _ in range(5))
+        self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % emp_); self.emit("cmp x12, x13"); self.emit("b.eq %s" % emp_, "端が `!_` なら `!_`")
+        self.emit("neg x14, x10", "-長さ")
+        self.emit("cmp x11, x12"); self.emit("csel x15, x11, x12, lt", "小さい方の端"); self.emit("csel x16, x12, x11, lt", "大きい方の端")
+        self.emit("cmp x15, x14"); self.emit("b.lt %s" % emp_, "-長さより前の添字がある")
+        self.emit("cmp x16, x10"); self.emit("b.ge %s" % emp_, "長さ以上の添字がある")
+        self.emit("sub x15, x16, x15"); self.emit("add x15, x15, #1", "要素の数 = |b - a| + 1")
+        self.emit("lsl x14, x15, #3"); self.emit("add x14, x14, #15"); self.emit("and x14, x14, #0xfffffffffffffff0")
+        self.alloca += 1
+        self.emit("sub sp, sp, x14", "写す置き場(この関数が返るまで)"); self.emit("mov x16, sp")
+        self.emit("mov x17, #1"); self.emit("cmp x12, x11"); self.emit("b.ge %s" % up_); self.emit("mov x17, #-1", "b < a なら下へ")
+        self.lines.append("%s:" % up_)
+        self.emit("mov x14, #0", "写した数")
+        self.lines.append("%s:" % lp_)
+        self.emit("cmp x14, x15"); self.emit("b.hs %s" % le_)
+        self.emit("mov x0, x11"); self.emit("cmp x0, #0"); self.emit("add x1, x0, x10"); self.emit("csel x0, x1, x0, lt", "負の添字は後ろから")
+        self.emit("ldr x1, [x9, x0, lsl #3]"); self.emit("str x1, [x16, x14, lsl #3]")
+        self.emit("add x11, x11, x17"); self.emit("add x14, x14, #1"); self.emit("b %s" % lp_)
+        self.lines.append("%s:" % le_)
+        self.emit("mov %s, x16" % rp); self.emit("mov %s, x15" % rl, "写した器"); self.emit("b %s" % done_)
+        self.lines.append("%s:" % emp_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "`!_`")
+        self.lines.append("%s:" % done_)
 
     def load_nstack(self, n, rp, rl):
         """入れ子のリストを空白で並べて積む並び(項は ("nrow", 項, 種類))の記述子の表を、この関数の置き場(`sub sp`)に作る。
@@ -3059,7 +3104,7 @@ class FnGen:
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = l
         while ll[0] == "block": ll = ll[1]
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp"):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp", "rslice", "rtail") or (ll[0] == "seq" and (any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1]) or self.prog.builds(ll) is not None)):         # 呼び・入れ子の取り出しは x11 を壊すので、添字を預けておく
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             o, self.ext_ok = self.ext_ok, True
             try: self.load_list(l, "x9", "x10")
@@ -3098,7 +3143,7 @@ class FnGen:
         if self.mu(r):
             self.niche(); self.emit("cmp x11, x13"); self.emit("b.eq %s" % unit, "添字が __ なら __")
         ll = self.strip(l)
-        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp") or (ll[0] == "seq" and any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1])):
+        if self.is_call(ll) or ll[0] in ("cases", "bin", "nestdec", "nestflat", "cmp", "rslice") or (ll[0] == "seq" and (any(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in ll[1]) or self.prog.builds(ll) is not None)):
             t = self.tmp(); self.emit("str x11, [x29, #%d]" % self.off(t), "添字を預ける")
             self.load_list(l, "x9", "x10")
             self.emit("ldr x11, [x29, #%d]" % self.off(t)); self.free()
@@ -3704,6 +3749,7 @@ class FnGen:
         while v[0] == "block" and len(v) == 2: v = v[1]
         if v[0] == "lift1": return True
         if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
+        if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
         if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
         return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) == "L" and self.prog.kind(v[3], self.kinds) == "I"
 
@@ -8863,6 +8909,10 @@ class Program:
         if k == "restz": return "I"
         if k == "restk": return self.kind(n[2], env)
         if k == "nrow": return self.kind(n[1], env)          # 入れ子を積む並びの項(上の seq を見よ)
+        if k == "rslice":
+            k_ = self.kind(n[1], env)
+            if k_ not in ("L", "G"): raise AsmError("端が実行時の数のスライスは、数のリストだけ出せます")
+            return k_
         if k == "prod":
             if FLOAT_ON[0] and self.flist_values(n) is not None: return "G"
             if self.list_values(n) is not None: return "L"
@@ -17127,6 +17177,24 @@ def strict_lower(nodes, comp_only=False):
                 # 識別子・式に後置 `~` が 1 つの鍵 `xs ' i~` は、中身を鍵にして 1 つ引く(reference.md の鍵の綴りの表: `brand ' i~` は Bar)。
                 # 切り出しは字面 `xs ' 1~` と、`~` が 2 つの `xs ' i~~` だけ
                 return low(("bin", "'", n[2], ("block", x_)) + tuple(n[4:]))
+        if n[0] == "bin" and len(n) == 4 and n[1] == "'":
+            k_ = unb(n[3])
+            if k_[0] == "bin" and len(k_) == 4 and k_[1] == "~" and not (unb(k_[2])[:2] == ("bin", "~+")):
+                def ilit_(y_):
+                    y_ = unb(y_)
+                    return (y_[:1] == ("lit",) and type(y_[1]) is int and len(y_) == 2) or (y_[:1] == ("neg",) and ilit_(y_[1]))
+                def intx_(y_):
+                    y_ = unb(y_)
+                    if not isinstance(y_, tuple) or not y_: return False
+                    if y_[0] == "lit": return type(y_[1]) is int and len(y_) == 2
+                    if y_[0] == "neg": return intx_(y_[1])
+                    if y_[0] == "input": return unb(y_[1])[:1] == ("lit",)
+                    if y_[0] == "bin" and len(y_) == 4 and y_[1] in ("+", "-", "*"): return intx_(y_[2]) and intx_(y_[3])
+                    return False
+                if not (ilit_(k_[2]) and ilit_(k_[3])) and intx_(k_[2]) and intx_(k_[3]):
+                    # 端が実行時の数のスライス `xs ' [a ~ b]`: a から b まで 1 ずつ(逆順もある)の添字の要素を、この関数の置き場に写す(rslice)。
+                    # 負の添字は後ろから、どれかが範囲の外なら `!_`(処理系と同じ)
+                    return ("rslice", low(n[2]), low(k_[2]), low(k_[3]))
         if n[0] == "bin" and len(n) == 4 and n[1] == "/":
             l_, c_ = unb(n[2]), unb(n[3])
             if l_[0] == "seq" and len(l_[1]) >= 2 and all(unb(y_)[:1] == ("lit",) and type(unb(y_)[1]) is int and len(unb(y_)) == 2 for y_ in l_[1]) \
