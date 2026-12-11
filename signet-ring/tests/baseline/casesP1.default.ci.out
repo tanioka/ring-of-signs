@@ -1647,3 +1647,13 @@ tk07: strict=8            default=8            sasm=8
 tk08: strict=!_           default=!_           sasm=!_            
 tk09: strict=7            default=7            sasm=7             
 tk10: strict=!_           default=!_           sasm=!_            
+sj01: strict=`ab`         default=`ab`         sasm=`ab`          
+sj02: strict=\a           default=\a           sasm=END trap        <<<
+sj03: strict=!_           default=!_           sasm=!_            
+sj04: strict=`bc`         default=`bc`         sasm=`bc`          
+sj05: strict=`bac`        default=`bac`        sasm=`bac`         
+sj06: strict=2            default=2            sasm=2             
+sj07: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません: 要素を式で組み立てた器(リスト・入れ子のリスト)は、関数の返値の位置でしか作れません(引数や途  <<<
+sj08: strict=!_           default=!_           sasm=!_            
+sj09: strict=!_           default=!_           sasm=!_            
+sj10: strict=1            default=1            sasm=1             
