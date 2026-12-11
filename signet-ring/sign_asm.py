@@ -14570,6 +14570,47 @@ def pre_lower(nodes, layer=None):
             return pmemo3[f_]
         if t[0] == "id" and len(t) == 2 and t[1] not in vdefs3 and t[1] not in fdef3 and not fieldname_(t) and t[1] not in SHL[0]: return False
         return all(pure3_(y, seen) for y in t[1:] if isinstance(y, (tuple, list)))
+    def ipure_(t):                                          # 効果の無い式(番地が字面のメモリの読みは何度読んでも同じ)
+        if isinstance(t, list): return all(ipure_(y) for y in t)
+        if not isinstance(t, tuple) or not t: return True
+        if t[0] == "input": return isinstance(t[1], tuple) and unb(t[1])[0] == "lit"
+        if t[0] in ("import", "importspread", "export", "lam") or t[0] == "bin" and len(t) > 1 and t[1] == "#": return False
+        if t[0] == "id": return pure3_(t)
+        return all(ipure_(y) for y in t[1:] if isinstance(y, (tuple, list)))
+    def sconst_(e):
+        """e が欄の値が全部 Int の定数(`!_` 込み)の字面の構造体なら、欄の値の並び(`!_` は None)。欄は前の欄の名前を使える"""
+        e = unb(e)
+        if e[0] == "id" and len(e) == 2 and e[1] in vdefs3 and e[1] not in SHL[0]: e = unb(vdefs3[e[1]])
+        if e[0] != "struct" or not isinstance(e[1], list) or not e[1] or not all(isinstance(fl, tuple) and len(fl) == 2 and isinstance(fl[0], str) for fl in e[1]): return None
+        env_ = {}; out_ = []
+        B_ = 1 << 63
+        def ev(v):
+            v = unb(v)
+            if v[0] == "lit": return ("v", v[1]) if type(v[1]) is int and len(v) == 2 else None
+            if v[0] == "id" and len(v) == 2 and v[1] in env_: return ("v", env_[v[1]]) if env_[v[1]] is not None else ("u",)
+            if v[0] == "neg":
+                r = ev(v[1])
+                return None if r is None else r if r == ("u",) else ("v", -r[1])
+            if v[0] == "cmp" and len(v[1]) == 2 and len(v[2]) == 1 and v[2][0] in ("<", ">", "<=", ">=", "=", "!="):
+                a, b = ev(v[1][0]), ev(v[1][1])
+                if a is None or b is None: return None
+                if a == ("u",) or b == ("u",): return None
+                ok = {"<": a[1] < b[1], ">": a[1] > b[1], "<=": a[1] <= b[1], ">=": a[1] >= b[1], "=": a[1] == b[1], "!=": a[1] != b[1]}[v[2][0]]
+                return a if ok else ("u",)
+            if v[0] == "bin" and len(v) == 4 and v[1] in ("+", "-", "*"):
+                a, b = ev(v[2]), ev(v[3])
+                if a is None or b is None: return None
+                if a == ("u",) and b == ("u",): return ("u",)
+                if a == ("u",): return b if v[1] != "-" else None
+                if b == ("u",): return a
+                r = a[1] + b[1] if v[1] == "+" else a[1] - b[1] if v[1] == "-" else a[1] * b[1]
+                return ("v", r) if -B_ < r < B_ else None
+            return None
+        for nm_, v_ in e[1]:
+            r_ = ev(v_)
+            if r_ is None: return None
+            out_.append(r_[1] if r_[0] == "v" else None); env_[nm_] = out_[-1]
+        return out_
     def fold_field(x):
         if isinstance(x, list): return [fold_field(y) for y in x]
         if not isinstance(x, tuple) or not x: return x
@@ -14581,6 +14622,18 @@ def pre_lower(nodes, layer=None):
         if x[0] == "seq" and len(x[1]) >= 2 and unb(x[1][0])[0] == "id" and unb(x[1][0])[1] in fnm3 and unb(x[1][0])[1] not in SHL[0] \
                 and any(unb(a_)[0] == "lam" for a_ in x[1][1:]) and all(pure3_(a_) for a_ in x[1][1:] if unb(a_)[0] != "lam"):
             return U_NODE                                           # 裸の括り(関数)を実引数に渡す呼びは、呼び全体が `!_`(インタープリタと同じ。`$[…]` で渡す形は別)
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and not fieldname_(x[3]) and x[3][0] != "id" and unb(x[3])[0] != "lit" and ipure_(x[3]):      # 裸の名前 `p ' i` は欄の名前で引く(R26)
+            st_ = sconst_(x[2])
+            if st_ is not None:
+                # 字面の構造体を実行時の番号で引く `p ' i`: 欄の位置の値(負の番号は後ろから、範囲の外・`!_` の欄は `!_`。処理系と同じ)。
+                # 番号を比べる枝に開く(値が `!_` の欄の枝は置かない: 枝の値の `!_` は次の行へ落ちるので、既定の行の `!_` になる)
+                n_ = len(st_); rows_ = []
+                for j_, v_ in enumerate(st_):
+                    if v_ is None: continue
+                    lv_ = ("lit", v_) if v_ >= 0 else ("neg", ("lit", -v_))
+                    rows_.append((("cmp", [x[3], ("lit", j_)], ["="]), lv_))
+                    rows_.append((("cmp", [x[3], ("neg", ("lit", n_ - j_))], ["="]), lv_))
+                return ("block", ("cases", rows_ + [(None, ("id", "__"))]))
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and fieldname_(x[3]):
             nm_ = unb(x[3])[1]; b_ = static_of(x[2])
             if b_ is not None and b_[0] == "struct":                 # 字面の構造体: 欄の値(無ければ `!_`)
