@@ -13201,6 +13201,7 @@ def struct_lower(nodes, strict, mono=0, cmap0=None):
         if fields_of(e) is not None: return False
         k = e[0]
         if k in ("lit", "str", "chr"): return True
+        if k == "input": return True                   # メモリの読みは数の語(構造体にならない)
         if k == "neg": return nonstruct(e[1], f)
         if k == "cmp": return True
         if k == "bin" and len(e) == 4 and e[1] in ("+", "-", "*", "/", "%"): return nonstruct(e[2], f) and nonstruct(e[3], f)
@@ -14634,6 +14635,19 @@ def pre_lower(nodes, layer=None):
                     rows_.append((("cmp", [x[3], ("lit", j_)], ["="]), lv_))
                     rows_.append((("cmp", [x[3], ("neg", ("lit", n_ - j_))], ["="]), lv_))
                 return ("block", ("cases", rows_ + [(None, ("id", "__"))]))
+        if x[0] == "bin" and len(x) == 4 and x[1] == "'" and fieldname_(x[3]) and unb(x[2])[:2] == ("bin", "'"):
+            i2_ = unb(x[2]); bs_ = static_of(i2_[2]); ix_ = i2_[3]
+            if bs_ is not None and bs_[0] == "seq" and ix_[0] != "id" and unb(ix_)[0] != "lit" and ipure_(ix_) \
+                    and all(unb(z)[0] == "struct" for z in bs_[1]):
+                # 構造体の字面を並べた器を実行時の番号で引き、欄の名前で引く `pt ' (@a) ' b`: 番号を比べる枝に開き、枝ごとに欄を前から引く
+                nm_ = unb(x[3])[1]; n_ = len(bs_[1]); rows_ = []
+                for j_, z_ in enumerate(bs_[1]):
+                    v_ = dict(unb(z_)[1]).get(nm_)
+                    if v_ is None or unb(v_) == unb(U_NODE): continue
+                    if not (unb(v_)[0] == "lit" and type(unb(v_)[1]) is int or unb(v_)[0] == "neg" and unb(unb(v_)[1])[0] == "lit"): rows_ = None; break
+                    rows_.append((("cmp", [ix_, ("lit", j_)], ["="]), v_))
+                    rows_.append((("cmp", [ix_, ("neg", ("lit", n_ - j_))], ["="]), v_))
+                if rows_ is not None: return ("block", ("cases", rows_ + [(None, ("id", "__"))]))
         if x[0] == "bin" and len(x) == 4 and x[1] == "'" and fieldname_(x[3]):
             nm_ = unb(x[3])[1]; b_ = static_of(x[2])
             if b_ is not None and b_[0] == "struct":                 # 字面の構造体: 欄の値(無ければ `!_`)
@@ -14919,6 +14933,7 @@ def inline_nest_ret(nodes):
         while isinstance(x, tuple) and x and x[0] == "block" and len(x) == 2: x = x[1]
         return x
     intdefs = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and unb(nd[2])[:1] == ("lit",) and type(unb(nd[2])[1]) is int and len(unb(nd[2])) == 2}
+    structdefs = {nd[1] for nd in nodes if nd[0] == "def" and isinstance(nd[2], tuple) and unb(nd[2])[:1] == ("struct",)}   # 構造体の名前: 呼びで書き開くと、欄の名前の引きが前から畳める
     def kinds_(x, acc):
         if isinstance(x, list):
             for y in x: kinds_(y, acc)
@@ -14969,7 +14984,7 @@ def inline_nest_ret(nodes):
         if x[0] == "seq" and isinstance(x[1], list) and x[1] and unb(x[1][0])[:1] == ("id",) and unb(x[1][0])[1] in cand and unb(x[1][0])[1] != cur:
             ps_, b_ = cand[unb(x[1][0])[1]]
             def argok_(pk, a_):
-                if pk[0] == "n": return intish(a_)
+                if pk[0] == "n": return intish(a_) or unb(a_)[:1] == ("id",) and unb(a_)[1] in structdefs
                 u_ = unb(a_)                                   # `[~xs]` には数の並び(2 個以上)の字面の器: xs は器そのもの
                 return u_[0] == "seq" and isinstance(u_[1], list) and len(u_[1]) >= 2 and all(intish(y_) for y_ in u_[1]) and not (unb(u_[1][0])[:1] == ("id",) and unb(u_[1][0])[1] in cand)
             if len(x[1]) - 1 == len(ps_) and all(argok_(pk, a_) for pk, a_ in zip(ps_, x[1][1:])):
@@ -17786,7 +17801,7 @@ def main(argv):
             if r_ == 0:
                 print("information: %s: 欄で引くだけの構造体を、欄ごとの値の定義に分けて出しました" % path, file=sys.stderr)
                 return 0
-        if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
+        if not NEST_INLINE[0] and not FOLD_ALL[0] and ("関数から返す器を、その関数の置き場に作る形" in str(e) or "リスト・文字列・文字を値として使う形" in str(e) or "が構造体か分からない所はまだ出せません" in str(e)):      # 関数の置き場に作る器を返す関数を、呼ぶ所で書き開いて出し直す
             import io, contextlib
             buf_ = io.StringIO(); NEST_INLINE[0] = True
             try:

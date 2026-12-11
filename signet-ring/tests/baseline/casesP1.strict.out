@@ -1637,3 +1637,13 @@ sk25: strict=1            default=1            sasm=1
 sk26: strict=!_           default=!_           sasm=!_            
 sk27: strict=9            default=9            sasm=9             
 sk28: strict=!_           default=!_           sasm=!_            
+tk01: strict=[6]          default=[6]          sasm=[6]           
+tk02: strict=!_           default=!_           sasm=!_            
+tk03: strict=!_           default=!_           sasm=!_            
+tk04: strict=!_           default=!_           sasm=!_            
+tk05: strict=!_           default=!_           sasm=!_            
+tk06: strict=!_           default=!_           sasm=!_            
+tk07: strict=8            default=8            sasm=8             
+tk08: strict=!_           default=!_           sasm=!_            
+tk09: strict=7            default=7            sasm=7             
+tk10: strict=!_           default=!_           sasm=!_            
