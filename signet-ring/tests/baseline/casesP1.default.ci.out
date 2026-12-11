@@ -1663,3 +1663,17 @@ lw03: strict=[10]         default=[10]         sasm=[10]
 lf01: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
 lf02: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
 lf04: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+gq01: strict=[[1.5], [2.0], [-3.5]] default=[[1.5], [2.0], [-3.5]] sasm=[[1.5], [2.0], [-3.5]]
+gq02: strict=[[1.5], [2.0, -3.5]] default=[[1.5], [2.0, -3.5]] sasm=[[1.5], [2.0, -3.5]]
+gq03: strict=[1.5, 2.0, -3.5] default=[1.5, 2.0, -3.5] sasm=END trap        <<<
+gq04: strict=!_           default=!_           sasm=!_            
+gq05: strict=!_           default=!_           sasm=!_            
+gq06: strict=2.0          default=2.0          sasm=2.0           
+gq07: strict=3            default=3            sasm=3             
+gq08: strict=2.0          default=2.0          sasm=2.0           
+gq11: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+gq12: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gq13: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]  
+gq14: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gq15: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gq16: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
