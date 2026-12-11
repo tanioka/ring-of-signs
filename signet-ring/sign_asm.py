@@ -2313,6 +2313,9 @@ class FnGen:
             ok_ = self.prog.label()
             self.emit("mov x14, #%d" % n[2]) if n[2] < 65536 else emit_imm(self.lines, "x14", n[2])
             self.emit("subs x15, x10, x14", "始まり = 長さ - k"); self.emit("b.ge %s" % ok_)
+            if id(n) in getattr(self.prog, "trap_empty", {}):
+                self.prog.trap_used = True; self.prog.kind_trap = True
+                self.emit("b .Ltrap_kind", "`!_` の展開で並びの種類が変わる(罠)")
             self.emit("mov x14, #0"); self.emit("mov x15, #0", "足りない: `!_`")
             self.lines.append("%s:" % ok_)
             self.emit("add %s, x9, x15, lsl #3" % rp); self.emit("mov %s, x14" % rl, "末尾の視点")
@@ -2563,7 +2566,11 @@ class FnGen:
         self.emit("add x11, x11, x17"); self.emit("add x14, x14, #1"); self.emit("b %s" % lp_)
         self.lines.append("%s:" % le_)
         self.emit("mov %s, x16" % rp); self.emit("mov %s, x15" % rl, "写した器"); self.emit("b %s" % done_)
-        self.lines.append("%s:" % emp_); self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "`!_`")
+        self.lines.append("%s:" % emp_)
+        if id(n) in getattr(self.prog, "trap_empty", {}):
+            self.prog.trap_used = True; self.prog.kind_trap = True
+            self.emit("b .Ltrap_kind", "`!_` の展開で並びの種類が変わる(罠)")
+        self.emit("mov %s, #0" % rp); self.emit("mov %s, #0" % rl, "`!_`")
         self.lines.append("%s:" % done_)
 
     def load_nstack(self, n, rp, rl):
@@ -7838,6 +7845,20 @@ class Program:
         実行時に変わる(スカラー 3 か、展開前の並び `~[4, 5]` になる。list_model.md「後置 ~ は値を返す」)。静的な種類では持てない。"""
         while x[0] == "block": x = x[1]
         if items is not None and self.items_ok(items): return
+        if x[0] in ("ntail", "rslice"):
+            # 長さが実行時の末尾・スライス: `!_`(長さ 0)の時だけ並びの種類が変わる。その時は実行時の罠(load_list が長さ 0 で .Ltrap_kind へ)
+            lo_ = 0                                            # 残りの項の長さの下限(`!_` にならない数 1・長さの分かる器はその長さ): 2 以上なら種類は変わらない
+            for it_ in (items or []):
+                ty_, y_ = self.item_info(it_)
+                y_ = self.strip(y_) if hasattr(self, "strip") else y_
+                while y_[0] == "block" and len(y_) == 2: y_ = y_[1]
+                if y_ is x: continue
+                if ty_ == "scalar" and not self.maybe(y_): lo_ += 1; continue
+                if y_[0] == "id" and y_[1] in self.lists: lo_ += len(self.lists[y_[1]][1]); continue
+                lv_ = self.list_values(y_)
+                if lv_ is not None: lo_ += len(lv_)
+            if lo_ < 2: self.__dict__.setdefault("trap_empty", {})[id(x)] = x
+            return
         if items is not None and any(isinstance(it, tuple) and it[0] == "block" and len(it) > 2 and it[2] == "stackrest" for it in items): return      # 答えのあとに余りを積む並び: 余りが尽きても答えの器のまま(畳まない)
         if x[0] == "bin" and self.tail_of(x) is not None and self.tail_nonempty(x): return       # 枝の条件から空でないと分かる末尾(撒いた器の余り、R142)
         if x[0] == "bin" and self.tail_of(x) is not None:
@@ -7889,6 +7910,10 @@ class Program:
         while x[0] == "block": x = x[1]
         if x[0] == "lit" and isinstance(x[1], int) and not isinstance(x[1], bool): return (max(x[1], 0), {})          # 回る回数を Int で見積もる引数(定数)
         if x[0] == "lift1": return (1, {})                       # 数を持ち上げた長さ 1 の器
+        if x[0] == "ntail": return self.size_of(x[1], f)          # 負の末尾: 元の器の長さ以下
+        if x[0] == "rslice":                                       # 端が実行時のスライス: 範囲の中の番号は -L..L-1 の 2L 通り以下
+            r_ = self.size_of(x[1], f)
+            return None if r_ is None else (2 * r_[0], {k_: 2 * v_ for k_, v_ in r_[1].items()})
         if x[0] == "nestflat" and len(x) > 2: return (x[2], {})      # 形を前もって見た平らな答え: 長さも分かる(実行時に超えれば罠)
         env_ = dict(zip(self.fns[f], self.pkind[f])) if f is not None and f in self.fns and f in self.pkind else {}
         if x[0] == "bin" and x[1] == "*" and self.kind(x[2], env_) == "L" and self.const_int(x[3]) is not None:      # 器の繰り返し(回数が定数): ||器|| × 回数
