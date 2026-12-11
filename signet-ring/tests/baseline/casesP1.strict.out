@@ -1229,16 +1229,16 @@ nb28: strict=[5, 2]       default=[5, 2]       sasm=[5, 2]
 nb100: strict=!_           default=!_           sasm=!_            
 nb101: strict=!_           default=!_           sasm=ASMERR t.sn: 出せません: 値の並びの項の呼びの実引数に口の残る適用があり(合成。alpha1 R47)、後ろの項をその口  <<<
 nb102: strict=18           default=18           sasm=18            
-oq1: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq2: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq3: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq4: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq5: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq6: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq7: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq8: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq9: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq10: strict=[3, 5]       default=[3, 5]       sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq1: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq2: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq3: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq4: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq5: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq6: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq7: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq8: strict=[1, 5]       default=[1, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq9: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq10: strict=[3, 5]       default=[3, 5]       sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
 oq11: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
 oq12: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
 oq13: strict=[1, 5]       default=[1, 5]       sasm=[1, 5]        
@@ -1257,15 +1257,15 @@ oq25: strict=[[1], [2], [3], [4], [9]] default=[[1], [2], [3], [4], [9]] sasm=[[
 oq26: strict=4            default=4            sasm=4             
 oq27: strict=3            default=3            sasm=3             
 oq28: strict=2            default=2            sasm=2             
-oq29: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq30: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq31: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq32: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
-oq33: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq29: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq30: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq31: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq32: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
+oq33: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
 oq34: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 既定値のある関数の呼びと、実行時に `!_` になりうる値を `|`・`,`・`;` で組んで  <<<
 oq35: strict=!_           default=!_           sasm=!_            
 oq36: strict=-5           default=-5           sasm=-5            
-oq37: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 枝の値の種類が揃っていません(Int・リスト・文字列・文字の混在)   <<<
+oq37: strict=6            default=6            sasm=ASMERR t.sn: 出せません: 組み立てた器は、返す位置でしか作れません(置き場を呼ぶ側がくれる関数の返値だけ)   <<<
 oy1: strict=0x10         default=0x10         sasm=0x10          
 oy2: strict=17           default=17           sasm=17            
 oy3: strict=0x10         default=0x10         sasm=0x10          
@@ -1574,3 +1574,21 @@ tr10: strict=`abab`       default=`abab`       sasm=`abab`
 tr11: strict=`abab`       default=`abab`       sasm=`abab`        
 tr12: strict=[5, 5, 5]    default=[5, 5, 5]    sasm=[5, 5, 5]     
 tr13: strict=[[5, 5], [5, 5], [5]] default=[[5, 5], [5, 5], [5]] sasm=[[5, 5], [5, 5], [5]]
+br01: strict=3            default=3            sasm=3             
+br02: strict=8            default=8            sasm=8             
+br03: strict=[10, 7]      default=[10, 7]      sasm=[10, 7]       
+br04: strict=5            default=5            sasm=5             
+br05: strict=6            default=6            sasm=6             
+br06: strict=5            default=5            sasm=5             
+br07: strict=5            default=5            sasm=5             
+bq01: strict=6            default=6            sasm=6             
+bq02: strict=!_           default=!_           sasm=!_            
+bq03: strict=5            default=5            sasm=5             
+bq04: strict=2            default=2            sasm=2             
+bq05: strict=1            default=1            sasm=1             
+bq06: strict=!_           default=!_           sasm=!_            
+bq07: strict=1            default=1            sasm=1             
+bq08: strict=2            default=2            sasm=2             
+bq09: strict=!_           default=!_           sasm=!_            
+bq10: strict=8            default=8            sasm=8             
+bq11: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]        

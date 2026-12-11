@@ -9093,7 +9093,7 @@ class Program:
                 if not isinstance(v_, tuple) or not v_: return False
                 if v_[0] == "seq" and v_[1] and isinstance(v_[1][0], tuple) and self.strip(v_[1][0])[0] == "id" and self.strip(v_[1][0])[1] in self.fns: return True
                 return any(callish(y) for y in v_[1:] if isinstance(y, tuple)) or any(callish(y) for y in (v_[1] if len(v_) > 1 and isinstance(v_[1], list) else []))
-            if ks == {"I", "L"} and isinstance(n[1], list) and not any(self.kind(v_, env) == "I" and callish(v_) for _, v_ in n[1]):          # Int の枝とリストの枝: Int の値 x は要素1つのリスト [x] と同じ(R24 の [x] ≅ x)なので、Int の枝をリストにして揃える(`!_` は長さ 0)
+            if ks == {"I", "L"} and isinstance(n[1], list) and (not self.has_fnval() or not any(self.kind(v_, env) == "I" and callish(v_) for _, v_ in n[1])):          # Int の枝とリストの枝: Int の値 x は要素1つのリスト [x] と同じ(R24 の [x] ≅ x)なので、Int の枝をリストにして揃える(`!_` は長さ 0)
                 for i_, (c_, v_) in enumerate(n[1]):
                     vv = v_
                     while vv[0] == "block": vv = vv[1]
