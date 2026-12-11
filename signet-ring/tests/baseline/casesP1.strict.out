@@ -1617,3 +1617,23 @@ te04: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]
 te05: strict=9            default=9            sasm=END trap        <<<
 te06: strict=[3, 2, 1, 9, 8] default=[3, 2, 1, 9, 8] sasm=[3, 2, 1, 9, 8]
 te07: strict=4            default=4            sasm=4             
+sk01: strict=9            default=9            sasm=9             
+sk02: strict=5            default=5            sasm=5             
+sk03: strict=9            default=9            sasm=9             
+sk04: strict=!_           default=!_           sasm=!_            
+sk05: strict=!_           default=!_           sasm=!_            
+sk06: strict=0            default=0            sasm=0             
+sk07: strict=0            default=0            sasm=0             
+sk08: strict=!_           default=!_           sasm=!_            
+sk09: strict=2            default=2            sasm=2             
+sk10: strict=12           default=12           sasm=12            
+sk11: strict=24           default=24           sasm=24            
+sk12: strict=!_           default=!_           sasm=!_            
+sk21: strict=!_           default=!_           sasm=!_            
+sk22: strict=1            default=1            sasm=1             
+sk23: strict=!_           default=!_           sasm=!_            
+sk24: strict=!_           default=!_           sasm=!_            
+sk25: strict=1            default=1            sasm=1             
+sk26: strict=!_           default=!_           sasm=!_            
+sk27: strict=9            default=9            sasm=9             
+sk28: strict=!_           default=!_           sasm=!_            
