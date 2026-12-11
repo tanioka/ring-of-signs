@@ -1592,3 +1592,13 @@ bq08: strict=2            default=2            sasm=2
 bq09: strict=!_           default=!_           sasm=!_            
 bq10: strict=8            default=8            sasm=8             
 bq11: strict=[2, 7]       default=[2, 7]       sasm=[2, 7]        
+ln01: strict=3            default=3            sasm=3             
+ln02: strict=3            default=3            sasm=3             
+ln03: strict=2            default=2            sasm=2             
+ln04: strict=4            default=4            sasm=4             
+ln05: strict=2            default=2            sasm=2             
+ln07: strict=7            default=7            sasm=7             
+ln08: strict=4            default=4            sasm=4             
+ln09: strict=4            default=4            sasm=4             
+ln10: strict=4            default=4            sasm=4             
+ln11: strict=2            default=2            sasm=2             

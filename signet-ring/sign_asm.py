@@ -2851,6 +2851,20 @@ class FnGen:
             for e in mi: self.gen(e)                       # 算術の写像の要素(実引数は字面・名前): 写した答えの `!_` も器に残る(map_args)ので、どれも数える
             self.emit("mov x0, #%d" % len(mi), "写像の要素の数(`!_` の答えも要素)"); return
         if mi is not None: self.gen_seq_count(mi); return
+        sq_ = self.strip(n[1])
+        if sq_[0] == "seq" and isinstance(sq_[1], list) and len(sq_[1]) >= 2 and not (sq_[1][0][0] == "id" and sq_[1][0][1] in self.prog.fns) \
+                and not any(isinstance(it_, tuple) and it_[:1] in (("post",), ("nrow",), ("pre",)) for it_ in sq_[1]):
+            # 並べた器の長さ: 同じ階に積む並び(list_model.md §2.2)の長さは、項ごとの長さ(Int は 1・`!_` は 0・器はその長さ)の和(処理系: `||xs 5||` は 3、`||xs (1 < 0)||` は 2)
+            try: ks_ = [self.prog.kind(it_, self.kinds) for it_ in sq_[1]]
+            except AsmError: ks_ = None
+            if ks_ is not None and ("L" in ks_ and set(ks_) <= {"I", "L"} or "S" in ks_ and set(ks_) <= {"S", "C"}):
+                acc_ = self.tmp()
+                self.emit("mov x9, #0"); self.emit("str x9, [x29, #%d]" % self.off(acc_), "長さの和")
+                for it_ in sq_[1]:
+                    self.gen_norm(("norm", it_))
+                    self.emit("ldr x9, [x29, #%d]" % self.off(acc_)); self.emit("add x9, x9, x0"); self.emit("str x9, [x29, #%d]" % self.off(acc_))
+                self.emit("ldr x0, [x29, #%d]" % self.off(acc_)); self.free()
+                return
         if self.prog.kind(n[1], self.kinds) == "R":
             self.load_rule(n[1], "x9", "x10", "x12"); self.emit_rule_count("x9", "x10", "x12", "x0"); return
         if self.prog.kind(n[1], self.kinds) in ("I", "D"):      # Int・Float は長さ 1 の並び。`__` なら 0(Float の `!_` も niche)
