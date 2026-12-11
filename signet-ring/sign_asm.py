@@ -2864,7 +2864,7 @@ class FnGen:
             # 並べた器の長さ: 同じ階に積む並び(list_model.md §2.2)の長さは、項ごとの長さ(Int は 1・`!_` は 0・器はその長さ)の和(処理系: `||xs 5||` は 3、`||xs (1 < 0)||` は 2)
             try: ks_ = [self.prog.kind(it_, self.kinds) for it_ in sq_[1]]
             except AsmError: ks_ = None
-            if ks_ is not None and ("L" in ks_ and set(ks_) <= {"I", "L"} or "S" in ks_ and set(ks_) <= {"S", "C"}):
+            if ks_ is not None and ("L" in ks_ and set(ks_) <= {"I", "L"} or set(ks_) <= {"S", "C"}):
                 acc_ = self.tmp()
                 self.emit("mov x9, #0"); self.emit("str x9, [x29, #%d]" % self.off(acc_), "長さの和")
                 for it_ in sq_[1]:
@@ -4401,6 +4401,7 @@ class FnGen:
             if ty != "scalar" or kx not in ("S", "C", "I"): raise AsmError("文字列の連結で並べられるのは、文字列・文字・数だけです")
             plan.append(("chr", xs) if kx == "C" else ("int", xs) if kx == "I" else ("call", xs) if self.prog.builder_call(xs) else ("str", xs))
         self.prog.str_cost(self.prog.builds(n), None if self.name == "_.main" else self.name)
+        soft_ = getattr(self.prog, "last_soft", False)
         fail, done = self.prog.label(), self.prog.label()
         bc = [i for i, (kd, d) in enumerate(plan) if kd == "call"]
         inpl = bc[0] if len(bc) == 1 else None            # 器を組み立てて返す呼びが 1 つだけなら、置き場を取らずに直に書かせる
@@ -4442,6 +4443,10 @@ class FnGen:
                 if kd == "call":
                     self.emit("str x11, [x29, #%d]" % self.off(cells[i][0]), "結果の先頭(この関数の一時の置き場)"); self.emit("str x12, [x29, #%d]" % self.off(cells[i][1]))
                 self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("add x9, x9, x12"); self.emit("str x9, [x29, #%d]" % self.off(tot))
+        if soft_:
+            if inpl is not None: raise AsmError("文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません(全部が消えうると、結果が文字や `__` に変わる)")
+            self.prog.trap_used = True; self.prog.kind_trap = True
+            self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("cmp x9, #1"); self.emit("b.eq .Ltrap_kind", "残りが 1 文字: 答えが文字に変わる(罠)")
         self.emit("ldr x9, [x29, #%d]" % self.off(tot)); self.emit("ldr x10, [x29, #%d]" % self.off(self.slim), "置き場に入る長さ")
         self.emit("cmp x9, x10"); self.emit_fit_fail(fail)
         if inpl is not None: self.emit("sub x10, x10, x9"); self.emit("str x10, [x29, #%d]" % self.off(cap), "直に書かせる呼びに残す長さ")
@@ -8581,7 +8586,15 @@ class Program:
             sz = self.size_of(x, f if f in self.fns else None)
             if sz is None: self.cant("連結する文字列の長さが見積もれません(仮引数・字面・名前・定数端のスライス・組み立てる関数の結果だけ)"); continue
             add(sz)
-        if not definite and ndef_c < 2: raise AsmError("文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません(全部が消えうると、結果が文字や `__` に変わる)")
+        self.last_soft = False
+        if not definite and ndef_c < 2:
+            kz_ = set()
+            for it_ in items:
+                try: kz_.add(self.kind(self.item_info(it_)[1], env))
+                except AsmError: kz_.add("?")
+            if kz_ <= {"S", "C"} and rec is None and not hop:
+                self.last_soft = True                       # 文字・文字列だけ: 残りが 1 文字(文字に変わる)の時は実行時の罠(gen_build_str)
+            else: raise AsmError("文字列の連結に、`__` にならない文字列も、`__` にならない文字 2 個以上もありません(全部が消えうると、結果が文字や `__` に変わる)")
         if rec is not None:
             if t: raise AsmError("%s: 食いながら別の器も撒く枝は、上界が段ごとの二次になりうるのでまだ出せません" % f)
             M, t = 0, ({rec: M} if M else {})
