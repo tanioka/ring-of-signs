@@ -9001,7 +9001,7 @@ class Program:
             def ilit_(y):
                 while y[0] == "block" and len(y) == 2: y = y[1]
                 return y[0] == "lit" and isinstance(y[1], int) and not isinstance(y[1], bool) or y[0] == "neg" and y[1][0] == "lit" and isinstance(y[1][1], int)
-            if ks_ and len(ks_) >= 2 and "L" in ks_ and all(k_ == "L" or (k_ == "I" and (ilit_(y) or not self.maybe(y))) for k_, y in zip(ks_, n[1])):
+            if ks_ and (len(ks_) >= 2 or len(ks_) == 1 and _unb1(n[1][0])[:1] == ("seq",)) and "L" in ks_ and all(k_ == "L" or (k_ == "I" and (ilit_(y) or not self.maybe(y))) for k_, y in zip(ks_, n[1])):
                 # 数の因子は要素 1 つのリスト(処理系: `x , [2 3]` は [[1], [2, 3]])。`!_` にならない式だけ(`!_` の因子は消えて行が減る)
                 for i_, (k_, y) in enumerate(zip(ks_, n[1])):      # Int の字面の因子は要素1つのリスト(`(f 1) , 9` は [[..] [9]])
                     if k_ == "I":
@@ -9009,7 +9009,7 @@ class Program:
                         if y[0] == "neg" and y[1][0] == "lit": y = ("lit", -y[1][1])
                         n[1][i_] = ("seq", [y, ("id", "__")])
                 ks_ = [self.kind(y, env) for y in n[1]]
-            if ks_ and len(ks_) >= 2 and all(k_ == "L" for k_ in ks_):
+            if ks_ and (len(ks_) >= 2 or len(ks_) == 1 and _unb1(n[1][0])[:1] == ("seq",)) and all(k_ == "L" for k_ in ks_):
                 # 因子が全部 Int のリスト(呼びの答えなど)の積: 要素がリストの入れ子のリスト(`(f 1) , (f 5)` は [[..] [..]])
                 if not hasattr(self, "prod_nest"): self.prod_nest = set()
                 self.prod_nest.add(id(n)); self._keep_prod = getattr(self, "_keep_prod", []); self._keep_prod.append(n)
@@ -11845,6 +11845,11 @@ def _generate_core(nodes, target="bare", source=None, charset="ascii", real_dev=
         raise
 
 
+def _unb1(x):
+    while isinstance(x, tuple) and x[:1] == ("block",) and len(x) == 2: x = x[1]
+    return x
+
+
 def ntail_rewrite(nodes):
     """`xs ' -k~`(k は正の字面。長さが出す時に分からない器)を ("ntail", xs, k) へ: 長さ L が k 以上なら L - k 番目から終わりまでの視点、
     足りなければ `!_`(処理系: `[4 5 6] ' -1~` は [6]、`' -4~` は `!_`)。変えた所が無ければ None"""
@@ -14333,6 +14338,9 @@ def pre_lower(nodes, layer=None):
             if litonly(u_) and u_[0] in ("seq", "prod"): return ("prod", [("block", u_)])     # `~xs` は要素1つ(xs)の器(R79)
             if u_[0] == "seq" and u_[1] and unb(u_[1][0]) in (("hole",), ("not", ("hole",))) and len(u_[1]) == 2: u_ = unb(u_[1][1])      # `~_ 5` は `~(_ 5)` = `~5`(R138: `_` は恒等射)
             if u_[0] == "lit" and isinstance(u_[1], int): return ("seq", [u_, ("id", "__")])         # `~5` は要素1つの器 [5]
+            if u_[0] == "input" and unb(u_[1])[0] == "lit": return ("seq", [u_, ("id", "__")])      # `~(@a)` も同じ(読みは `!_` にならない)
+            if u_[0] == "seq" and len(u_[1]) >= 2 and all(unb(y)[0] == "lit" and isinstance(unb(y)[1], int) or unb(y)[0] == "input" and unb(unb(y)[1])[0] == "lit" for y in u_[1]):
+                return ("prod", [("block", u_)])            # `~[(@a) (@b)]`: 並びを1行に持つ行列(list_model.md の前置 ~。項は `!_` にならない数)
         if x[0] == "seq" and len(x[1]) >= 2:
             h = unb(x[1][0])
             if h[0] == "id" and h[1] in vlit2 and h[1] not in SH2[0] and all(litonly(y) for y in x[1][1:]):

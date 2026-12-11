@@ -1657,3 +1657,9 @@ sj07: strict=\a           default=\a           sasm=ASMERR t.sn: 出せません
 sj08: strict=!_           default=!_           sasm=!_            
 sj09: strict=!_           default=!_           sasm=!_            
 sj10: strict=1            default=1            sasm=1             
+lw01: strict=1            default=1            sasm=1             
+lw02: strict=[5]          default=[5]          sasm=[5]           
+lw03: strict=[10]         default=[10]         sasm=[10]          
+lf01: strict=[[1, 2]]     default=[[1, 2]]     sasm=[[1, 2]]      
+lf02: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
+lf04: strict=[1, 2]       default=[1, 2]       sasm=[1, 2]        
