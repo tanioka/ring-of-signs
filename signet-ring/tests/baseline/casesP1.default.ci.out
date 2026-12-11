@@ -1602,3 +1602,18 @@ ln08: strict=4            default=4            sasm=4
 ln09: strict=4            default=4            sasm=4             
 ln10: strict=4            default=4            sasm=4             
 ln11: strict=2            default=2            sasm=2             
+xq01: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
+xq02: strict=[4, 5]       default=[4, 5]       sasm=[4, 5]        
+xq03: strict=[1, 2, 4, 5] default=[1, 2, 4, 5] sasm=[1, 2, 4, 5]  
+xq04: strict=[6, 9]       default=[6, 9]       sasm=[6, 9]        
+xq05: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
+xq06: strict=!_           default=!_           sasm=!_            
+xq07: strict=[5, 6, 9]    default=[5, 6, 9]    sasm=[5, 6, 9]     
+xq08: strict=[9, 5, 6]    default=[9, 5, 6]    sasm=[9, 5, 6]     
+xq09: strict=[5, 6, 7, 8] default=[5, 6, 7, 8] sasm=[5, 6, 7, 8]  
+xq10: strict=[6, 6]       default=[6, 6]       sasm=[6, 6]        
+te03: strict=[1, 2, 7, 8] default=[1, 2, 7, 8] sasm=[1, 2, 7, 8]  
+te04: strict=[1, 2, 9]    default=[1, 2, 9]    sasm=[1, 2, 9]     
+te05: strict=9            default=9            sasm=END trap        <<<
+te06: strict=[3, 2, 1, 9, 8] default=[3, 2, 1, 9, 8] sasm=[3, 2, 1, 9, 8]
+te07: strict=4            default=4            sasm=4             
