@@ -1699,3 +1699,22 @@ gb30: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]
 gb31: strict=1.5          default=1.5          sasm=1.5           
 gb32: strict=2.0          default=2.0          sasm=2.0           
 gb33: strict=2            default=2            sasm=2             
+fp01: strict=[[3.0], [2.5, 3.5]] default=[[3.0], [2.5, 3.5]] sasm=[[3.0], [2.5, 3.5]]
+fp02: strict=[3.0]        default=[3.0]        sasm=[3.0]         
+fp03: strict=[[2.5], [3.0, 2.5]] default=[[2.5], [3.0, 2.5]] sasm=[[2.5], [3.0, 2.5]]
+fp04: strict=3.0          default=3.0          sasm=3.0           
+fp06: strict=2            default=2            sasm=2             
+fp07: strict=[[1, 2], [2.5, 3.5]] default=[[1, 2], [2.5, 3.5]] sasm=[[1, 2], [2.5, 3.5]]
+fp10: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+gp21: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
+gp22: strict=[[1.0], [2.5, 3.5]] default=[[1.0], [2.5, 3.5]] sasm=[[1.0], [2.5, 3.5]]
+gp23: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+gp24: strict=2.5          default=2.5          sasm=2.5           
+gp25: strict=!_           default=!_           sasm=!_            
+gp26: strict=[[2.5], [1.0, 2.5]] default=[[2.5], [1.0, 2.5]] sasm=[[2.5], [1.0, 2.5]]
+gp27: strict=[1.0]        default=[1.0]        sasm=[1.0]         
+gp28: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gp29: strict=[1.0]        default=[1.0]        sasm=[1.0]         
+gp30: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
+gp31: strict=2.5          default=2.5          sasm=2.5           
+gp32: strict=!_           default=!_           sasm=!_            
