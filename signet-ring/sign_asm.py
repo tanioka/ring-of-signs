@@ -2504,22 +2504,30 @@ class FnGen:
         `!_` になりうる項は消えるので、消えない項が 2 個以上ある時だけ(1 個だけ残ると答えは値、全部消えると `!_`。種類が変わる)"""
         its_ = self.prog.builds(n)
         if not its_: return False
-        xs_ = []
+        xs_ = []; ks_ = []
         for it_ in its_:
             t_, x_ = self.prog.item_info(it_)
             if t_ != "scalar": return False
-            try:
-                if self.prog.kind(x_, self.kinds) != "I": return False
+            try: k_ = self.prog.kind(x_, self.kinds)
             except AsmError: return False
-            xs_.append(x_)
+            if k_ not in ("I", "D") or k_ == "D" and not FLOAT_ON[0]: return False
+            xs_.append(x_); ks_.append(k_)
+        if "D" in ks_:                                    # Float と数を並べた平らな Float のリスト(`[1.5 (@a)]`): 項が `!_` にならない時だけ(数は Float へ上げる)
+            return len(xs_) >= 2 and not any(self.mu(x_) for x_ in xs_)
         return sum(1 for x_ in xs_ if not self.mu(x_)) >= 2
 
     def load_flat_build(self, n, rp, rl):
         """flat_build_ok な並びを、この関数の置き場(`sub sp`)に 8 バイトずつ書く。`!_` の項は消える。関数から返すと置き場が消える(rt_alloc)"""
         xs_ = [self.prog.item_info(it_)[1] for it_ in self.prog.builds(n)]
+        kk_ = [self.prog.kind(x_, self.kinds) for x_ in xs_]
+        fl_ = "D" in kk_
         ts_ = []
-        for x_ in xs_:
-            t_ = self.tmp(); self.gen(x_); self.emit("str x0, [x29, #%d]" % self.off(t_), "組み立てる器の項"); ts_.append(t_)
+        for x_, k_ in zip(xs_, kk_):
+            t_ = self.tmp(); self.gen(x_)
+            if fl_ and k_ == "I": self.emit("scvtf d0, x0", "Float と並ぶ数は Float へ上げる(type_system.md §3.2)"); self.emit("fmov x0, d0")
+            elif fl_:
+                self.niche(); emit_imm(self.lines, "x14", NEGZ_BITS); self.emit("cmp x0, x14"); self.emit("csel x0, x13, x0, eq", "NEGZ は -0.0 のビット列")
+            self.emit("str x0, [x29, #%d]" % self.off(t_), "組み立てる器の項"); ts_.append(t_)
         nb_ = (len(xs_) * 8 + 15) & ~15
         self.alloca += 1
         emit_imm(self.lines, "x14", nb_); self.emit("sub sp, sp, x14", "組み立てる器の置き場(この関数が返るまで)")
@@ -7371,6 +7379,19 @@ class Program:
             else: return None
         return out
 
+    def fbuild_ok(self, n, env):
+        """n が、Float と `!_` にならない数を並べた平らな Float のリスト(`[1.5 (@a)]`。gen の load_flat_build で置き場に組み立てる)か"""
+        n = self.strip(n)
+        if n[0] != "seq" or not isinstance(n[1], list) or len(n[1]) < 2: return False
+        ks_ = []
+        for it_ in n[1]:
+            if isinstance(it_, tuple) and it_[:1] in (("post",), ("nrow",), ("pre",)): return False
+            try: k_ = self.kind(it_, env)
+            except AsmError: return False
+            if k_ not in ("I", "D") or self.maybe(it_): return False
+            ks_.append(k_)
+        return "D" in ks_
+
     def flist_values(self, n):
         """n が数の字面の並びで Float を含むなら、Float へ上げた要素(type_system.md §3.2 の要素型の join)の binary64 のビット列の並び。でなければ None"""
         while n[0] == "block": n = n[1]
@@ -8939,7 +8960,7 @@ class Program:
         if k == "bin" and n[1] == "*" and self.str_value(n) is not None: return "S"      # Char * 定数 Int
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "S" and self.kind(n[3], env) in ("I", "?"): return "S"      # 文字列の繰り返し(回数が実行時。gen_list_rep のバイトの写し)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "L"     # 器の繰り返し(実行時に置き場を取る。gen_list_rep)。`!_` が消えて 1 つ残る並び(collapsible)は値として掛ける
-        if FLOAT_ON[0] and k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "G" and self.kind(n[3], env) in ("I", "?") and (self.flist_values(n[2]) is not None or self.strip(n[2])[0] == "id" and self.strip(n[2])[1] in self.__dict__.get("flists", ())):
+        if FLOAT_ON[0] and k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "G" and self.kind(n[3], env) in ("I", "?") and (self.flist_values(n[2]) is not None or self.strip(n[2])[0] == "id" and self.strip(n[2])[1] in self.__dict__.get("flists", ()) or self.fbuild_ok(n[2], env)):
             self.nest_mark("G")
             return "N"     # Float のリストの字面の入れ子の繰り返し・分け(gen_list_nestop。内側は元の器を指すので、語の幅は Int と同じ)
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):

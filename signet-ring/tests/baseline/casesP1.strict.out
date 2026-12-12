@@ -1677,3 +1677,25 @@ gq13: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]
 gq14: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 gq15: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
 gq16: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gb01: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gb02: strict=2.0          default=2.0          sasm=2.0           
+gb03: strict=3            default=3            sasm=3             
+gb05: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+gb06: strict=[[3.0], [2.5, 3.0]] default=[[3.0], [2.5, 3.0]] sasm=[[3.0], [2.5, 3.0]]
+gb07: strict=1.5          default=1.5          sasm=1.5           
+gb08: strict=[1.5, 1.0]   default=[1.5, 1.0]   sasm=[1.5, 1.0]    
+gb09: strict=[-0.0, 1.0]  default=[-0.0, 1.0]  sasm=[-0.0, 1.0]   
+gb10: strict=[3.0, 0.5]   default=[3.0, 0.5]   sasm=[3.0, 0.5]    
+gb21: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+gb22: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+gb23: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gb24: strict=2.0          default=2.0          sasm=2.0           
+gb25: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gb26: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]  
+gb27: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gb28: strict=[[1.5, 2.0]] default=[[1.5, 2.0]] sasm=[[1.5, 2.0]]  
+gb29: strict=[[1.5, 2.0], [1.5, 2.0]] default=[[1.5, 2.0], [1.5, 2.0]] sasm=[[1.5, 2.0], [1.5, 2.0]]
+gb30: strict=[1.5, 2.0]   default=[1.5, 2.0]   sasm=[1.5, 2.0]    
+gb31: strict=1.5          default=1.5          sasm=1.5           
+gb32: strict=2.0          default=2.0          sasm=2.0           
+gb33: strict=2            default=2            sasm=2             
