@@ -4493,11 +4493,18 @@ class FnGen:
         items = self.prog.builds(n)
         if len(items) > 1000: raise AsmError("入れ子のリストの要素が多すぎます(1000 まで)")
         plan = []                                  # ("build", [(ty, x)...]) / ("call", x) / ("view", x)
+        fm_ = False                                # Float の入れ子(行が Float のリスト): 内側の数は Float へ上げて書く
+        for it in items:
+            try: fm_ = fm_ or FLOAT_ON[0] and self.prog.kind(self.strip(self.prog.item_info(it)[1]), self.kinds) == "G"
+            except AsmError: pass
+        fk_ = {}                                   # (内側の番号, 位置) → 要素の種類(Float の入れ子で I を上げる・D の -0.0 の印を戻す)
         for it in items:
             ty, x = self.prog.item_info(it)
             if ty != "scalar": raise AsmError("入れ子の並びの中の展開(~)はまだ出せません(リストとスカラーが混ざる。平らにするなら `xs~ ys~`)")
             xs = self.strip(x)
             kx = self.prog.kind(xs, self.kinds)
+            if fm_ and kx == "L": raise AsmError("入れ子の行に Int のリストと Float のリストが混ざる形はまだ出せません(行ごとに要素の型が違う)")
+            if fm_ and kx == "G": kx = "L"
             if kx == "I":                                  # スカラーの要素: 内容の領域に 1 語を置き、記述子は {そのセル | 1, 1}(ptr の bit0 が印)
                 if self.mu(xs): raise AsmError("入れ子の要素のスカラーが `__` になりうる形はまだ出せません(`__` は入れ子に入らず並びから消える)")
                 plan.append(("sc", xs)); continue
@@ -4509,12 +4516,16 @@ class FnGen:
                     t2, x2 = self.prog.item_info(it2)
                     k2 = self.prog.kind(x2, self.kinds)
                     if t2 == "scalar":
-                        if k2 != "I": raise AsmError("入れ子の要素の中にまたリストがあります(3 段の入れ子はまだ)")
+                        if fm_ and k2 == "D" and not self.mu(x2): fk_[(len(plan), len(sub))] = "D"
+                        elif fm_ and k2 == "I": fk_[(len(plan), len(sub))] = "I"
+                        elif k2 != "I": raise AsmError("入れ子の要素の中にまたリストがあります(3 段の入れ子はまだ)")
+                        if fm_ and t2 == "scalar" and self.strip(x2) != ("id", "__") and self.mu(x2): raise AsmError("Float の入れ子の内側の要素が `!_` になりうる形はまだ出せません")
                     else:
                         if k2 not in ("L", "N"): raise AsmError("展開(~)できるのはリストと入れ子のリストだけです(文字列・Int はまだ)")
                         self.prog.check_spread(x2, inner)
                     sub.append((t2, x2))
-                if any(self.strip(x) == ("id", "__") for t, x in sub) and all(t == "scalar" and (self.strip(x) == ("id", "__") or self.strip(x)[0] == "lit" and isinstance(self.strip(x)[1], int) or self.prog.kind(self.strip(x), self.kinds) == "I" and not self.mu(x)) for t, x in sub):
+                if any(self.strip(x) == ("id", "__") for t, x in sub) and all(t == "scalar" and (self.strip(x) == ("id", "__") or self.strip(x)[0] == "lit" and isinstance(self.strip(x)[1], int) or self.prog.kind(self.strip(x), self.kinds) in ("I", "D") and not self.mu(x)) for t, x in sub):
+                    if fm_: fk_ = {(i_, sum(1 for t_, x_ in sub[:k_] if self.strip(x_) != ("id", "__"))) if i_ == len(plan) else (i_, k_): v_ for (i_, k_), v_ in fk_.items()}
                     sub = [(t, x) for t, x in sub if self.strip(x) != ("id", "__")]      # 字面の要素と `__` だけの器(`~5`・積の Int の因子): `__` は消え、残る字面で器の長さが決まる(要素1つでも器)
                 if any(t == "scalar" and self.mu(x) for t, x in sub) and sum(1 for t, x in sub if t == "scalar" and not self.mu(x)) < 2:
                     raise AsmError("入れ子の内側の要素が `__` になりうる形は、`__` にならない要素が 2 個以上あるときだけ出せます(全部が消えると内側が `__` に、1 個だけ残ると内側が Int になり、入れ子の種類が実行時に変わる)")
@@ -4599,6 +4610,9 @@ class FnGen:
                             if (i, k) in mc:
                                 self.emit("ldr x0, [x29, #%d]" % self.off(mc[(i, k)])); self.niche(); self.emit("cmp x0, x13"); self.emit("b.eq %s" % sk, "__ は書かない")
                             else: self.gen(x)
+                            if fk_.get((i, k)) == "I": self.emit("scvtf d0, x0", "Float の入れ子: 数は Float へ上げる"); self.emit("fmov x0, d0")
+                            elif fk_.get((i, k)) == "D":
+                                self.niche(); emit_imm(self.lines, "x14", NEGZ_BITS); self.emit("cmp x0, x14"); self.emit("csel x0, x13, x0, eq", "NEGZ は -0.0 のビット列")
                             self.emit("ldr x9, [x29, #%d]" % self.off(self.scon))
                             self.emit("str x0, [x9]"); self.emit("add x9, x9, #8"); self.emit("str x9, [x29, #%d]" % self.off(self.scon))
                             self.lines.append("%s:" % sk)
@@ -9025,6 +9039,20 @@ class Program:
             def ilit_(y):
                 while y[0] == "block" and len(y) == 2: y = y[1]
                 return y[0] == "lit" and isinstance(y[1], int) and not isinstance(y[1], bool) or y[0] == "neg" and y[1][0] == "lit" and isinstance(y[1][1], int)
+            if FLOAT_ON[0] and id(n) in self.__dict__.get("prod_nest_g", ()):
+                self.nest_mark("G")
+                return "N"
+            if FLOAT_ON[0] and ks_ and len(ks_) >= 2 and "G" in ks_ and all(k_ == "G" and (self.flist_values(y) is not None or self.fbuild_ok(y, env)) or k_ in ("I", "D") and not self.maybe(y) for k_, y in zip(ks_, n[1])):
+                # Float のリストと数の積: 数の因子は Float の要素 1 つの行(処理系: `3 , [2.5 3.5]` は [[3.0], [2.5, 3.5]]。Int は Float へ上がる)
+                for i_, (k_, y) in enumerate(zip(ks_, n[1])):
+                    if k_ in ("I", "D"):
+                        while y[0] == "block" and len(y) == 2: y = y[1]
+                        n[1][i_] = ("seq", [y, ("id", "__")]) if k_ == "D" else ("seq", [("bin", "*", y, ("lit", 1.0)), ("id", "__")])
+                if not hasattr(self, "prod_nest"): self.prod_nest = set()
+                self.prod_nest.add(id(n)); self._keep_prod = getattr(self, "_keep_prod", []); self._keep_prod.append(n)
+                self.__dict__.setdefault("prod_nest_g", set()).add(id(n))
+                self.nest_mark("G")
+                return "N"
             if ks_ and (len(ks_) >= 2 or len(ks_) == 1 and _unb1(n[1][0])[:1] == ("seq",)) and "L" in ks_ and all(k_ == "L" or (k_ == "I" and (ilit_(y) or not self.maybe(y))) for k_, y in zip(ks_, n[1])):
                 # 数の因子は要素 1 つのリスト(処理系: `x , [2 3]` は [[1], [2, 3]])。`!_` にならない式だけ(`!_` の因子は消えて行が減る)
                 for i_, (k_, y) in enumerate(zip(ks_, n[1])):      # Int の字面の因子は要素1つのリスト(`(f 1) , 9` は [[..] [9]])
