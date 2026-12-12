@@ -8860,6 +8860,8 @@ class Program:
         if not isinstance(u, tuple) or not u: return False
         if u[0] in ("id", "lift1"): return True
         if u[0] == "bin" and u[1] == "'": return True
+        if u[0] == "bin" and u[1] == "*" and len(u) == 4 and self.rep_left(u[2]) and self.kind(u[2], {}) == "L" and self.kind(u[3], {}) in ("I", "?"):
+            return True                                 # 器の繰り返し(gen_list_rep。置き場に写した器)をまた繰り返す・分ける
         if u[0] == "seq" and u[1] and isinstance(u[1][0], tuple) and u[1][0][:1] == ("id",) and isinstance(u[1][0][1], str):
             return u[1][0][1].startswith("_secm_")
         if u[0] in ("seq", "block") and not self.collapsible(u): return True
