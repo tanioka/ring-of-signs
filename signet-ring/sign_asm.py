@@ -2410,7 +2410,7 @@ class FnGen:
             return self.gen_list_rep(n[2], n[3], rp, rl)
         if n[0] == "bin" and n[1] == "*" and self.prog.kind(n[2], self.kinds) == "S" and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_rep(n[2], n[3], rp, rl, byte=True)
-        if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) == "L" and self.prog.kind(n[3], self.kinds) == "I":
+        if n[0] == "bin" and n[1] in ("^", "/") and self.prog.kind(n[2], self.kinds) in ("L", "G") and self.prog.kind(n[3], self.kinds) == "I":
             return self.gen_list_nestop(n[1], n[2], n[3], rp, rl)
         if n[0] == "lift1":                            # 数を長さ 1 の器に: 置き場(この関数が返るまで)に 1 語書く。数が `!_` なら空(`!_`)
             self.gen(n[1]); e_, d_ = self.prog.label(), self.prog.label()
@@ -3788,7 +3788,7 @@ class FnGen:
         if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
         if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
         if v[0] == "bin" and v[1] == "*" and self.prog.kind(v[2], self.kinds) == "S" and self.prog.kind(v[3], self.kinds) == "I": return True      # 文字列の繰り返し
-        return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) == "L" and self.prog.kind(v[3], self.kinds) == "I"
+        return v[0] == "bin" and v[1] in ("*", "^", "/") and self.prog.kind(v[2], self.kinds) in ("L", "G" if v[1] != "*" else "L") and self.prog.kind(v[3], self.kinds) == "I"
 
     # ---- 規則(レンジ) {start, step, end}: メモリ上に無く、3 本のレジスタで値渡し ----
     def emit_rule_count(self, rs, rst, re_, dst):
@@ -8939,6 +8939,9 @@ class Program:
         if k == "bin" and n[1] == "*" and self.str_value(n) is not None: return "S"      # Char * 定数 Int
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "S" and self.kind(n[3], env) in ("I", "?"): return "S"      # 文字列の繰り返し(回数が実行時。gen_list_rep のバイトの写し)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]): return "L"     # 器の繰り返し(実行時に置き場を取る。gen_list_rep)。`!_` が消えて 1 つ残る並び(collapsible)は値として掛ける
+        if FLOAT_ON[0] and k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "G" and self.kind(n[3], env) in ("I", "?") and (self.flist_values(n[2]) is not None or self.strip(n[2])[0] == "id" and self.strip(n[2])[1] in self.__dict__.get("flists", ())):
+            self.nest_mark("G")
+            return "N"     # Float のリストの字面の入れ子の繰り返し・分け(gen_list_nestop。内側は元の器を指すので、語の幅は Int と同じ)
         if k == "bin" and n[1] in ("^", "/") and self.kind(n[2], env) == "L" and self.kind(n[3], env) in ("I", "?") and self.rep_left(n[2]):
             return "N"     # 器の入れ子の繰り返し・分け(記述子の表を置き場に作る。gen_list_nestop)
         if k == "bin" and n[1] == "*" and self.kind(n[2], env) == "C": raise AsmError("`Char * Int` は回数が定数のときだけ出せます(長さが実行時に決まる文字列は、確保する領域がまだ無い)")
