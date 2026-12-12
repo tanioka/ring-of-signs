@@ -1718,3 +1718,8 @@ gp29: strict=[1.0]        default=[1.0]        sasm=[1.0]
 gp30: strict=[2.5, 3.5]   default=[2.5, 3.5]   sasm=[2.5, 3.5]    
 gp31: strict=2.5          default=2.5          sasm=2.5           
 gp32: strict=!_           default=!_           sasm=!_            
+ff01: strict=[3.0, 2.5]   default=[3.0, 2.5]   sasm=[3.0, 2.5]    
+ff02: strict=2.5          default=2.5          sasm=2.5           
+ff03: strict=3            default=3            sasm=3             
+ff05: strict=[0.0, -0.0]  default=[0.0, -0.0]  sasm=[0.0, -0.0]   
+ff07: strict=3.0          default=3.0          sasm=3.0           

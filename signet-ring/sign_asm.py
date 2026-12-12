@@ -2308,6 +2308,7 @@ class FnGen:
         if n[0] == "seq" and n[1] and all(isinstance(it_, tuple) and it_[:1] == ("nrow",) for it_ in n[1]):
             return self.load_nstack(n, rp, rl)
         if n[0] == "rslice": return self.load_rslice(n, rp, rl)
+        if n[0] == "prod" and id(n) in self.prog.__dict__.get("prod_fflat", {}): return self.load_flat_build(self.prog.prod_fflat[id(n)], rp, rl)
         if n[0] == "ntail":                                   # `xs ' -k~`(長さが実行時): 長さ L ≥ k なら L - k 番目からの視点、足りなければ `!_`(長さ 0)
             self.load_list(n[1], "x9", "x10")
             ok_ = self.prog.label()
@@ -3793,6 +3794,7 @@ class FnGen:
         if v[0] == "lift1": return True
         if v[0] == "seq" and isinstance(v[1], list) and v[1] and all(isinstance(y_, tuple) and y_[:1] == ("nrow",) for y_ in v[1]): return True      # 入れ子を積む並び(load_nstack)
         if v[0] == "rslice": return True                    # 端が実行時の数のスライス(load_rslice)
+        if v[0] == "prod" and id(v) in self.prog.__dict__.get("prod_fflat", {}): return True     # 数どうしの Float の積(load_flat_build)
         if v[0] == "ntail": return self.rt_alloc(v[1])          # 負の末尾の視点: 元の器の置き場と同じ
         if v[0] == "seq" and self.prog.builds(v) is not None and self.flat_build_ok(v): return True       # 置き場に組み立てる平らな器(load_flat_build)
         if v[0] == "bin" and v[1] == "*" and self.prog.kind(v[2], self.kinds) == "S" and self.prog.kind(v[3], self.kinds) == "I": return True      # 文字列の繰り返し
@@ -9039,6 +9041,13 @@ class Program:
             def ilit_(y):
                 while y[0] == "block" and len(y) == 2: y = y[1]
                 return y[0] == "lit" and isinstance(y[1], int) and not isinstance(y[1], bool) or y[0] == "neg" and y[1][0] == "lit" and isinstance(y[1][1], int)
+            if FLOAT_ON[0] and id(n) in self.__dict__.get("prod_fflat", {}): return "G"
+            if FLOAT_ON[0] and len(ks_) >= 2 and set(ks_) <= {"I", "D"} and "D" in ks_ and not any(self.maybe(y) for y in n[1]):
+                # 数どうしの積で Float を含む: 平らな Float のリスト(処理系: `3 , 2.5` は [3.0, 2.5])。項が `!_` にならない時だけ、
+                # 並べた器 `[3 2.5]` と同じ(数は Float へ上がる)なので load_flat_build で置き場に組み立てる
+                self.__dict__.setdefault("prod_fflat", {})[id(n)] = ("seq", list(n[1]))
+                self._keep_prod = getattr(self, "_keep_prod", []); self._keep_prod.append(n)
+                return "G"
             if FLOAT_ON[0] and id(n) in self.__dict__.get("prod_nest_g", ()):
                 self.nest_mark("G")
                 return "N"
@@ -14748,6 +14757,15 @@ def pre_lower(nodes, layer=None):
                     h_ = next((nd for nd in out if nd[0] == "def" and nd[1] == unb(y[1][0])[1]), None)
                     return h_ is not None and h_[2][0] == "lam" and len(h_[2][1] or []) > len(y[1]) - 1       # 部分適用
                 return False
+            def sca_(y):                                                       # 数の項(字面・メモリの読み・その算術)
+                y = unb(y)
+                if y[0] == "lit": return isinstance(y[1], (int, float)) and not isinstance(y[1], bool)
+                if y[0] == "input": return unb(y[1])[0] == "lit"
+                if y[0] == "neg": return sca_(y[1])
+                if y[0] == "bin" and len(y) == 4 and y[1] in ("+", "-", "*"): return sca_(y[2]) and sca_(y[3])
+                return False
+            if len(u[1]) >= 2 and all(sca_(y) for y in u[1]) and any(unb(y)[0] == "lit" and isinstance(unb(y)[1], float) for y in u[1]):
+                return False                                                   # 数どうしの Float の積(`(@a) , 2.5`): 平らな Float のリストを置き場に組み立てる(包まない)
             if len(u[1]) == 1: return not fnish(u[1][0])                     # `!_` で1つ残った `,` の並び(`5 , (3 < 2)` は 5 1つの List。※3)
             return not litonly(u) and len(u[1]) >= 2 and not any(fnish(y) for y in u[1])
         if u[0] == "seq" and len(u[1]) >= 2:
@@ -15032,7 +15050,8 @@ def inline_nest_ret(nodes):
         if nd[0] == "def" and isinstance(nd[2], tuple) and nd[2][:1] == ("lam",) and isinstance(nd[2][1], list) and nd[2][1] \
                 and all(pk_(q) is not None for q in nd[2][1]):
             b_ = nd[2][2]
-            if kinds_(b_, set()) & {"lam", "def", "cases", "branch", "match", "write", "print", "dev", "input", "post", "hole"}: continue
+            if kinds_(b_, set()) & ({"lam", "def", "cases", "branch", "match", "write", "print", "dev", "post", "hole"} | (set() if re.fullmatch(r"mkrow\d+_q", nd[1]) else {"input"})): continue
+            # 出す側が最上位の行を持ち上げた関数(mkrowN_q)は、本体が元の最上位の式なので、メモリの読みを含んでも書き戻せる
             if nd[1] in ids_(b_, set()): continue
             cand[nd[1]] = ([pk_(q) for q in nd[2][1]], b_)
     def intish(a):
