@@ -1,5 +1,12 @@
 # ring-of-signs
 
+> **このリポジトリは [tanioka/countersign](https://github.com/tanioka/countersign) に移りました(2026-12-17)。** これからの直しは countersign に入れます。ここは記録として残し、新しい直しは入れません。
+>
+> - `signet-ring/` は、履歴ごと countersign の [`signet-ring/`](https://github.com/tanioka/countersign/tree/main/signet-ring) に取り込みました(取り込んだ版は `9a77100`。コミットの番号は同じ)。
+> - ここの `countersign/` は古い写し(`cc57fcb`)です。今の版は countersign の根にあります。
+
+以下は、移る前の説明です。
+
 [Sign](https://github.com/johnny-shaman/Sign) の 2 つの実装、countersign と signet-ring を 1 つにまとめたリポジトリ。
 2 つは別々に育った系統で、同じ名前のファイル(`sign_interp.py`・`sign_asm.py`・`std.sn` ほか 15 個)の中身が違う。そのため今はそれぞれのフォルダに分けて入れ、食い違いはまだ揃えていない。
 
@@ -10,7 +17,7 @@
 
 どちらも、元のリポジトリの `main` の履歴をそのまま残して取り込んだ(取り込んだ時点: countersign `cc57fcb`、signet-ring `4f7defa`)。
 
-**本流はこのリポジトリ**(2026-12-01 の利用者の決め)。直しはここに入れる。元の tanioka/countersign・tanioka/signet-ring は取り込んだ時点のままで、これからの直しは入らない。それぞれの使い方は各フォルダの `README.md` を見る。コマンドはそのフォルダの中で走らせる。
+2026-12-01 から 2026-12-17 までは、このリポジトリを本流にしていた。それぞれの使い方は各フォルダの `README.md` を見る。コマンドはそのフォルダの中で走らせる。
 
 ```bash
 cd countersign && python3 sign_interp.py --version
